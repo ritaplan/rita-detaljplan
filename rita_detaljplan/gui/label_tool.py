@@ -68,7 +68,7 @@ class LabelTool(QgsMapTool):
         self._frame = self._band(QColor(30, 110, 200, 20), QColor(30, 110, 200))
         self._handles = QgsRubberBand(self.canvas(), Qgis.GeometryType.Point)
         self._handles.setColor(QColor(30, 110, 200))
-        self._handles.setIcon(QgsRubberBand.IconType.ICON_FULL_BOX)
+        self._handles.setIcon(QgsRubberBand.IconType.BoxFilled)
         self._handles.setIconSize(7)
 
     def _band(self, fill: QColor, stroke: QColor) -> QgsRubberBand:
