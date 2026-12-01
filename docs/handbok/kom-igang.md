@@ -6,7 +6,7 @@ Här installerar du pluginet, skapar din första plan och lär känna verktygsf�
 
 ## Innan du börjar
 
-- Du behöver **QGIS 4.0 eller senare**. Pluginet är testat med QGIS 4.2.2 på Windows.
+- Du behöver **QGIS 4.0 eller senare**. Pluginet är testat med QGIS 4.4 på Windows 11 och Fedora 45.
 - Pluginet är en tidig version. Läs [Kända begränsningar](../kanda-begransningar.md) innan du använder det i ett
   skarpt planärende.
 

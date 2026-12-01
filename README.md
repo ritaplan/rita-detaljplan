@@ -66,7 +66,7 @@ gärna fel under [Issues](https://github.com/ritaplan/rita-detaljplan/issues).
 
 ## Installera
 
-Kräver **QGIS 4.0 eller senare** (testat med 4.2.2 på Windows).
+Kräver **QGIS 4.0 eller senare** (testat med QGIS 4.4 på Windows 11 och Fedora 45).
 
 1. Ladda ned `rita_detaljplan-<version>.zip` från [Releases](https://github.com/ritaplan/rita-detaljplan/releases).
 2. Starta QGIS och välj **Tillägg → Hantera och installera tillägg… → Installera från ZIP**.
