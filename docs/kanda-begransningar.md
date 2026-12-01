@@ -25,8 +25,8 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   QGIS.
 - **Layoutdesignern.** Knapparna för teckenförklaring i layoutläget har testats med en låtsasdesigner, inte i alla
   QGIS-versioner. Rapportera om verktygsfältet eller menyposten saknas hos dig.
-- **QGIS-version och system.** Testat med QGIS 4.2.2 på Windows och på Fedora Linux 45 (Workstation Edition). Andra versioner
-  och macOS är inte provade.
+- **QGIS-version och system.** Testat med QGIS 4.2.2 på Windows och på Fedora Linux 45 (Workstation Edition), och provat
+  med QGIS 4.4 på Windows. Andra versioner och macOS är inte provade.
 - **Arkivpaket.** Bevarandemetadatan (`metadata/PREMIS.xml`) är giltig mot Library of Congress schema för PREMIS 3.0 och följer
   Boverkets dataelementkatalog (maj 2026), dess värdelistor och obligatoriska element, men är inte provad mot något e-arkiv.
   Boverkets två exempelfiler är inte giltiga mot schemat (de har bland annat ett `objectCategory`-element som schemat inte

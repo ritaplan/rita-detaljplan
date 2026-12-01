@@ -2,12 +2,12 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Kommande]
+## [0.1.93] – pluginet startar i QGIS 4.4
 
 - **Pluginet startar i QGIS 4.4.** Det stoppade direkt med `AttributeError: … has no attribute 'ICON_FULL_BOX'`: QGIS 4.4
   har bytt namn på ikonen för textverktygets handtag, och dess reservnamn för det gamla är felskrivet. Pluginet väljer nu
-  det namn som finns, så 4.0 och 4.2 fungerar som förut. Hela pluginet är inte testat i 4.4. Tack till bjmtbf och isak-rh,
-  som rapporterade felet. Fil för fil: `gui/label_tool.py`.
+  det namn som finns, så 4.0 och 4.2 fungerar som förut. Provat i QGIS 4.4. Tack till bjmtbf och isak-rh, som
+  rapporterade felet. Fil för fil: `gui/label_tool.py`.
 
 ## [0.1.92] – flera användare i samma databas, text på varje del av en yta och säkerhetsrättningar
 
