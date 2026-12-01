@@ -475,6 +475,13 @@ class LabelToolCase(GuiCase):
 
 
 class LabelToolTests(LabelToolCase):
+    def test_the_handles_get_a_filled_box_in_both_old_and_new_qgis(self):
+        from rita_detaljplan.gui.label_tool import _filled_box
+        old = SimpleNamespace(ICON_FULL_BOX="gammal")  # QGIS 4.0 och 4.2
+        new = SimpleNamespace(BoxFilled="ny", ICON_NONE="ny")  # QGIS 4.4, där det gamla namnet saknas
+        self.assertEqual((_filled_box(old), _filled_box(new)), ("gammal", "ny"))
+        self.assertIsNotNone(_filled_box(), "namnet finns i den QGIS testerna körs i")
+
     def test_a_click_on_a_text_selects_it(self):
         self.drag((25, 50), (25, 50))
         self.assertEqual([l.key for l in self.tool.selected], [self.left_label.key])

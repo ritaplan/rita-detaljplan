@@ -33,6 +33,12 @@ SNAP_DEGREES = 15.0  # med skift nedtryckt låses vinkeln till steg om så mång
 RESIZE, ROTATE = "resize", "rotate"  # vad man tar tag i vid ett hörn
 
 
+def _filled_box(icons=QgsRubberBand.IconType):
+    """Ikonen för handtagen, en fylld fyrkant. QGIS 4.4 kallar den ``BoxFilled`` och saknar det gamla namnet
+    ``ICON_FULL_BOX`` (dess reservnamn skrevs fel i 4.4), medan 4.0 och 4.2 bara har det gamla."""
+    return icons.BoxFilled if hasattr(icons, "BoxFilled") else icons.ICON_FULL_BOX
+
+
 @dataclass(frozen=True)
 class LabelRef:
     """En text på kartan: vilken yta den hör till och var den ritades (kartkoordinater). ``rect`` är textrutan som den
@@ -68,7 +74,7 @@ class LabelTool(QgsMapTool):
         self._frame = self._band(QColor(30, 110, 200, 20), QColor(30, 110, 200))
         self._handles = QgsRubberBand(self.canvas(), Qgis.GeometryType.Point)
         self._handles.setColor(QColor(30, 110, 200))
-        self._handles.setIcon(QgsRubberBand.IconType.ICON_FULL_BOX)
+        self._handles.setIcon(_filled_box())
         self._handles.setIconSize(7)
 
     def _band(self, fill: QColor, stroke: QColor) -> QgsRubberBand:
