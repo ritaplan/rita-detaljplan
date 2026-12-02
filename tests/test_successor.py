@@ -114,6 +114,33 @@ class SuccessorTests(unittest.TestCase):
                          successor.FALLBACK_LABEL)
 
 
+class GraphicSymbolTests(unittest.TestCase):
+    """Äldre grafiska bestämmelser (prickmark, korsmark, ringmark, utfartsförbud) ritas med nuvarande symbol."""
+
+    CATALOG = cat.Catalog.load(ROOT / "rita_detaljplan" / "data" / "planbestammelsekatalog.json")
+
+    def test_every_old_graphic_exists_in_the_catalogue_and_maps_to_a_symbol_the_map_can_draw(self):
+        from rita_detaljplan.core import rows
+        names = {e.symbol for e in self.CATALOG.entries if e.symbol}
+        drawable = {"Marken får inte förses med byggnad/byggnadsverk", "Marken får endast förses med viss typ av byggnadsverk",
+                    "Marken får endast förses med byggnadsverk under mark", "Utfart får inte finnas"}
+        for old_name, current in rows.DRAWN_AS.items():
+            self.assertIn(old_name, names, old_name)
+            self.assertIn(current, drawable, old_name)
+
+    def test_an_old_prickmark_is_drawn_as_a_current_prickmark_but_keeps_its_own_entry(self):
+        from rita_detaljplan.core import rows
+        entry = next(e for e in self.CATALOG.entries if e.kod == "DP_KM_Eg_Plac_Prickmark_A")
+        row = rows.build_carried_row(entry, "egenskap_yta", "Marken får inte förses med byggnad", None)
+        self.assertEqual(row["symbol"], "Marken får inte förses med byggnad/byggnadsverk")
+        self.assertEqual(row["planbestammelsekatalogreferens"], entry.id, "den gamla referensen följer med")
+
+    def test_an_entry_with_a_mixed_graphic_is_not_redrawn(self):
+        from rita_detaljplan.core import rows
+        mixed = next(e for e in self.CATALOG.entries if e.symbol == "Marken får byggas under/över med ett bjälklag som planteras")
+        self.assertEqual(rows.drawn_symbol(mixed), mixed.symbol)
+
+
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
 class SuccessorImportTests(PlanCase):
     def setUp(self):

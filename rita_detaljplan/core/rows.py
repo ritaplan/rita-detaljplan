@@ -146,6 +146,25 @@ def build_row(entry: cat.CatalogEntry, values: list[bm.VariableValue], motiv: Op
             "beteckningsindex": index}
 
 
+# Äldre katalogers grafiska bestämmelser och den nuvarande symbol som ritar samma sak (plankartan ritar efter symbolens
+# namn, och de gamla namnen finns inte i stilbiblioteket). Bara det som är samma teckning: prickmark, korsmark, ringmark
+# och utfartsförbud. Posten, dess referens och text ändras inte, bara hur ytan eller linjen ritas. Bestämmelser som är
+# en blandning av två teckningar (till exempel punkt- och ringprickning) har ingen enskild motsvarighet och ritas inte om.
+DRAWN_AS = {
+    "Prickmark": "Marken får inte förses med byggnad/byggnadsverk",  # punktprickning
+    "Skyddsområde": "Marken får inte förses med byggnad/byggnadsverk",  # punktprickning (Boverkets hänvisning: Prickmark)
+    "Korsmark": "Marken får endast förses med viss typ av byggnadsverk",  # korsprickning
+    "Mark där uthus o dyl undantagsvis får uppföras": "Marken får endast förses med viss typ av byggnadsverk",  # korsprickning
+    "Marken får byggas under/över med körbart bjälklag": "Marken får endast förses med byggnadsverk under mark",  # ringprickning
+    "Utfartsförbud": "Utfart får inte finnas",
+}
+
+
+def drawn_symbol(entry: cat.CatalogEntry) -> Optional[str]:
+    """Symbolen som ritar en bestämmelse från en äldre katalog: den nuvarande med samma teckning, annars postens egen."""
+    return DRAWN_AS.get(entry.symbol, entry.symbol) or None
+
+
 def build_carried_row(entry: cat.CatalogEntry, table: str, formulation: str, values_json: Optional[str],
                       motiv: Optional[str] = None, existing_rows: Iterable[dict] = ()) -> dict[str, Any]:
     """Raden för en bestämmelse som följer med från en äldre plan (en äldre eller administrativ katalogpost, se
@@ -158,7 +177,7 @@ def build_carried_row(entry: cat.CatalogEntry, table: str, formulation: str, val
         "bestammelsekod": entry.kod or None,
         "anvandningsform": entry.anvandningsform or None,
         "farg": entry.farg or None,
-        "symbol": entry.symbol or None,
+        "symbol": drawn_symbol(entry),
         "bestammelseformulering": formulation.strip(),
         "avviker": False,
         "ursprungligBestammelseformulering": None,

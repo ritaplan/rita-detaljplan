@@ -23,6 +23,9 @@ Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelseka
   bestämmelsen flera efterträdare, eller ingen, behålls den som den är (se ovan) och får en beteckning av sitt tal, eller
   en numrerad reservbeteckning (ö1, ö2 …). Förut fick till exempel alla våningsbestämmelser ingen beteckning alls, och
   ytorna ritades utan text. Användningarna importeras före egenskaperna, så att en egenskap alltid hittar sin användning.
+  Äldre grafiska bestämmelser som behålls ritas med dagens symbol när det är samma teckning: prickmark, korsmark, ringmark
+  och utfartsförbud (`rows.DRAWN_AS`). Referensen och texten ändras inte. Blandade teckningar (punkt- och ringprickning)
+  ritas inte om.
   Provat på Isaks fil: 92 av 112 bestämmelser fick en efterträdare, 16 behölls och 4 administrativa behölls. Fil för fil:
   `core/successor.py` (ny), `core/rows.py`, `controller.py`, `plugin.py`.
 - **Administrativa bestämmelser följer med.** Förut hoppades de över utan ett ord. De läggs nu på en egen egenskapsyta med

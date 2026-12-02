@@ -110,7 +110,13 @@ våningsantal skrivs som romerska siffror på kartan.
 Har den gamla bestämmelsen **flera tänkbara efterträdare**, eller ingen, väljer pluginet ingen av dem, eftersom en gissning
 kan ändra vad planen säger. Bestämmelsen behålls då som den är: den gamla katalogreferensen och filens egen text och
 värden. Den får en beteckning av sitt värde om den har ett tal, annars en reservbeteckning (ö1, ö2 …), så att ytan
-visar att den har en bestämmelse. Vet du vilken post som avses kan du ta bort bestämmelsen och lägga till rätt post med
+visar att den har en bestämmelse. En äldre grafisk bestämmelse som behålls ritas ändå med dagens symbol, om det är samma teckning: prickmark
+(*Prickmark* och *Skyddsområde*), korsmark (*Korsmark* och *Mark där uthus o dyl undantagsvis får uppföras*), ringmark
+(*Marken får byggas under/över med körbart bjälklag*) och utfartsförbud. Posten, referensen och texten ändras inte, bara
+hur ytan eller linjen ritas. En blandad teckning, till exempel punkt- och ringprickning, har ingen enskild motsvarighet
+och ritas inte om.
+
+Vet du vilken post som avses kan du ta bort bestämmelsen och lägga till rätt post med
 bestämmelseväljaren.
 
 **Administrativa bestämmelser** (till exempel genomförandetiden eller markreservat) läses också in. De får en egen
