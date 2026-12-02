@@ -373,6 +373,8 @@ class DetaljplanPlugin:
         if plan.attrs.get("kommun"):
             dialog.kommun.set_kommun(plan.attrs["kommun"])
         dialog.planbeteckning.setText(plan.attrs.get("beteckning") or plan.attrs.get("namn") or "")
+        if plan.epsg:
+            dialog.set_epsg(plan.epsg)  # filens koordinatsystem förvalt; ett annat val räknar om planen
         if not dialog.exec():
             return
         v = dialog.values()

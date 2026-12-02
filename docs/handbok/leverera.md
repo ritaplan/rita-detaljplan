@@ -80,11 +80,16 @@ plan från den i stället för att rita.
 
 1. Välj **Rita Detaljplan → Importera leverans (JSON)…**. Valet finns bara i menyn.
 2. Välj filen.
-3. Kommun och planbeteckning föreslås från filen. Välj mapp och koordinatsystem som för en
-   [ny plan](kom-igang.md#skapa-en-ny-plan).
+3. Kommun och planbeteckning föreslås från filen, och koordinatsystemet som filen anger (`koordinatsystemPlan`) är
+   förvalt. Välj mapp och, vid behov, ett annat koordinatsystem som för en [ny plan](kom-igang.md#skapa-en-ny-plan).
 4. Spara planen med **disketten** när importen är klar. Den sparas inte automatiskt.
 
 Planområdet, användnings- och egenskapsytorna med bestämmelser, beslutsinformationen och handlingarna kommer med.
+
+**Koordinatsystem.** Väljer du ett annat koordinatsystem än det filen anger räknas hela planen om till det du valde (den
+ligger kvar på samma plats på marken, bara koordinaterna ändras), och meddelandet efter importen säger det. Anger filen
+inget koordinatsystem läggs koordinaterna in som de är i det du valde, så välj då det planen är ritad i. Höjder
+påverkas inte av omräkningen.
 
 Bestämmelser som inte finns i den laddade planbestämmelsekatalogen kan inte läsas in. Ytan skapas ändå, men utan just
 den bestämmelsen, och meddelandefältet listar vad som hoppades över.

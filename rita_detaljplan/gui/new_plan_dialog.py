@@ -176,6 +176,17 @@ class NewPlanDialog(QDialog):
             and self.folder.filePath().strip()
         )
 
+    def set_epsg(self, epsg: int) -> bool:
+        """Väljer koordinatsystemet en importerad fil anger, och säger i tipset att ett annat val räknar om planen.
+        Ger False (och lämnar valet som det är) om koden inte är ett av de tillåtna."""
+        index = self.crs.findData(int(epsg), Qt.ItemDataRole.UserRole)
+        if index < 0:
+            return False
+        self.crs.setCurrentIndex(index)
+        self.crs.setToolTip(f"Filen anger EPSG:{int(epsg)}, som är förvalt. Väljer du ett annat koordinatsystem räknas "
+                            "planen om till det.")
+        return True
+
     def values(self) -> NewPlanValues:
         kommun = self.kommun.selected()
         return NewPlanValues(

@@ -671,7 +671,8 @@ class PlanController(QObject):
         redan pågår; importen sparas som vanligt med disketten."""
         if self.summary().plans:
             raise RuntimeError("Planen har redan ett planområde. Importera till en ny, tom detaljplan.")
-        plan = import_ngp_module.parse(collection)
+        target = self.layer(PLAN_LAYER).crs().postgisSrid() or None
+        plan = import_ngp_module.parse(collection, target)
         if not self.editing:
             self.start_editing()
         warnings = list(plan.warnings)
@@ -756,6 +757,10 @@ class PlanController(QObject):
             self.set_documents(plan.documents)
         self._changed()
         notes = []
+        if plan.reprojected:
+            names = ", ".join(f"EPSG:{code}" for code in sorted(plan.reprojected))
+            notes.append(f"Geometrin i filen ligger i {names} och räknades om till planens koordinatsystem "
+                         f"(EPSG:{target}).")
         if old:
             notes.append((f"{old} bestämmelser från en äldre planbestämmelsekatalog behölls" if old > 1 else
                           "1 bestämmelse från en äldre planbestämmelsekatalog behölls")

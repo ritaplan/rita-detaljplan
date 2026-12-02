@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from qgis.core import QgsGeometry, QgsPointXY
+from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsPointXY, QgsProject
 
 from . import bestammelse as bm
 from . import catalog as cat
@@ -63,6 +63,8 @@ class ImportedPlan:
     areas: list[ImportedArea] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     source_identity: Optional[str] = None  # planens identitet i filen (en bestämmelse kan reglera planen själv)
+    epsg: Optional[int] = None  # koordinatsystemet planen är ritad i enligt filen (koordinatsystemPlan), om det anges
+    reprojected: set = field(default_factory=set)  # koordinatsystem (EPSG-koder) i filen som räknades om till målet
 
 
 # -- geometri ---------------------------------------------------------------------------------
@@ -119,7 +121,35 @@ def _height_of(position: dict) -> Optional[float]:
     return None
 
 
-def _part(description: dict) -> Optional[_Part]:
+def epsg_of(description: dict) -> Optional[int]:
+    """Koordinatsystemet (EPSG-koden) en geometribeskrivning anger i ``koordinatsystemPlan``, t.ex. ``EPSG:3007``."""
+    value = str(((description or {}).get("geometri") or {}).get("koordinatsystemPlan") or "").strip().upper()
+    return int(value[5:]) if value.startswith("EPSG:") and value[5:].isdigit() else None
+
+
+def _reproject(geometry: QgsGeometry, source: int, target: int) -> QgsGeometry:
+    """Räknar om en geometri från ett koordinatsystem till ett annat (SWEREF 99-zonerna är olika projektioner av samma
+    system, så koordinaterna ändras men ytan ligger kvar på samma plats)."""
+    transform = QgsCoordinateTransform(QgsCoordinateReferenceSystem(f"EPSG:{source}"),
+                                       QgsCoordinateReferenceSystem(f"EPSG:{target}"), QgsProject.instance())
+    geometry = QgsGeometry(geometry)
+    geometry.transform(transform)
+    return geometry
+
+
+def _part(description: dict, target: Optional[int] = None, moved: Optional[set] = None) -> Optional[_Part]:
+    """En del av en geometri. Anger beskrivningen ett annat koordinatsystem än ``target`` räknas ytan om (och
+    koordinatsystemet läggs i ``moved``); höjder påverkas inte."""
+    part = _read_part(description)
+    source = epsg_of(description)
+    if part is not None and target is not None and source is not None and source != target:
+        part.geometry = _reproject(part.geometry, source, target)
+        if moved is not None:
+            moved.add(source)
+    return part
+
+
+def _read_part(description: dict) -> Optional[_Part]:
     geometry = description.get("geometri") or {}
     position = geometry.get("position") or {}
     if geometry.get("typ") == "kropp" or (geometry.get("typ") is None and position.get("type") == "MultiPolygon"
@@ -135,10 +165,12 @@ def _part(description: dict) -> Optional[_Part]:
     return _Part(flat, height=_height_of(position) if position.get("type") in ("Polygon", "MultiPolygon") else None)
 
 
-def build_geometry(descriptions: list[dict]) -> Optional[QgsGeometry]:
+def build_geometry(descriptions: list[dict], target: Optional[int] = None,
+                   moved: Optional[set] = None) -> Optional[QgsGeometry]:
     """Slår ihop delarna av en ``plangeometri``/``bestammelsegeometri`` (en post per del, se ``export_ngp``) till en
     enda (multi-)geometri. Ger None om den saknar giltiga delar. Höjder ignoreras (se ``build_area``)."""
-    parts = [part.geometry for part in (_part(item) for item in descriptions or []) if part is not None]
+    parts = [part.geometry for part in (_part(item, target, moved) for item in descriptions or [])
+             if part is not None]
     if not parts:
         return None
     geometry = QgsGeometry.unaryUnion(parts) if len(parts) > 1 else parts[0]
@@ -146,14 +178,14 @@ def build_geometry(descriptions: list[dict]) -> Optional[QgsGeometry]:
     return geometry
 
 
-def build_area(descriptions: list[dict], limit: Optional[str] = None) -> tuple[Optional[QgsGeometry], vertical.Extent,
-                                                                           list[str]]:
+def build_area(descriptions: list[dict], limit: Optional[str] = None, target: Optional[int] = None,
+               moved: Optional[set] = None) -> tuple[Optional[QgsGeometry], vertical.Extent, list[str]]:
     """Som ``build_geometry`` för en bestämmelse, men också höjden: (ytan i planet, höjderna, anmärkningar).
 
     En kropp ger underkant och överkant. En yta med höjdvärde ger underkant (``limit`` nedåt) eller överkant (uppåt);
     utan vertikal avgränsning vet man inte åt vilket håll den gäller, så höjdvärdet ignoreras (med en anmärkning).
     Har delarna olika höjder gäller det de tillsammans täcker (``vertical.hull``)."""
-    parts = [part for part in (_part(item) for item in descriptions or []) if part is not None]
+    parts = [part for part in (_read_part(item) for item in descriptions or []) if part is not None]  # bara höjderna
     notes: list[str] = []
     extents = []
     for part in parts:
@@ -172,7 +204,7 @@ def build_area(descriptions: list[dict], limit: Optional[str] = None) -> tuple[O
     extent = vertical.hull(extents) if extents else vertical.Extent()
     if len({(e.lower, e.upper) for e in extents}) > 1:
         notes.append("Delarna av en bestämmelse har olika höjd: den gäller nu över hela spannet.")
-    return build_geometry(descriptions), extent, notes
+    return build_geometry(descriptions, target, moved), extent, notes
 
 
 # -- planbestämmelseobjekt ----------------------------------------------------------------------
@@ -324,9 +356,13 @@ def _documents(properties: dict) -> list[dict]:
 
 
 # -- hela leveransen ----------------------------------------------------------------------------
-def parse(collection: dict) -> ImportedPlan:
+def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
     """Tolkar en ``FeatureCollection`` (se ``export_ngp.export_plan``). Kastar ``ImportError_`` om den inte ser ut
-    som en leverans av en detaljplan."""
+    som en leverans av en detaljplan.
+
+    ``target`` är EPSG-koden för koordinatsystemet planen ska läggas i. Är filens geometrier ritade i ett annat
+    (``koordinatsystemPlan``) räknas de om (se ``ImportedPlan.reprojected``). Utan ``target`` lämnas koordinaterna som
+    de är; ``ImportedPlan.epsg`` säger då vilket koordinatsystem filen anger, så att man kan välja det."""
     if not isinstance(collection, dict) or collection.get("type") != "FeatureCollection":
         raise ImportError_("Filen är inte en FeatureCollection.")
     features = collection.get("features") or []
@@ -334,6 +370,7 @@ def parse(collection: dict) -> ImportedPlan:
     if plan_feature is None:
         raise ImportError_("Filen innehåller ingen detaljplan (feature:typ = detaljplan saknas).")
     attrs = plan_feature["properties"]
+    moved: set = set()
     quality = attrs.get("kvalitetsbeskrivning") or {}
     plan = ImportedPlan(
         attrs={
@@ -345,7 +382,8 @@ def parse(collection: dict) -> ImportedPlan:
             "kontrolleratPlaneringsunderlag": quality.get("kontrolleratPlaneringsunderlag"),
             "anvandbarhet": attrs.get("anvandbarhet"), "beskrivningAnvandbarhet": attrs.get("beskrivningAnvandbarhet"),
         },
-        geometry=build_geometry(attrs.get("plangeometri")),
+        geometry=build_geometry(attrs.get("plangeometri"), target, moved),
+        epsg=next((code for code in (epsg_of(d) for d in attrs.get("plangeometri") or []) if code), None),
         documents=_documents(attrs),
         source_identity=attrs.get("objektidentitet"),
     )
@@ -371,7 +409,7 @@ def parse(collection: dict) -> ImportedPlan:
             continue
         descriptions = properties.get("bestammelsegeometri") or []
         table = _table(properties, descriptions)
-        geometry, extent, notes = build_area(descriptions, properties.get("vertikalAvgransning"))
+        geometry, extent, notes = build_area(descriptions, properties.get("vertikalAvgransning"), target, moved)
         if table is None or geometry is None or geometry.isEmpty():
             kinds = ", ".join(sorted({str((d.get("geometri") or {}).get("typ") or "okänd") for d in descriptions
                                       if isinstance(d, dict)})) or "saknas"
@@ -390,6 +428,7 @@ def parse(collection: dict) -> ImportedPlan:
             area.sekundar = True
         area.provisions.append(_provision(properties, extent))
     plan.areas = [grouped[key] for key in order]
+    plan.reprojected = moved
     plan.warnings += [f"{count} objekt av typen ”{kind}” läses inte av pluginet och hoppades över."
                       for kind, count in unknown.items()]
     plan.warnings += conflicting_values(placed)

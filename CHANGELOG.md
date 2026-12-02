@@ -21,6 +21,11 @@ Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelseka
   bestämmelse om planen själv (genomförandetiden) pekar på den nya planen.
 - **Rapporten efter importen** säger hur många bestämmelser som behölls utan översättning och vilka de var, och att objekt
   av en typ pluginet inte läser hoppades över. Valideringen ger en varning per text, inte ett fel.
+- **Importen väljer rätt koordinatsystem.** Dialogen förväljer det koordinatsystem filen anger (`koordinatsystemPlan`)
+  i stället för alltid SWEREF 99 TM, och väljer du ett annat räknas planen om till det, så att den hamnar rätt på
+  marken. Förut lades koordinaterna in som de var, och en plan ritad i till exempel EPSG:3007 hamnade 170 km fel. Rapporten
+  efter importen säger när en omräkning gjorts. Föranlett av ett önskemål från isak-rh. Fil för fil: `core/import_ngp.py`
+  (`epsg_of`, `parse(..., target)`), `controller.py`, `gui/new_plan_dialog.py` (`set_epsg`), `plugin.py`.
 - Fyra färgnamn som bara finns i äldre kataloger (Cerise, Blågrön, Mörkgrön och Ljusblå) har fått färg i paletten, så att
   en äldre plans användningsytor inte blir färglösa. *Ofärgad* och *Omålad* ritas med reservfärgen.
 - En bestämmelse som behållits går inte att ändra med bestämmelseväljaren, bara att ta bort.

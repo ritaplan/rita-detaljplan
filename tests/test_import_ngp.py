@@ -276,6 +276,30 @@ class ControllerImportTests(PlanCase):
         self.assertTrue(self.controller.editing)
 
 
+def in_crs(feature, epsg):
+    """Samma bestämmelse eller plan, men med geometrin angiven i ett visst koordinatsystem (``koordinatsystemPlan``)."""
+    properties = feature["properties"]
+    for key in ("plangeometri", "bestammelsegeometri"):
+        for description in properties.get(key) or []:
+            description["geometri"]["koordinatsystemPlan"] = epsg
+    return feature
+
+
+# en kvadrat i Eskilstuna i SWEREF 99 16 30 (EPSG:3007), där filerna ofta ritas
+SQUARE_3007 = [[151100.0, 6414800.0], [151200.0, 6414800.0], [151200.0, 6414900.0], [151100.0, 6414900.0],
+               [151100.0, 6414800.0]]
+
+
+def with_plan_in(epsg, coords):
+    """En leverans där planen och en användningsyta ligger i ``epsg``."""
+    import copy
+    plan = copy.deepcopy(PLAN_FEATURE)
+    plan["properties"]["plangeometri"] = [polygon(coords)]
+    in_crs(plan, epsg)
+    use = use_feature(coords)
+    return {"type": "FeatureCollection", "feature:mediatyp": "x", "features": [plan, in_crs(use, epsg)]}
+
+
 def old_entry(entry_id, typ, text, **extra):
     """En post från en äldre katalog: upphörd före 2020-10-01, ingen geometrityp."""
     from rita_detaljplan.core import catalog as cat
@@ -457,6 +481,70 @@ class OldCatalogImportTests(PlanCase):
         (use,) = self.layers["anvandning_yta"].getFeatures()
         with self.assertRaises(assignments.AssignmentError):
             assignments.add_carried(self.controller.project, "anvandning_yta", use.id(), self.old_use, "Bostäder", None)
+
+
+@unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
+class CoordinateSystemTests(PlanCase):
+    """Koordinatsystemet i filen (koordinatsystemPlan) förväljs, och geometrin räknas om om man väljer ett annat."""
+
+    def setUp(self):
+        super().setUp()
+        self.errors, self.warnings = [], []
+        self.controller = PlanController(self.errors.append, self.warnings.append)
+        self.addCleanup(self.controller.detach)
+
+    @staticmethod
+    def moved(coords, source, target):
+        from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsPointXY, QgsProject
+        transform = QgsCoordinateTransform(QgsCoordinateReferenceSystem(f"EPSG:{source}"),
+                                           QgsCoordinateReferenceSystem(f"EPSG:{target}"), QgsProject.instance())
+        geometry = QgsGeometry.fromPolygonXY([[QgsPointXY(x, y) for x, y in coords]])
+        geometry.transform(transform)
+        return geometry
+
+    def test_the_file_says_which_coordinate_system_the_plan_is_drawn_in(self):
+        self.assertEqual(im.parse(with_plan_in("EPSG:3007", SQUARE_3007)).epsg, 3007)
+
+    def test_a_file_without_a_coordinate_system_gives_none_and_is_left_as_it_is(self):
+        plan = im.parse(collection(use_feature()), 3006)
+        self.assertIsNone(plan.epsg)
+        self.assertEqual(plan.reprojected, set())
+        self.assertEqual(plan.geometry.boundingBox().xMaximum(), 10)
+
+    def test_without_a_target_the_coordinates_are_left_as_they_are(self):
+        plan = im.parse(with_plan_in("EPSG:3007", SQUARE_3007))
+        self.assertEqual(plan.reprojected, set())
+        self.assertEqual(plan.geometry.boundingBox().xMinimum(), 151100.0)
+
+    def test_the_same_coordinate_system_as_the_target_changes_nothing(self):
+        plan = im.parse(with_plan_in("EPSG:3007", SQUARE_3007), 3007)
+        self.assertEqual(plan.reprojected, set())
+        self.assertEqual(plan.geometry.boundingBox().xMinimum(), 151100.0)
+
+    def test_another_target_recalculates_the_plan_and_its_areas(self):
+        plan = im.parse(with_plan_in("EPSG:3007", SQUARE_3007), 3006)
+        expected = self.moved(SQUARE_3007, 3007, 3006).boundingBox()
+        self.assertEqual(plan.reprojected, {3007})
+        for geometry in (plan.geometry, plan.areas[0].geometry):
+            box = geometry.boundingBox()
+            self.assertAlmostEqual(box.xMinimum(), expected.xMinimum(), 3)
+            self.assertAlmostEqual(box.yMaximum(), expected.yMaximum(), 3)
+        self.assertNotAlmostEqual(plan.geometry.boundingBox().xMinimum(), 151100.0, 0)
+
+    def test_the_plan_is_imported_in_its_own_coordinate_system_with_a_note_when_it_differs(self):
+        expected = self.moved(SQUARE_3007, 3007, 3006).boundingBox()
+        summary = self.controller.import_ngp(with_plan_in("EPSG:3007", SQUARE_3007), self.catalog)
+        (plan,) = self.layers["detaljplan"].getFeatures()
+        box = plan.geometry().boundingBox()
+        self.assertAlmostEqual(box.xMinimum(), expected.xMinimum(), 3)
+        self.assertEqual(summary.areas, 1)
+        self.assertTrue(any("EPSG:3007" in note and "EPSG:3006" in note for note in summary.notes), summary.notes)
+
+    def test_a_file_in_the_plans_own_coordinate_system_gets_no_note(self):
+        summary = self.controller.import_ngp(with_plan_in("EPSG:3006", SQUARE_3007), self.catalog)
+        (plan,) = self.layers["detaljplan"].getFeatures()
+        self.assertEqual(plan.geometry().boundingBox().xMinimum(), 151100.0)
+        self.assertEqual(summary.notes, ())
 
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")

@@ -117,6 +117,19 @@ class NewPlanDialogTests(PlanCase):
         dialog.digitising.setChecked(True)
         self.assertTrue(dialog.values().digitising)
 
+    def test_the_coordinate_system_of_an_imported_file_can_be_preselected(self):
+        dialog = NewPlanDialog()
+        self.assertTrue(dialog.set_epsg(3007))
+        self.assertEqual(dialog.crs.currentData(), 3007)
+        self.assertIn("EPSG:3007", dialog.crs.toolTip())
+        self.assertIn("räknas", dialog.crs.toolTip())
+
+    def test_a_coordinate_system_the_specification_does_not_allow_leaves_the_choice_alone(self):
+        dialog = NewPlanDialog()
+        before = dialog.crs.currentData()
+        self.assertFalse(dialog.set_epsg(3857))
+        self.assertEqual(dialog.crs.currentData(), before)
+
     def test_the_catalog_version_defaults_to_the_latest_and_lists_every_version(self):
         dialog = NewPlanDialog()
         dialog.kommun.set_kommun("Eskilstuna")
