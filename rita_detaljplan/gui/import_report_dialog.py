@@ -9,7 +9,7 @@ from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
                                  QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from ..controller import ADMINISTRATIVE, KEPT, SKIPPED, TRANSLATED, TITLES, UNCHANGED, ImportSummary
+from ..controller import ADMINISTRATIVE, FOLDED, KEPT, SKIPPED, TRANSLATED, TITLES, UNCHANGED, ImportSummary
 
 # utfall -> (namn i rapporten, förklaring, färg)
 OUTCOMES = {
@@ -23,6 +23,9 @@ OUTCOMES = {
     ADMINISTRATIVE: ("Administrativ",
                      "Administrativa bestämmelser behölls som de är på en egen egenskapsyta och levereras tillbaka som "
                      "administrativa.", QColor(176, 110, 0)),
+    FOLDED: ("Ingår i planens uppgifter",
+             "Bestämmelsen står redan bland planens egna uppgifter (genomförandetiden) och lades inte som egen "
+             "bestämmelse, så att den inte visas två gånger.", QColor(30, 110, 60)),
     SKIPPED: ("Hoppades över", "Bestämmelsen kunde inte läggas in. Ytan skapades ändå, utan den.", QColor(179, 38, 30)),
 }
 COLUMNS = ("Antal", "Utfall", "Yta", "Bestämmelse i filen", "Blev", "Beteckning", "Hur det gjordes")
@@ -103,8 +106,12 @@ class ImportReportDialog(QDialog):
         parts = [(s.unchanged, "fanns i dagens katalog"), (s.translated, "bytta mot en efterträdare"),
                  (s.old, "behölls som de är"), (s.administrative, "administrativa behölls"),
                  (s.skipped, "hoppades över")]
-        return "Av dem: " + ", ".join(f"{count} {text}" for count, text in parts if count) + "." \
-            if any(count for count, _ in parts) else ""
+        text = ("Av dem: " + ", ".join(f"{count} {name}" for count, name in parts if count) + "."
+                if any(count for count, _ in parts) else "")
+        if s.folded:
+            text += (" Dessutom gick " + (f"{s.folded} bestämmelser" if s.folded > 1 else "1 bestämmelse")
+                     + " upp i planens egna uppgifter (genomförandetiden) och räknas inte med här.")
+        return text.strip()
 
     def coordinates_text(self) -> str:
         s = self.summary

@@ -26,12 +26,15 @@ Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelseka
   Äldre grafiska bestämmelser som behålls ritas med dagens symbol när det är samma teckning: prickmark, korsmark, ringmark
   och utfartsförbud (`rows.DRAWN_AS`). Referensen och texten ändras inte. Blandade teckningar (punkt- och ringprickning)
   ritas inte om.
-  Provat på Isaks fil: 92 av 112 bestämmelser fick en efterträdare, 16 behölls och 4 administrativa behölls. Fil för fil:
+  Provat på Isaks fil: 92 av 111 bestämmelser fick en efterträdare, 16 behölls och 3 administrativa behölls (genomförandetiden gick upp i planens uppgifter). Fil för fil:
   `core/successor.py` (ny), `core/rows.py`, `controller.py`, `plugin.py`.
 - **Administrativa bestämmelser följer med.** Förut hoppades de över utan ett ord. De läggs nu på en egen egenskapsyta med
   text, värde, motiv och gammal referens, och levereras tillbaka som administrativa bestämmelser. Typen läses ur katalogen
   via referensen, så planens databas ändras inte. Vilka användningar de reglerar räknas ut ur geometrin på nytt, och en
-  bestämmelse om planen själv (genomförandetiden) pekar på den nya planen.
+  bestämmelse om planen själv pekar på den nya planen. Den äldre administrativa genomförandetiden (”Genomförandetiden är
+  5 år”) läggs inte som egen bestämmelse: den står redan i planens uppgifter, och teckenförklaringen visade den två
+  gånger. Saknar planens uppgifter genomförandetid förs värdet dit (år räknas om till månader), och skiljer de sig åt
+  gäller planens uppgift och rapporten varnar. Importrapporten visar den som *ingår i planens uppgifter*.
 - **Rapporten efter importen** säger hur många bestämmelser som behölls utan översättning och vilka de var, och att objekt
   av en typ pluginet inte läser hoppades över. Valideringen ger en varning per text, inte ett fel.
 - **Importen väljer rätt koordinatsystem.** Dialogen förväljer det koordinatsystem filen anger (`koordinatsystemPlan`)

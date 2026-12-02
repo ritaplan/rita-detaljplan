@@ -304,6 +304,20 @@ class ImportReportTests(_ImportCase):
         texts = [dialog.table.item(row, 3).text() for row in range(dialog.table.rowCount())]
         self.assertTrue(any("DP_T_Gammal_Hojd" in text and "3,5 meter" in text for text in texts))
 
+    def test_a_folded_implementation_time_is_stated_apart_from_the_counted_provisions(self):
+        from dataclasses import replace
+        from rita_detaljplan.controller import FOLDED, ReportLine
+        from rita_detaljplan.gui.import_report_dialog import ImportReportDialog
+        summary = self.mixed_import()
+        summary = replace(summary, folded=1, report=(*summary.report, ReportLine(
+            FOLDED, "egenskap_yta", "DP_PO_Ad_Genomforande", "Genomförandetiden är 5 år .",
+            note="Genomförandetiden (60 månader) står redan i planens uppgifter.")))
+        dialog = ImportReportDialog(summary, "")
+        self.addCleanup(dialog.deleteLater)
+        self.assertIn("Dessutom gick 1 bestämmelse upp i planens egna uppgifter", dialog.counts.text())
+        self.assertIn(FOLDED, dialog.filters)
+        self.assertEqual(dialog.table.rowCount(), 6)
+
     def test_the_filters_hide_outcomes(self):
         from rita_detaljplan.controller import KEPT, SKIPPED, TRANSLATED
         from rita_detaljplan.gui.import_report_dialog import ImportReportDialog

@@ -112,15 +112,16 @@ class FillResult:
 
 
 # Utfallen i importrapporten (``ReportLine.outcome``)
-UNCHANGED, TRANSLATED, KEPT, ADMINISTRATIVE, SKIPPED = ("oförändrad", "efterträdare", "behölls", "administrativ",
-                                                        "hoppades över")
+UNCHANGED, TRANSLATED, KEPT, ADMINISTRATIVE, FOLDED, SKIPPED = ("oförändrad", "efterträdare", "behölls",
+                                                                "administrativ", "ingår i planens uppgifter",
+                                                                "hoppades över")
 
 
 @dataclass(frozen=True)
 class ReportLine:
     """En rad i importrapporten: vad som hände med bestämmelsen i filen, och vad den blev. Likadana bestämmelser på flera
     ytor slås ihop till en rad med ``count``."""
-    outcome: str  # UNCHANGED | TRANSLATED | KEPT | ADMINISTRATIVE | SKIPPED
+    outcome: str  # UNCHANGED | TRANSLATED | KEPT | ADMINISTRATIVE | FOLDED | SKIPPED
     table: str
     old_code: str  # katalogkoden (eller referensen, om katalogen inte har den) i filen
     old_text: str  # bestämmelsens text i filen
@@ -143,6 +144,7 @@ class ImportSummary:
     notes: tuple = ()  # vad som följde med utan översättning (rapporten efter importen)
     report: tuple = ()  # ``ReportLine`` per bestämmelse (importrapportens tabell)
     unchanged: int = 0  # av provisions: bestämmelser som redan fanns i dagens katalog
+    folded: int = 0  # bestämmelser som gick upp i planens egna uppgifter (genomförandetiden) och inte blev egna rader
     epsg: Optional[int] = None  # koordinatsystemet planen lades in i
     epsg_from: tuple = ()  # koordinatsystem i filen som räknades om till ``epsg``
 
@@ -152,6 +154,25 @@ def _counted(texts: dict) -> list[str]:
     shown = [f"”{text if len(text) <= 60 else text[:57].rstrip() + '…'}”" + (f" ({count} st)" if count > 1 else "")
              for text, count in sorted(texts.items(), key=lambda kv: -kv[1])]
     return shown[:8] + ([f"och {len(shown) - 8} till"] if len(shown) > 8 else [])
+
+
+def _implementation_months(entry, provision) -> Optional[int]:
+    """Genomförandetiden i månader om bestämmelsen är den äldre administrativa genomförandetiden (``…Ad_Genomforande``:
+    ”Genomförandetiden är [antal] år …”), annars None. Planens genomförandetid står redan i beslutsinformationen; som
+    egen bestämmelse skulle den visas två gånger."""
+    if entry is None or not entry.is_administrative or "genomforande" not in (entry.kod or "").lower():
+        return None
+    for value in provision.values:
+        if (value.get("beskrivning") or "").strip().lower() != "antal":
+            continue
+        try:
+            amount = float(str(value.get("variabelvarde")).replace(",", "."))
+        except ValueError:
+            return None
+        unit = (value.get("enhet") or "år").strip().lower()
+        months = amount * (12 if unit.startswith("år") else 1)
+        return int(months) if months == int(months) and months > 0 else None
+    return None
 
 
 def _shorten(text: str, limit: int = 70) -> str:
@@ -747,6 +768,37 @@ class PlanController(QObject):
         # redan finns (se assignments._check/rules.link_property), men leveransens ordning på objekten är inte
         # nödvändigtvis hierarkisk (bestämmelser sorteras per yta, inte globalt, och andra verktyg kan ha en helt
         # annan ordning).
+        report: list[ReportLine] = []
+        folded = 0
+        for area in list(plan.areas):
+            had_fold = False
+            for provision in list(area.provisions):
+                entry = catalog.get(provision.catalog_id)
+                months = _implementation_months(entry, provision)
+                if months is None or provision.regulates_plan not in (None, plan.source_identity):
+                    continue
+                area.provisions.remove(provision)
+                had_fold = True
+                folded += 1
+                if plan.decision is None:
+                    plan.decision = {}
+                decision = plan.decision
+                if decision.get("genomforandetid") in (None, ""):
+                    decision["genomforandetid"] = months
+                    note = (f"Genomförandetiden ({months} månader) fanns inte i planens uppgifter och fördes dit i "
+                            "stället för att läggas som egen bestämmelse.")
+                elif decision["genomforandetid"] == months:
+                    note = (f"Genomförandetiden ({months} månader) står redan i planens uppgifter och läggs därför "
+                            "inte som egen bestämmelse, så att den inte visas två gånger.")
+                else:
+                    note = (f"Planens uppgifter anger {decision['genomforandetid']} månader och bestämmelsen "
+                            f"{months} månader; planens uppgift gäller och bestämmelsen läggs inte som egen rad.")
+                    warnings.append(f"Genomförandetiden i planens uppgifter ({decision['genomforandetid']} månader) "
+                                    f"skiljer sig från den administrativa bestämmelsen ({months} månader). "
+                                    "Kontrollera den.")
+                report.append(ReportLine(FOLDED, area.table, entry.kod, provision.formulering, note=note))
+            if had_fold and not area.provisions:
+                plan.areas.remove(area)  # ytan fanns bara för genomförandetiden: ingen tom yta utan bestämmelse
         fids = []
         for area in plan.areas:
             fid = self._modify(lambda area=area: self._add_area(area.table, area.geometry))
@@ -758,7 +810,6 @@ class PlanController(QObject):
         old_texts: dict[str, int] = {}  # äldre katalogposter som följde med: text -> antal
         moved: dict[str, int] = {}  # gammal post -> efterträdare i dagens katalog: antal
         admin_texts: dict[str, int] = {}
-        report: list[ReportLine] = []
         plan_identity = self.layer(PLAN_LAYER).getFeature(plan_fid)["objektidentitet"]
         # användningarna först: en egenskap kräver att användningen under den redan har sin bestämmelse
         for area, fid in sorted(zip(plan.areas, fids), key=lambda pair: pair[0].table != cat.USE_LAYER):
@@ -882,7 +933,7 @@ class PlanController(QObject):
         return ImportSummary(areas=len(plan.areas), provisions=provisions, skipped=skipped, warnings=tuple(warnings),
                              old=old, administrative=administrative, translated=translated,
                              notes=tuple(notes), report=_aggregate(report),
-                             unchanged=provisions - translated - old - administrative, epsg=target,
+                             unchanged=provisions - translated - old - administrative, folded=folded, epsg=target,
                              epsg_from=tuple(sorted(plan.reprojected)))
 
     def can_draw(self, table: str) -> tuple[bool, str]:

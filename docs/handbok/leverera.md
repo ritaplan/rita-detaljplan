@@ -121,14 +121,16 @@ bestämmelseväljaren.
 
 **Administrativa bestämmelser** (till exempel genomförandetiden eller markreservat) läses också in. De får en egen
 egenskapsyta med bestämmelsens text, värde, motiv och gamla katalogreferens, och levereras tillbaka som
-administrativa bestämmelser. Vilka användningar de reglerar räknas ut på nytt ur geometrin, och en bestämmelse som
-reglerar planen själv gör det fortfarande.
+administrativa bestämmelser. Vilka användningar de reglerar räknas ut på nytt ur geometrin. Ett undantag är den äldre
+administrativa genomförandetiden (”Genomförandetiden är 5 år”): den står redan i planens uppgifter (beslutsinformationen)
+och skulle visas två gånger i teckenförklaringen, så den läggs inte som egen bestämmelse. Saknar planens uppgifter
+genomförandetid förs värdet dit (5 år blir 60 månader); skiljer de sig åt gäller planens uppgift och rapporten varnar.
 
 **Importrapporten.** När importen är klar öppnas en rapport som visar hur översättningen gjordes, bestämmelse för
 bestämmelse: vad bestämmelsen hette och sa i filen, vad den blev i planen (katalogkod och beteckning på kartan), på vilken
-sorts yta, hur många ytor den ligger på och hur det gjordes. Varje rad har ett av fem utfall: *fanns i dagens katalog*,
+sorts yta, hur många ytor den ligger på och hur det gjordes. Varje rad har ett av sex utfall: *fanns i dagens katalog*,
 *bytt mot efterträdare* (med de värden som fylldes i), *behölls som den är* (med skälet, till exempel att katalogen pekar
-ut flera efterträdare), *administrativ* och *hoppades över* (med skälet). Rapporten visar också koordinatsystemet och
+ut flera efterträdare), *administrativ*, *ingår i planens uppgifter* (genomförandetiden, se ovan) och *hoppades över* (med skälet). Rapporten visar också koordinatsystemet och
 eventuella omräkningar och varningar. Du kan filtrera på utfall, kopiera rapporten som text eller spara den som en
 CSV-fil (semikolon, öppnas i Excel) och lägga den vid planhandlingarna.
 

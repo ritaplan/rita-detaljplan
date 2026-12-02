@@ -327,8 +327,12 @@ class OldCatalogImportTests(PlanCase):
         self.old_height = old_entry("22222222-2222-4222-8222-222222222222", "Egenskapsbestämmelse", "Högsta byggnadshöjd är 6,0 meter")
         self.admin = old_entry("33333333-3333-4333-8333-333333333333", "Administrativ bestämmelse", "Genomförandetiden är [antal:heltal] år",
                                anvandningsform="Planområdet")
+        self.time = old_entry("44444444-4444-4444-8444-444444444444", "Administrativ bestämmelse",
+                              "Genomförandetiden är [antal:heltal] år [text:text]", anvandningsform="Planområdet",
+                              kod="DP_PO_Ad_Genomforande")
         self.catalog_with_old = cat.Catalog(self.catalog.release_id, self.catalog.release_name, self.catalog.published,
-                                            [*self.catalog.entries, self.old_use, self.old_height, self.admin])
+                                            [*self.catalog.entries, self.old_use, self.old_height, self.admin,
+                                             self.time])
         self.errors, self.warnings = [], []
         self.controller = PlanController(self.errors.append, self.warnings.append)
         self.addCleanup(self.controller.detach)
@@ -398,6 +402,66 @@ class OldCatalogImportTests(PlanCase):
         self.assertEqual((row["tabell"], row["bestammelseformulering"], row["motiv"]),
                          ("egenskap_yta", "Genomförandetiden är 5 år.", "Fem år räcker"))
         self.assertIn('"variabelvarde": "5"', row["bestammelsevarde"])
+
+    def implementation_time(self, years="5", unit="år", **extra):
+        return feature_of("administrativ bestämmelse", "44444444-4444-4444-8444-444444444444",
+                          f"Genomförandetiden är {years} {unit} .",
+                          bestammelsevarde=[{"datatyp": "decimaltal", "variabelvarde": years, "beskrivning": "antal",
+                                             "vardetyp": "exakt", "enhet": unit}], reglerarDetaljplan="plan-1", **extra)
+
+    def import_with_decision(self, decision, *extra):
+        plan = {**PLAN_FEATURE, "properties": {**PLAN_FEATURE["properties"], "beslutsinformation": [decision]}}
+        return self.controller.import_ngp({"type": "FeatureCollection", "features": [plan, *extra]},
+                                          self.catalog_with_old)
+
+    def test_the_administrative_implementation_time_is_not_added_a_second_time_to_the_plans_own(self):
+        from rita_detaljplan.controller import FOLDED
+        summary = self.import_with_decision({"genomforandetid": 60, "genomforandetidStartar": "2023-01-01"},
+                                            self.implementation_time())
+        self.assertEqual((summary.provisions, summary.folded, summary.skipped, summary.administrative), (0, 1, 0, 0))
+        self.assertEqual(summary.areas, 0, "ytan fanns bara för genomförandetiden: ingen tom yta")
+        self.assertEqual(self.layers["egenskap_yta"].featureCount(), 0)
+        self.assertEqual(self.rows(), {})
+        self.assertEqual(self.controller.decision_values()["genomforandetid"], 60)
+        (line,) = summary.report
+        self.assertEqual((line.outcome, line.old_code), (FOLDED, "DP_PO_Ad_Genomforande"))
+        self.assertIn("står redan i planens uppgifter", line.note)
+        self.assertEqual(summary.warnings, ())
+
+    def test_an_implementation_time_the_plan_lacks_is_moved_to_the_plans_own_information(self):
+        summary = self.import_with_decision({"diarienummerKommun": "KS 1"}, self.implementation_time("2"))
+        self.assertEqual((summary.folded, summary.provisions), (1, 0))
+        self.assertEqual(self.controller.decision_values()["genomforandetid"], 24)
+        self.assertIn("fördes dit", summary.report[0].note)
+
+    def test_an_implementation_time_is_moved_even_when_the_file_has_no_decision_at_all(self):
+        summary = self.import_old(self.implementation_time("10"))
+        self.assertEqual(summary.folded, 1)
+        self.assertEqual(self.controller.decision_values()["genomforandetid"], 120)
+
+    def test_a_different_implementation_time_keeps_the_plans_own_and_warns(self):
+        summary = self.import_with_decision({"genomforandetid": 60}, self.implementation_time("3"))
+        self.assertEqual(summary.folded, 1)
+        self.assertEqual(self.controller.decision_values()["genomforandetid"], 60)
+        self.assertTrue(any("skiljer sig" in w for w in summary.warnings), summary.warnings)
+
+    def test_an_implementation_time_in_months_is_not_multiplied(self):
+        self.import_with_decision({}, self.implementation_time("18", "månader"))
+        self.assertEqual(self.controller.decision_values()["genomforandetid"], 18)
+
+    def test_an_implementation_time_on_another_plan_is_carried_as_before(self):
+        summary = self.import_old(feature_of(
+            "administrativ bestämmelse", "44444444-4444-4444-8444-444444444444", "Genomförandetiden är 5 år .",
+            bestammelsevarde=[{"datatyp": "decimaltal", "variabelvarde": "5", "beskrivning": "antal",
+                               "vardetyp": "exakt", "enhet": "år"}], reglerarDetaljplan="en-annan-plan"))
+        self.assertEqual((summary.folded, summary.administrative), (0, 1))
+
+    def test_other_administrative_provisions_are_still_carried_next_to_a_folded_implementation_time(self):
+        summary = self.import_old(self.implementation_time(),
+                                  feature_of("administrativ bestämmelse", "33333333-3333-4333-8333-333333333333",
+                                             "Markreservat"))
+        self.assertEqual((summary.folded, summary.administrative, summary.provisions), (1, 1, 3))
+        self.assertEqual(len(summary.report), 4)
 
     def test_an_administrative_provision_alone_gets_an_area_of_its_own(self):
         summary = self.controller.import_ngp(collection(
