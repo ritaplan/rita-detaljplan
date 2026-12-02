@@ -18,7 +18,7 @@ if HAVE_QGIS:
     from qgis.PyQt.QtGui import QColor
 
     from rita_detaljplan.core.project import upgrade_symbology
-    from rita_detaljplan.core.symbology import FARGER, has_current_colours
+    from rita_detaljplan.core.symbology import FARGER, NO_COLOUR_NAMES, has_current_colours
 
 CATALOG = ROOT / "rita_detaljplan" / "data" / "planbestammelsekatalog.json"
 
@@ -49,6 +49,11 @@ PALETT = {
     "Ljusgrön": (169, 224, 155),
     "Grå": (187, 191, 189),
     "Ljusgrå": (220, 224, 221),
+    # bara i upphörda bestämmelser (äldre kataloger)
+    "Cerise": (224, 160, 196),
+    "Blågrön": (146, 206, 196),
+    "Mörkgrön": (128, 184, 140),
+    "Ljusblå": (186, 226, 250),
 }
 BEIGE = (220, 207, 166)  # Z verksamheter
 
@@ -74,10 +79,12 @@ def distance(a, b):
 
 
 def uses():
-    """(beteckning, färgnamn, formulering) för varje användningsbestämmelse i katalogen (utom fritext)."""
+    """(beteckning, färgnamn, formulering) för varje pågående användningsbestämmelse i katalogen (utom fritext). De upphörda
+    följer äldre föreskrifter och har andra färger, se ``test_the_ceased_provisions_only_add_colour_names``."""
     entries = json.loads(CATALOG.read_text(encoding="utf-8"))["entries"]
     return [((e["beteckning"] or "").rstrip("#"), e["farg"], e["formulering"]) for e in entries
-            if e["typ"] == "Användningsbestämmelse" and e.get("farg") and not (e["beteckning"] or "").startswith("[")]
+            if e["typ"] == "Användningsbestämmelse" and e.get("farg") and not e.get("slutar_galla")
+            and not (e["beteckning"] or "").startswith("[")]
 
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
@@ -102,8 +109,16 @@ class ColourTests(unittest.TestCase):
         self.assertEqual(BFS_2020_6["Y"], "Rosa")
 
     def test_the_table_has_exactly_the_colour_names_of_the_catalogue(self):
+        """Alla färgnamn utom "ingen färg" (äldre katalogers Ofärgad och Omålad) har en färg, och inga fler."""
         entries = json.loads(CATALOG.read_text(encoding="utf-8"))["entries"]
-        self.assertEqual({e["farg"] for e in entries if e.get("farg")}, set(FARGER))
+        self.assertEqual({e["farg"] for e in entries if e.get("farg")} - set(NO_COLOUR_NAMES), set(FARGER))
+
+    def test_the_ceased_provisions_only_add_colour_names(self):
+        entries = json.loads(CATALOG.read_text(encoding="utf-8"))["entries"]
+        current = {e["farg"] for e in entries if e.get("farg") and not e.get("slutar_galla")}
+        ceased = {e["farg"] for e in entries if e.get("farg") and e.get("slutar_galla")}
+        self.assertLessEqual(current, set(FARGER))
+        self.assertEqual(ceased - current - set(NO_COLOUR_NAMES), {"Cerise", "Blågrön", "Mörkgrön", "Ljusblå"})
 
     def test_no_colour_takes_over_the_map(self):
         """Alla färger är ljusa och dämpade: ett smalt band av ljushet och en gräns för mättnaden (OKLCH)."""

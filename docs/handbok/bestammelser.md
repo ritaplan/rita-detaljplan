@@ -30,6 +30,16 @@ rubriker som *Användningsbestämmelser – Kvartersmark*, med en underrubrik pe
   Det bekräftas på en rad under listan.
 - Digitaliserar du en äldre plan kan du kryssa i **Visa tolkningsbestämmelser (för äldre planer)**. Valet sparas till
   nästa gång.
+- Listan följer planens **katalogversion** (se [Kom igång](kom-igang.md#katalogversion)): en plan som ritas med en äldre
+  version visar de bestämmelser som gällde då, inte dagens.
+
+### Bestämmelser från en äldre plan
+
+En plan som kommer från en leverans gjord med en äldre katalog kan ha bestämmelser som inte längre finns att välja,
+eller administrativa bestämmelser (till exempel *Genomförandetiden är 5 år*). De behålls som de är: den gamla
+katalogreferensen och filens egen text, utan att pluginet gissar vilken bestämmelse i dagens katalog de motsvarar.
+De kan inte ändras med bestämmelseväljaren: tar du bort en och väljer en ny är det en ny bestämmelse. Motivet ändrar du som
+vanligt under *Planens uppgifter*. Se [Importera en leverans](leverera.md#importera-en-leverans).
 
 Du behöver aldrig skriva UUID eller andra tekniska fält.
 
@@ -152,11 +162,12 @@ Ger du den nya ytan ingen höjd gäller den på alla höjder och överlappar då
 
 ## Planbestämmelsekatalogen
 
-Pluginet har en inbyggd kopia av Boverkets katalog med 908 pågående bestämmelser, så det fungerar även utan internet.
+Pluginet har en inbyggd kopia av hela Boverkets katalog, med alla 3 707 bestämmelser som funnits (908 av dem gäller
+nu), så det fungerar även utan internet. Vilka som visas när du tilldelar bestämmelser styrs av planens
+[katalogversion](kom-igang.md#katalogversion).
 
 Välj **Rita Detaljplan → Uppdatera planbestämmelsekatalogen…** för att hämta den senaste versionen från Boverket.
-Upphörda bestämmelser kommer också med. Hämtningen görs i bakgrunden och går via QGIS egna nätverksinställningar
-(proxy med mera).
+Hämtningen görs i bakgrunden och går via QGIS egna nätverksinställningar (proxy med mera).
 
 Katalogen kommer från [Boverkets öppna data](https://www.boverket.se/sv/om-boverket/oppna-data/planbestammelser/).
 

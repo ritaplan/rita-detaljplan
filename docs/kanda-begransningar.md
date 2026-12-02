@@ -87,7 +87,15 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   att föra över motiven till Rita Detaljplan finns inte utanför QGIS, eftersom pluginet ännu inte kan läsa den
   utbytesfil programmet kan skriva.
 
-- Endast användnings- och egenskapsbestämmelser stöds (inga pågående bestämmelser i katalogen är administrativa).
+- Du kan inte välja administrativa bestämmelser eller bestämmelser från före 2020-10-01 i listorna (inga pågående
+  bestämmelser är administrativa, och de äldre saknar geometrityp). En importerad plan behåller dem som de är, med den
+  gamla katalogreferensen och filens egen text, utan översättning till dagens katalog. De går inte att ändra med
+  bestämmelseväljaren, bara att ta bort. En administrativ bestämmelse ritas som en egenskapsyta utan beteckning.
+  Övergångsbestämmelser kan inte levereras och läses inte in.
+- Pluginet vet inte om Lantmäteriet tar emot en leverans med en bestämmelse från en äldre katalog eller en administrativ
+  bestämmelse: valideringen varnar, men leveransen stoppas inte av pluginet.
+- Katalogversionen i en plan sparas i projektet (som digitaliseringsläget), inte i planens data. Öppnas en plan i ett
+  annat projekt gäller den senaste versionen tills du väljer om den under *Planens uppgifter*.
 - Lägesbestämningsmetodens varianter ligger i en gemensam lista: pluginet kontrollerar inte att varianten hör till den
   valda metoden.
 - Bestämmelsevärden lagras som JSON-text i fältet `bestammelsevarde`; ändra dem via bestämmelseväljaren.

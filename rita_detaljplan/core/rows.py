@@ -145,6 +145,35 @@ def build_row(entry: cat.CatalogEntry, values: list[bm.VariableValue], motiv: Op
             "beteckningsindex": index}
 
 
+def build_carried_row(entry: cat.CatalogEntry, table: str, formulation: str, values_json: Optional[str],
+                      motiv: Optional[str] = None, existing_rows: Iterable[dict] = ()) -> dict[str, Any]:
+    """Raden för en bestämmelse som följer med från en äldre plan (en äldre eller administrativ katalogpost, se
+    ``CatalogEntry.carried``): filens egen text och värden behålls som de är, bara katalogens referens (den gamla) och
+    de uppgifter posten själv har följer med. Ingen översättning till dagens katalog, och därför ingen kontroll av
+    variabler (en äldre text kan ha andra) och ingen avvikelse mot katalogens formulering."""
+    rows = list(existing_rows)
+    attributes: dict[str, Any] = {
+        "planbestammelsekatalogreferens": entry.id,
+        "bestammelsekod": entry.kod or None,
+        "anvandningsform": entry.anvandningsform or None,
+        "farg": entry.farg or None,
+        "symbol": entry.symbol or None,
+        "bestammelseformulering": formulation.strip(),
+        "avviker": False,
+        "ursprungligBestammelseformulering": None,
+        "bestammelsevarde": values_json or None,
+        "motiv": (motiv or "").strip() or None,
+    }
+    index: Optional[int] = None
+    if "#" in entry.beteckning and not entry.label_variables:
+        wanted = label_for(entry, None).replace("#", "").strip()
+        same = next((r for r in rows if identity(r) == identity(attributes) and r.get("beteckningsindex") is not None
+                     and base(r.get("beteckning"), r.get("beteckningsindex")) == wanted), None)
+        index = same["beteckningsindex"] if same else next_index(rows, entry)
+    label = None if entry.label_variables else label_for(entry, index)  # en beteckning som väljs fritt följer inte med
+    return {**attributes, "tabell": table, "beteckning": label or None, "beteckningsindex": index}
+
+
 SYMBOL_SEPARATOR = "|"  # ytans symbol är alla bestämmelsernas symboler, åtskilda av detta tecken
 
 

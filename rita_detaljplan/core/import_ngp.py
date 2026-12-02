@@ -23,6 +23,7 @@ from . import vertical
 
 USE_TYPE = "användningsbestämmelse"
 PROPERTY_TYPE = "egenskapsbestämmelse"
+ADMIN_TYPE = cat.ADMINISTRATIVE_TYPE  # följer med som en egenskapsyta med den gamla katalogposten, se ``carried``
 
 
 class ImportError_(ValueError):
@@ -40,6 +41,8 @@ class ImportedProvision:
     borjar_galla_efter: Optional[int] = None
     extent: vertical.Extent = field(default_factory=vertical.Extent)  # höjd (kropp eller yta med höjdvärde)
     vertikal_avgransning: Optional[str] = None  # uppåt/nedåt för en yta utan höjdvärde
+    administrative: bool = False  # en administrativ bestämmelse (``feature:typ`` i filen)
+    regulates_plan: Optional[str] = None  # reglerarDetaljplan: en annan plan, eller planen själv (se ``source_identity``)
 
 
 @dataclass
@@ -59,6 +62,7 @@ class ImportedPlan:
     documents: list[dict] = field(default_factory=list)  # dokument-tabellens form
     areas: list[ImportedArea] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    source_identity: Optional[str] = None  # planens identitet i filen (en bestämmelse kan reglera planen själv)
 
 
 # -- geometri ---------------------------------------------------------------------------------
@@ -186,6 +190,8 @@ def _provision(properties: dict, extent: Optional[vertical.Extent] = None) -> Im
         motiv=motiv,
         giltighetstid=properties.get("giltighetstid"),
         borjar_galla_efter=properties.get("borjarGallaEfter"),
+        administrative=properties.get("feature:typ") == ADMIN_TYPE,
+        regulates_plan=properties.get("reglerarDetaljplan") or None,
     )
 
 
@@ -341,6 +347,7 @@ def parse(collection: dict) -> ImportedPlan:
         },
         geometry=build_geometry(attrs.get("plangeometri")),
         documents=_documents(attrs),
+        source_identity=attrs.get("objektidentitet"),
     )
     decisions = attrs.get("beslutsinformation") or []
     if decisions:
@@ -354,9 +361,13 @@ def parse(collection: dict) -> ImportedPlan:
     grouped: dict[tuple, ImportedArea] = {}
     order: list[tuple] = []
     placed: list[_Placed] = []  # ytorna, för kontrollen av olika värden på samma mark
+    unknown: dict[str, int] = {}  # objekt av en typ pluginet inte läser: typ -> antal
     for feature in features:
         properties = feature.get("properties") or {}
-        if properties.get("feature:typ") not in (USE_TYPE, PROPERTY_TYPE):
+        kind = properties.get("feature:typ")
+        if kind not in (USE_TYPE, PROPERTY_TYPE, ADMIN_TYPE):
+            if kind != "detaljplan":
+                unknown[str(kind or "okänd")] = unknown.get(str(kind or "okänd"), 0) + 1
             continue
         descriptions = properties.get("bestammelsegeometri") or []
         table = _table(properties, descriptions)
@@ -367,7 +378,7 @@ def parse(collection: dict) -> ImportedPlan:
             plan.warnings.append(f"Bestämmelsen {_describe(properties)} har en geometri som pluginet inte kan läsa "
                                  f"(typ: {kinds}) och hoppades över.")
             continue
-        if table in AREA_TABLES:
+        if table in AREA_TABLES and kind != ADMIN_TYPE:  # administrativa bestämmelser har inga värden på marken
             placed.append(_Placed(properties, geometry, extent))
         plan.warnings += [note for note in notes if note not in plan.warnings]
         key = (table, geometry.asWkt(3))  # ytan i planet: bestämmelser med olika höjd delar yta, höjden ligger på raden
@@ -379,5 +390,7 @@ def parse(collection: dict) -> ImportedPlan:
             area.sekundar = True
         area.provisions.append(_provision(properties, extent))
     plan.areas = [grouped[key] for key in order]
+    plan.warnings += [f"{count} objekt av typen ”{kind}” läses inte av pluginet och hoppades över."
+                      for kind, count in unknown.items()]
     plan.warnings += conflicting_values(placed)
     return plan

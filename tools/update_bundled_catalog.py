@@ -3,8 +3,9 @@
     python tools/update_bundled_catalog.py            # uppdaterar rita_detaljplan/data/planbestammelsekatalog.json
     python tools/update_bundled_catalog.py --fixture  # uppdaterar även tests/data/katalog_urval.json
 
-Den medföljande kopian innehåller endast pågående bestämmelser (så att pluginet fungerar direkt och utan
-nätverk). Hela katalogen inklusive upphörda bestämmelser hämtas av pluginet vid behov.
+Den medföljande kopian är hela katalogen, inklusive upphörda bestämmelser (kumulativ: den senaste releasen innehåller
+alla poster som funnits), så att pluginet fungerar direkt och utan nätverk, kan rita en plan med en äldre
+katalogversion och kan läsa in planer gjorda med äldre kataloger.
 Källa: Boverket, Planbestämmelsekatalogen (öppna data). Kräver ingen API-nyckel.
 """
 from __future__ import annotations
@@ -55,7 +56,7 @@ def main() -> None:
     print(f"{len(catalog)} bestämmelser, {len(catalog.only_current())} pågående")
 
     BUNDLED.parent.mkdir(parents=True, exist_ok=True)
-    catalog.only_current().save(BUNDLED)
+    catalog.save(BUNDLED)
     print(f"Skrev {BUNDLED.relative_to(ROOT)} ({BUNDLED.stat().st_size // 1024} KiB)")
 
     if args.fixture:

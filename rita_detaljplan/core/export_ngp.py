@@ -22,10 +22,13 @@ Exporten läser bara planen och ändrar ingenting.
 from __future__ import annotations
 
 import json
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Optional
 
 from qgis.core import Qgis, QgsGeometry
 
+from . import catalog as cat
 from . import documents as documents_module
 from . import model, rules, vertical
 from .validation import Area, PlanData, _blank, _clean, _to_date
@@ -294,11 +297,26 @@ def regulated_uses(area: Area, data: PlanData, extent: Optional[vertical.Extent]
     return list(dict.fromkeys(ids))
 
 
-def provision_feature(row: dict, area: Area, data: PlanData) -> dict:
+@lru_cache(maxsize=1)
+def _bundled_catalog() -> cat.Catalog:
+    return cat.Catalog.load(Path(__file__).resolve().parent.parent / "data" / "planbestammelsekatalog.json")
+
+
+def is_administrative(reference: Optional[str], catalog: Optional[cat.Catalog] = None) -> bool:
+    """Om katalogposten en rad pekar på är en administrativ bestämmelse. Typen lagras inte på raden utan läses ur
+    katalogen (``catalog``, annars den som följer med pluginet, som innehåller alla poster som funnits)."""
+    for source in (catalog, _bundled_catalog()):
+        entry = source.get(reference) if source is not None and reference else None
+        if entry is not None:
+            return entry.is_administrative
+    return False
+
+
+def provision_feature(row: dict, area: Area, data: PlanData, administrative: bool = False) -> dict:
     row = {key: _clean(value) for key, value in row.items()}  # tidpunkter som text, tomma värden som None
-    is_use = row.get("tabell") == "anvandning_yta"
-    properties: dict[str, Any] = {"feature:typ": USE_TYPE if is_use else PROPERTY_TYPE,
-                                  "detaljplan": data.plan.attrs.get("objektidentitet")}
+    is_use = row.get("tabell") == "anvandning_yta" and not administrative
+    kind = cat.ADMINISTRATIVE_TYPE if administrative else USE_TYPE if is_use else PROPERTY_TYPE
+    properties: dict[str, Any] = {"feature:typ": kind, "detaljplan": data.plan.attrs.get("objektidentitet")}
     _identity(properties, row)
     properties["planbestammelsekatalogreferens"] = row.get("planbestammelsekatalogreferens")
     properties["bestammelseformulering"] = row.get("bestammelseformulering")
@@ -322,9 +340,11 @@ def provision_feature(row: dict, area: Area, data: PlanData) -> dict:
         _put(properties, "giltighetstid", _as_int(row.get("giltighetstid")))
         _put(properties, "borjarGallaEfter", _as_int(row.get("borjarGallaEfter")))
     else:
-        if row.get("sekundarEgenskapsgrans") is not None:
+        if row.get("sekundarEgenskapsgrans") is not None and not administrative:  # finns inte på administrativa
             properties["sekundarEgenskapsgrans"] = _as_bool(row.get("sekundarEgenskapsgrans"))
-        _put(properties, "reglerarAnvandningsbestammelse", regulated_uses(area, data, extent if extent.limited else None))
+        if not (administrative and row.get("reglerarDetaljplan")):  # en bestämmelse om planen själv gäller inte en användning
+            _put(properties, "reglerarAnvandningsbestammelse",
+                 regulated_uses(area, data, extent if extent.limited else None))
         _put(properties, "reglerarDetaljplan", row.get("reglerarDetaljplan"))
     return _feature(properties)
 
@@ -337,8 +357,9 @@ def _stored_values(stored) -> list[dict]:
     return [v for v in values if isinstance(v, dict)]
 
 
-def export_plan(data: PlanData) -> dict:
-    """Hela leveransen som en ``FeatureCollection``. Kastar ``ValueError`` om planområdet saknas."""
+def export_plan(data: PlanData, catalog: Optional[cat.Catalog] = None) -> dict:
+    """Hela leveransen som en ``FeatureCollection``. Kastar ``ValueError`` om planområdet saknas. ``catalog``: avgör vilka
+    bestämmelser som är administrativa (se ``is_administrative``)."""
     if data.plan is None:
         raise ValueError("Planområdet är inte ritat.")
     areas = {(a.table, a.identity): a for a in data.areas}
@@ -346,7 +367,10 @@ def export_plan(data: PlanData) -> dict:
     for row in data.rows:
         area = areas.get((row.get("tabell"), row.get("yta")))
         if area is not None:  # bestämmelser vars yta raderats levereras inte
-            features.append(provision_feature(row, area, data))
+            features.append(provision_feature(
+                row, area, data,
+                administrative=area.table != "anvandning_yta"
+                and is_administrative(row.get("planbestammelsekatalogreferens"), catalog)))
     return {"type": "FeatureCollection", "feature:mediatyp": MEDIATYP, "features": features}
 
 

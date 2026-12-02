@@ -484,6 +484,7 @@ def check_labels(data: PlanData) -> list[Issue]:
 def check_rows(data: PlanData, catalog: Optional[cat.Catalog]) -> list[Issue]:
     issues: list[Issue] = list(check_labels(data))
     areas = {(a.table, a.identity): a for a in data.areas}
+    carried: dict[tuple, list] = {}  # (sort, text) -> [antal, tabell, yta]: äldre och administrativa bestämmelser
     for row in data.rows:
         area = areas.get((row.get("tabell"), row.get("yta")))
         table, fid = (area.table, area.fid) if area else (row.get("tabell"), None)
@@ -508,8 +509,15 @@ def check_rows(data: PlanData, catalog: Optional[cat.Catalog]) -> list[Issue]:
                 issues.append(Issue(WARNING, "", f"Bestämmelsen {name} finns inte i den laddade katalogen "
                                     "(uppdatera katalogen).", table, fid))
             continue
-        if entry.layer_name != row.get("tabell"):
+        if not entry.fits_layer(row.get("tabell")):
             issues.append(Issue(ERROR, "", f"Bestämmelsen {name} hör till en annan typ av yta.", table, fid))
+        if entry.carried:
+            # en äldre eller administrativ bestämmelse behålls som den är: texten och värdena är filens egna och kan inte
+            # kontrolleras mot dagens katalog. En varning per text (med antal), inte per rad.
+            what = "administrativ bestämmelse" if entry.is_administrative else "bestämmelse från en äldre katalog"
+            key = (what, (row.get("bestammelseformulering") or name).strip())
+            carried.setdefault(key, [0, table, fid])[0] += 1
+            continue
         values = bm.values_from_attributes(entry, row.get("bestammelsevarde"))
         formulation = row.get("bestammelseformulering") if row.get("avviker") else None
         problems = bm.check(entry, values, formulation)
@@ -526,6 +534,9 @@ def check_rows(data: PlanData, catalog: Optional[cat.Catalog]) -> list[Issue]:
                 if (value or "").strip() != cat.TECHNICAL_FORMULATION:
                     issues.append(Issue(ERROR, code, f"För tekniska anläggningar ska {label} vara exakt "
                                         f"\"{cat.TECHNICAL_FORMULATION}\".", table, fid))
+    for (what, text), (count, table, fid) in carried.items():
+        issues.append(Issue(WARNING, "", f"En {what} behölls som den är, utan översättning till dagens katalog"
+                            + (f" ({count} st)" if count > 1 else "") + f": {text[:70]}", table, fid))
     return issues
 
 

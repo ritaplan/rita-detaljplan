@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from plan_case import HAVE_QGIS, PlanCase, pick, pump  # noqa: E402
+from plan_case import HAVE_QGIS, INSIDE, PLAN, PlanCase, pick, pump  # noqa: E402
 
 if HAVE_QGIS:
     from rita_detaljplan.controller import PlanController
@@ -274,6 +274,240 @@ class ControllerImportTests(PlanCase):
         self.assertFalse(self.controller.editing)
         self.controller.import_ngp(collection(), self.catalog)
         self.assertTrue(self.controller.editing)
+
+
+def old_entry(entry_id, typ, text, **extra):
+    """En post från en äldre katalog: upphörd före 2020-10-01, ingen geometrityp."""
+    from rita_detaljplan.core import catalog as cat
+    return cat.CatalogEntry(id=entry_id, kod=extra.pop("kod", ""), formulering=text, typ=typ,
+                            anvandningsform=extra.pop("anvandningsform", "Kvartersmark"), geometrityp="",
+                            borjar_galla="2015-01-02", slutar_galla="2020-09-30", **extra)
+
+
+def feature_of(kind, ref, text, coords=SQUARE, **extra):
+    return {"type": "Feature", "geometry": None, "properties": {
+        "feature:typ": kind, "objektidentitet": f"obj-{ref}-{len(text)}", "planbestammelsekatalogreferens": ref,
+        "bestammelseformulering": text, "bestammelsegeometri": [polygon(coords)], **extra}}
+
+
+@unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
+class OldCatalogImportTests(PlanCase):
+    """En plan gjord med en äldre katalog: bestämmelserna behålls som de är (den gamla referensen och filens egen text),
+    lagret avgörs av ytan och typen, och ingenting översätts till dagens katalog. Administrativa bestämmelser följer med."""
+
+    def setUp(self):
+        super().setUp()
+        from rita_detaljplan.core import catalog as cat
+        self.old_use = old_entry("11111111-1111-4111-8111-111111111111", "Användningsbestämmelse", "Bostäder", beteckning="B", farg="#ffd966",
+                                 kod="DP_OLD_B")
+        self.old_height = old_entry("22222222-2222-4222-8222-222222222222", "Egenskapsbestämmelse", "Högsta byggnadshöjd är 6,0 meter")
+        self.admin = old_entry("33333333-3333-4333-8333-333333333333", "Administrativ bestämmelse", "Genomförandetiden är [antal:heltal] år",
+                               anvandningsform="Planområdet")
+        self.catalog_with_old = cat.Catalog(self.catalog.release_id, self.catalog.release_name, self.catalog.published,
+                                            [*self.catalog.entries, self.old_use, self.old_height, self.admin])
+        self.errors, self.warnings = [], []
+        self.controller = PlanController(self.errors.append, self.warnings.append)
+        self.addCleanup(self.controller.detach)
+
+    def import_old(self, *extra):
+        return self.controller.import_ngp(collection(
+            feature_of("användningsbestämmelse", "11111111-1111-4111-8111-111111111111", "Bostäder"),
+            feature_of("egenskapsbestämmelse", "22222222-2222-4222-8222-222222222222", "Högsta byggnadshöjd är 6,0 meter",
+                       bestammelsevarde=[{"datatyp": "decimaltal", "variabelvarde": "6,0", "beskrivning": "höjd",
+                                          "vardetyp": "max", "enhet": "meter"}]),
+            *extra), self.catalog_with_old)
+
+    def rows(self):
+        from rita_detaljplan.core import assignments
+        return {r["planbestammelsekatalogreferens"]: r for r in assignments.read_rows(self.controller.project)}
+
+    def test_an_old_use_and_an_old_property_are_carried_with_their_own_reference_and_text(self):
+        summary = self.import_old()
+        self.assertEqual((summary.provisions, summary.skipped, summary.old, summary.administrative), (2, 0, 2, 0))
+        self.assertEqual(summary.warnings, ())
+        rows = self.rows()
+        self.assertEqual(rows["11111111-1111-4111-8111-111111111111"]["bestammelseformulering"], "Bostäder")
+        self.assertEqual(rows["22222222-2222-4222-8222-222222222222"]["bestammelseformulering"], "Högsta byggnadshöjd är 6,0 meter")
+        self.assertFalse(rows["22222222-2222-4222-8222-222222222222"]["avviker"], "filens egen text är inte en avvikelse från katalogen")
+        self.assertIn("6,0", rows["22222222-2222-4222-8222-222222222222"]["bestammelsevarde"], "värdena behålls som de står i filen")
+
+    def test_the_layer_is_decided_by_the_area_and_the_type_not_by_the_catalog(self):
+        self.import_old()
+        self.assertEqual(self.layers["anvandning_yta"].featureCount(), 1)
+        self.assertEqual(self.layers["egenskap_yta"].featureCount(), 1)
+        self.assertEqual(self.layers["bestammelse"].featureCount(), 2)
+
+    def test_the_designation_colour_and_code_of_the_old_entry_follow_along(self):
+        self.import_old()
+        (use,) = self.layers["anvandning_yta"].getFeatures()
+        self.assertEqual((use["beteckning"], use["farg"]), ("B", "#ffd966"))
+        self.assertEqual(self.rows()["11111111-1111-4111-8111-111111111111"]["bestammelsekod"], "DP_OLD_B")
+
+    def test_the_report_says_what_was_carried_without_translation(self):
+        summary = self.import_old()
+        self.assertEqual(len(summary.notes), 1)
+        self.assertIn("2 bestämmelser från en äldre planbestämmelsekatalog behölls", summary.notes[0])
+        self.assertIn("Högsta byggnadshöjd är 6,0 meter", summary.notes[0])
+        self.assertIn("utan översättning", summary.notes[0])
+
+    def test_nothing_is_guessed_an_unknown_reference_is_still_skipped(self):
+        summary = self.controller.import_ngp(collection(
+            feature_of("egenskapsbestämmelse", "finns-inte", "Okänd gammal bestämmelse")), self.catalog_with_old)
+        self.assertEqual((summary.provisions, summary.skipped, summary.old), (0, 1, 0))
+
+    def test_an_old_use_entry_on_a_property_object_is_refused_not_moved(self):
+        summary = self.controller.import_ngp(collection(
+            feature_of("egenskapsbestämmelse", "11111111-1111-4111-8111-111111111111", "Bostäder")), self.catalog_with_old)
+        self.assertEqual((summary.provisions, summary.skipped), (0, 1))
+        self.assertTrue(any("annan typ av yta" in w for w in summary.warnings), summary.warnings)
+
+    def test_an_administrative_provision_is_carried_on_its_own_property_area(self):
+        summary = self.import_old(feature_of("administrativ bestämmelse", "33333333-3333-4333-8333-333333333333", "Genomförandetiden är 5 år.",
+                                             bestammelsevarde=[{"datatyp": "decimaltal", "variabelvarde": "5",
+                                                                "beskrivning": "antal", "vardetyp": "exakt",
+                                                                "enhet": "år"}],
+                                             planbestammelsebeskrivning={"motiv": "Fem år räcker"}))
+        self.assertEqual((summary.provisions, summary.skipped, summary.administrative), (3, 0, 1))
+        self.assertEqual(len(summary.notes), 2)
+        self.assertIn("1 administrativ bestämmelse behölls", summary.notes[1])
+        row = self.rows()["33333333-3333-4333-8333-333333333333"]
+        self.assertEqual((row["tabell"], row["bestammelseformulering"], row["motiv"]),
+                         ("egenskap_yta", "Genomförandetiden är 5 år.", "Fem år räcker"))
+        self.assertIn('"variabelvarde": "5"', row["bestammelsevarde"])
+
+    def test_an_administrative_provision_alone_gets_an_area_of_its_own(self):
+        summary = self.controller.import_ngp(collection(
+            feature_of("administrativ bestämmelse", "33333333-3333-4333-8333-333333333333", "Genomförandetiden är 5 år.")), self.catalog_with_old)
+        self.assertEqual((summary.provisions, summary.administrative), (1, 1))
+        self.assertEqual(self.layers["egenskap_yta"].featureCount(), 1)
+        self.assertEqual(self.layers["anvandning_yta"].featureCount(), 0)
+
+    def test_an_administrative_marker_on_a_current_property_entry_is_refused(self):
+        entry = pick(self.catalog, layer="egenskap_yta", variables=False)
+        summary = self.controller.import_ngp(collection(
+            feature_of("administrativ bestämmelse", entry.id, entry.formulering)), self.catalog_with_old)
+        self.assertEqual((summary.provisions, summary.skipped), (0, 1))
+
+    def test_a_provision_that_regulates_the_plan_itself_points_at_the_new_plan(self):
+        self.import_old(feature_of("administrativ bestämmelse", "33333333-3333-4333-8333-333333333333", "Genomförandetiden är 5 år.",
+                                   reglerarDetaljplan="plan-1"))
+        row = self.rows()["33333333-3333-4333-8333-333333333333"]
+        (plan,) = self.layers["detaljplan"].getFeatures()
+        self.assertEqual(row["reglerarDetaljplan"], plan["objektidentitet"])
+        self.assertNotEqual(plan["objektidentitet"], "plan-1")
+
+    def test_the_export_marks_the_administrative_provision_and_keeps_every_reference(self):
+        self.import_old(feature_of("administrativ bestämmelse", "33333333-3333-4333-8333-333333333333", "Genomförandetiden är 5 år.",
+                                   reglerarDetaljplan="plan-1"))
+        out = self.controller.export_ngp(self.catalog_with_old)
+        kinds = sorted(f["properties"]["feature:typ"] for f in out["features"])
+        self.assertEqual(kinds, ["administrativ bestämmelse", "användningsbestämmelse", "detaljplan",
+                                 "egenskapsbestämmelse"])
+        refs = {f["properties"].get("planbestammelsekatalogreferens") for f in out["features"]}
+        self.assertEqual(refs - {None}, {"11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"})
+        admin = next(f["properties"] for f in out["features"] if f["properties"]["feature:typ"] == "administrativ bestämmelse")
+        self.assertEqual(admin["bestammelseformulering"], "Genomförandetiden är 5 år.")
+        (plan,) = self.layers["detaljplan"].getFeatures()
+        self.assertEqual(admin["reglerarDetaljplan"], plan["objektidentitet"])
+        self.assertNotIn("reglerarAnvandningsbestammelse", admin, "en bestämmelse om planen själv gäller ingen användning")
+        self.assertNotIn("sekundarEgenskapsgrans", admin)
+
+    def test_an_administrative_provision_over_a_use_regulates_that_use(self):
+        self.import_old(feature_of("administrativ bestämmelse", "33333333-3333-4333-8333-333333333333", "Markreservat"))
+        out = self.controller.export_ngp(self.catalog_with_old)
+        admin = next(f["properties"] for f in out["features"] if f["properties"]["feature:typ"] == "administrativ bestämmelse")
+        use = next(f["properties"] for f in out["features"] if f["properties"]["feature:typ"] == "användningsbestämmelse")
+        self.assertEqual(admin["reglerarAnvandningsbestammelse"], [use["objektidentitet"]])
+
+    def test_the_export_is_valid_against_the_specification(self):
+        from schema_check import Checker
+        self.import_old(feature_of("administrativ bestämmelse", "33333333-3333-4333-8333-333333333333", "Genomförandetiden är 5 år."))
+        problems = Checker().problems(self.controller.export_ngp(self.catalog_with_old))
+        # planobjektet i det här provet är en kort skiss (obligatoriska planuppgifter saknas): bara bestämmelserna kontrolleras
+        import re
+        self.assertEqual([p for p in problems if re.search(r"features\[(?!0\])", p)], [])
+
+    def test_the_export_finds_the_administrative_type_even_without_a_catalog_argument(self):
+        """Typen läses ur katalogen som följer med pluginet, som har alla poster: också en utan katalogargument."""
+        from rita_detaljplan.core import export_ngp
+        reference = "7ac64f60-e565-4d63-bff3-b8e3572c307b"  # Genomförandetid, administrativ, upphörd 2020-09-30
+        self.assertTrue(export_ngp.is_administrative(reference))
+        self.assertFalse(export_ngp.is_administrative("22222222-2222-4222-8222-222222222222", self.catalog_with_old))
+        self.assertFalse(export_ngp.is_administrative(None))
+
+    def test_validation_gives_warnings_not_errors_for_carried_provisions(self):
+        self.import_old(feature_of("administrativ bestämmelse", "33333333-3333-4333-8333-333333333333", "Genomförandetiden är 5 år."))
+        issues = self.controller.validate(self.catalog_with_old)
+        carried = [i for i in issues if "behölls som den är" in i.text]
+        self.assertEqual({i.severity for i in carried}, {"varning"})
+        self.assertEqual(len(carried), 3, "en per text")
+        rows_problems = [i for i in issues if i.severity == "fel" and ("katalog" in i.text or "yta" in i.text)]
+        self.assertEqual(rows_problems, [])
+
+    def test_a_carried_provision_cannot_be_edited_through_the_catalog(self):
+        from rita_detaljplan.core import assignments
+        self.import_old()
+        row = self.rows()["11111111-1111-4111-8111-111111111111"]
+        with self.assertRaises(assignments.AssignmentError):
+            assignments.update(self.controller.project, row["_fid"], self.old_use, [], None, None)
+
+    def test_carrying_the_same_provision_twice_on_one_area_is_refused(self):
+        from rita_detaljplan.core import assignments
+        self.import_old()
+        (use,) = self.layers["anvandning_yta"].getFeatures()
+        with self.assertRaises(assignments.AssignmentError):
+            assignments.add_carried(self.controller.project, "anvandning_yta", use.id(), self.old_use, "Bostäder", None)
+
+
+@unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
+class CatalogVersionOfThePlanTests(PlanCase):
+    """Planen ritas med en katalogversion: bara bestämmelser som gällde då kan väljas."""
+
+    def setUp(self):
+        super().setUp()
+        from rita_detaljplan.core import catalog as cat
+        early = cat.CatalogEntry(id="tidig", kod="TIDIG", formulering="Tidig användning", typ="Användningsbestämmelse",
+                                 anvandningsform="Kvartersmark", geometrityp="Yta/Volym", borjar_galla="2020-10-01",
+                                 slutar_galla="2022-10-31", beteckning="T")
+        late = cat.CatalogEntry(id="sen", kod="SEN", formulering="Sen användning", typ="Användningsbestämmelse",
+                                anvandningsform="Kvartersmark", geometrityp="Yta/Volym", borjar_galla="2022-11-01",
+                                beteckning="S")
+        self.catalog_with_versions = cat.Catalog(self.catalog.release_id, self.catalog.release_name,
+                                                 self.catalog.published, [*self.catalog.entries, early, late])
+        self.controller = PlanController(lambda text: None, lambda text: None)
+        self.addCleanup(self.controller.detach)
+        self.area = self.add("detaljplan", PLAN)
+        self.use = self.add("anvandning_yta", INSIDE)
+        pump()
+
+    def ids(self):
+        return {e.id for e in self.controller.entries_for(self.catalog_with_versions, "anvandning_yta", self.use.id())}
+
+    def test_a_new_plan_uses_the_latest_version(self):
+        self.assertEqual(self.controller.catalog_version, "")
+        self.assertIn("sen", self.ids())
+        self.assertNotIn("tidig", self.ids())
+
+    def test_an_older_version_lists_what_was_valid_then(self):
+        self.controller.set_catalog_version("2021-10-14")
+        self.assertEqual(self.controller.catalog_version, "2021-10-14")
+        self.assertIn("tidig", self.ids())
+        self.assertNotIn("sen", self.ids())
+
+    def test_switching_back_to_the_latest_works(self):
+        self.controller.set_catalog_version("2021-10-14")
+        self.controller.set_catalog_version("")
+        self.assertIn("sen", self.ids())
+
+    def test_the_version_is_saved_in_the_project(self):
+        self.controller.set_catalog_version("2022-11-01")
+        self.assertTrue(self.controller.project.isDirty())
+        from rita_detaljplan.core.project import catalog_version
+        self.assertEqual(catalog_version(self.controller.project), "2022-11-01")
+
+    def test_whole_catalog_is_still_found_by_reference(self):
+        self.controller.set_catalog_version("2021-10-14")
+        self.assertIsNotNone(self.controller.versioned(self.catalog_with_versions).get("sen"))
 
 
 if __name__ == "__main__":

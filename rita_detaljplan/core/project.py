@@ -143,14 +143,34 @@ def set_plan_name(project: QgsProject, name: str) -> None:
     project.setTitle(name)
 
 
-def _digitising_key(project: QgsProject) -> str | None:
-    """Nyckeln i projektet för den aktiva planens digitaliseringsläge (en per planfil, så att flera planer i samma
-    projekt kan ha olika läge). None om ingen plan är laddad."""
+def _plan_key(project: QgsProject, prefix: str) -> str | None:
     layer = find_layer(project, "detaljplan")
     if layer is None:
         return None
     source = layer.source().split("|")[0].lower()
-    return "digitising/" + hashlib.sha1(source.encode("utf-8")).hexdigest()[:12]
+    return f"{prefix}/" + hashlib.sha1(source.encode("utf-8")).hexdigest()[:12]
+
+
+def _digitising_key(project: QgsProject) -> str | None:
+    """Nyckeln i projektet för den aktiva planens digitaliseringsläge (en per planfil, så att flera planer i samma
+    projekt kan ha olika läge). None om ingen plan är laddad."""
+    return _plan_key(project, "digitising")
+
+
+def catalog_version(project: QgsProject) -> str:
+    """Vilken version av planbestämmelsekatalogen den aktiva planen ritas med (ett datum, se ``catalog.VERSIONS``), eller
+    "" för den senaste. Bara bestämmelser som gällde då kan väljas i listorna."""
+    key = _plan_key(project, "katalogversion")
+    return project.readEntry(MODE_SCOPE, key, "")[0] if key is not None else ""
+
+
+def set_catalog_version(project: QgsProject, version: str) -> bool:
+    """Väljer katalogversion för den aktiva planen. Returnerar False om ingen plan är laddad."""
+    key = _plan_key(project, "katalogversion")
+    if key is None:
+        return False
+    project.writeEntry(MODE_SCOPE, key, version or "")
+    return True
 
 
 def is_digitising(project: QgsProject) -> bool:

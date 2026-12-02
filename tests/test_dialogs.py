@@ -117,6 +117,24 @@ class NewPlanDialogTests(PlanCase):
         dialog.digitising.setChecked(True)
         self.assertTrue(dialog.values().digitising)
 
+    def test_the_catalog_version_defaults_to_the_latest_and_lists_every_version(self):
+        dialog = NewPlanDialog()
+        dialog.kommun.set_kommun("Eskilstuna")
+        dialog.planbeteckning.setText("DP 2026:1")
+        dialog.folder.setFilePath("C:/planer")
+        self.assertEqual(dialog.values().catalog_version, "")
+        self.assertEqual([dialog.catalog_version.itemData(i) for i in range(dialog.catalog_version.count())],
+                         ["", "2025-12-01", "2024-05-02", "2022-11-01", "2021-10-14", "2020-10-01"])
+        self.assertIn("Senaste", dialog.catalog_version.itemText(0))
+
+    def test_an_older_catalog_version_can_be_chosen_when_the_plan_is_created(self):
+        dialog = NewPlanDialog()
+        dialog.kommun.set_kommun("Eskilstuna")
+        dialog.planbeteckning.setText("DP 2021:7")
+        dialog.folder.setFilePath("C:/planer")
+        dialog.catalog_version.setCurrentIndex(dialog.catalog_version.findData("2021-10-14"))
+        self.assertEqual(dialog.values().catalog_version, "2021-10-14")
+
     def test_valid_only_when_a_municipality_a_name_and_a_folder_are_given(self):
         dialog = NewPlanDialog()
         self.assertFalse(dialog.is_valid())
@@ -162,6 +180,13 @@ class PlanInfoDialogTests(PlanCase):
         dialog = PlanInfoDialog(self.controller)
         self.addCleanup(dialog.deleteLater)
         return dialog
+
+    def test_the_catalog_version_can_be_changed_in_the_plan_details(self):
+        dialog = self.dialog()
+        self.assertEqual(dialog.catalog_version.currentData(), "")
+        dialog.catalog_version.setCurrentIndex(dialog.catalog_version.findData("2022-11-01"))
+        dialog.accept()
+        self.assertEqual(self.controller.catalog_version, "2022-11-01")
 
     def marks(self, dialog):
         """Checklistans rader som (✔/✘, text)."""

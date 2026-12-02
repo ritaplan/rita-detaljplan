@@ -49,6 +49,8 @@ bland QGIS menyer för tillägg.
      Se [Lagring och databaser](lagring.md).
    - **Projektfil i mapp** – var QGIS-projektet sparas.
    - **Koordinatsystem** – SWEREF 99.
+   - **Katalogversion** – vilken version av Boverkets planbestämmelsekatalog planen ritas med. Välj *Senaste* för en ny
+     plan (se nedan).
    - **Digitaliseringsläge** – kryssa bara i om du digitaliserar en äldre plan (se nedan).
 3. Klicka på **OK**.
 
@@ -63,6 +65,19 @@ orörda.
 - Har den öppna kartan **aldrig sparats** (till exempel ett nystartat QGIS) sparas den som planens nya projektfil.
   Grundkartan och allt annat kommer då med i samma fil.
 - Är kartan **redan sparad** under ett annat namn rörs den filen inte. Planens projektfil skapas då bredvid.
+
+### Katalogversion
+
+Boverkets planbestämmelsekatalog ändras över tid, och en plan ska ha bestämmelser som gällde när den påbörjades. Pluginet
+har med hela katalogen, med alla bestämmelser som funnits, och **Katalogversion** väljer vilka som kan väljas när du
+tilldelar bestämmelser: bara de som gällde den dagen. Versionerna är de som Boverket har publicerat sedan 2020-10-01
+(2020-10-01, 2021-10-14, 2022-11-01, 2024-05-02 och 2025-12-01). *Senaste* är rätt för en ny plan.
+
+Välj en äldre version när du arbetar vidare på en plan som påbörjades med en äldre katalog. Du kan byta version senare
+under *Planens uppgifter*. Bytet ändrar inte bestämmelser som redan är satta: det styr bara vad som visas i listorna.
+
+Före 2020-10-01 fanns bestämmelserna i en annan form, utan geometrityp, och går inte att välja i listorna. En plan från
+den tiden digitaliserar du i stället med tolkningsbestämmelserna (se nedan).
 
 ### Digitalisera en äldre plan
 

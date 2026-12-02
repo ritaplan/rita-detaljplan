@@ -89,6 +89,21 @@ Planområdet, användnings- och egenskapsytorna med bestämmelser, beslutsinform
 Bestämmelser som inte finns i den laddade planbestämmelsekatalogen kan inte läsas in. Ytan skapas ändå, men utan just
 den bestämmelsen, och meddelandefältet listar vad som hoppades över.
 
+**Planer gjorda med en äldre katalog.** Pluginet har med hela katalogen, så en leverans med bestämmelser som sedan
+dess har upphört läses in, också de från före 2020-10-01. Sådana bestämmelser behålls som de är: den gamla
+katalogreferensen och filens egen text och värden. Pluginet försöker inte översätta dem till dagens katalog, eftersom en
+gammal bestämmelse ofta har flera tänkbara efterföljare och en gissning kan ändra vad planen säger. Vilket lager
+bestämmelsen hamnar i avgörs av ytan och typen i filen: användningsbestämmelser i användningsytor, egenskapsbestämmelser
+i egenskapsytor, egenskapslinjer eller egenskapspunkter.
+
+**Administrativa bestämmelser** (till exempel genomförandetiden eller markreservat) läses också in. De får en egen
+egenskapsyta med bestämmelsens text, värde, motiv och gamla katalogreferens, och levereras tillbaka som
+administrativa bestämmelser. Vilka användningar de reglerar räknas ut på nytt ur geometrin, och en bestämmelse som
+reglerar planen själv gör det fortfarande.
+
+Meddelandet efter importen säger hur många bestämmelser som behölls utan översättning och vilka de var. I valideringen
+visas en varning per text. Leveransen stoppas inte av dem, men Lantmäteriet avgör vid leverans om de godtas.
+
 Ytor, linjer och punkter i flera delar (*multiyta*, *multilinje* och *multipunkt*) läses in. NGP tar inte emot sådana i
 en detaljplan, men filer från andra program kan innehålla dem. När planen exporteras från pluginet blir varje del en egen
 geometri. En geometri som pluginet inte kan läsa hoppas över, och varningen säger vilken bestämmelse det var

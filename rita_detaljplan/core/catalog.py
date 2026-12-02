@@ -19,7 +19,9 @@ ATTRIBUTION = "Källa: Boverket, Planbestämmelsekatalogen"
 _VARIABLE_RE = re.compile(r"\[([^\]:]+):(text|decimaltal)\]")
 
 # (bestämmelsetyp, geometrityp) i katalogen -> tabell i GeoPackage. Administrativa bestämmelser och
-# övergångsbestämmelser saknas medvetet (inga pågående bestämmelser är administrativa). Egenskapslinjer finns bara för
+# övergångsbestämmelser saknas medvetet (inga pågående bestämmelser är administrativa, och poster från före 2020-10-01
+# har ingen geometrityp): sådana kan inte väljas i listorna men en äldre plan som importeras får behålla dem, se
+# ``CatalogEntry.carried``. Egenskapslinjer finns bara för
 # utfartsförbud och stängsel, och egenskapspunkter främst för markens höjd över (eller under) nollplanet.
 LAYER_FOR = {
     ("Användningsbestämmelse", "Yta/Volym"): "anvandning_yta",
@@ -44,7 +46,28 @@ DELIVERABLE_TYPES = {
     "Egenskapsbestämmelse": "egenskapsbestämmelse",
     "Administrativ bestämmelse": "administrativ bestämmelse",
 }
+ADMINISTRATIVE_TYPE = "administrativ bestämmelse"  # värdet i leveransens ``feature:typ``
 TECHNICAL_FORMULATION = "Tekniska anläggningar"  # DP-0019/0021: generell bestämmelse för alla tekniska anläggningar
+
+# Boverkets juridiska releaser av katalogen som en detaljplan kan ritas med: (datum då den började gälla, namn). En
+# katalog innehåller alla poster som funnits (kumulativ), så en och samma katalog räcker: versionen väljer bara vilka
+# poster som gällde det datumet. "" (senaste) är pågående poster.
+LATEST_VERSION = ""
+VERSIONS = (
+    ("2020-10-01", "Version 2020-10-01 (BFS 2020:6)"),
+    ("2021-10-14", "Version 2021-10-14"),
+    ("2022-11-01", "Version 2022-11-01"),
+    ("2024-05-02", "Version 2024-05-02"),
+    ("2025-12-01", "Version 2025-12-01"),
+)
+
+
+def version_label(version: str) -> str:
+    """Namnet på en katalogversion i en lista; "" är den senaste."""
+    names = dict(VERSIONS)
+    if not version:
+        return f"Senaste ({VERSIONS[-1][0]}, rekommenderas)"
+    return names.get(version, f"Version {version}")
 
 # Katalogens "uttryckt värde" -> Lantmäteriets värdetyp
 _VALUE_TYPES = {"Min": "min", "Max": "max", "Exakt": "exakt"}
@@ -170,6 +193,31 @@ class CatalogEntry:
         return self.layer_name is not None
 
     @property
+    def is_administrative(self) -> bool:
+        return self.delivery_type == ADMINISTRATIVE_TYPE
+
+    @property
+    def carried(self) -> bool:
+        """En post som inte går att välja i listorna men som följer med när en äldre plan importeras: katalogen
+        saknar geometrityp för den (äldre poster) eller den är administrativ. Lagret avgörs då av ytan den ligger på."""
+        return self.layer_name is None and self.delivery_type is not None
+
+    def fits_layer(self, table: str) -> bool:
+        """Om bestämmelsen får ligga i lagret. En post med känd geometrityp hör till ett lager; en äldre eller administrativ
+        post (``carried``) går bara efter typen: användning i användningsytor, egenskap och administrativ i
+        egenskapslagren."""
+        if self.layer_name is not None:
+            return self.layer_name == table
+        if self.delivery_type is None:
+            return False
+        return table == USE_LAYER if self.typ == "Användningsbestämmelse" else table in PROPERTY_LAYERS
+
+    def valid_on(self, day: str) -> bool:
+        """Om bestämmelsen gällde ett datum (ÅÅÅÅ-MM-DD). Första och sista dagen räknas: en bestämmelse som upphör
+        2020-09-30 ersätts av en som börjar gälla 2020-10-01."""
+        return (not self.borjar_galla or self.borjar_galla <= day) and (not self.slutar_galla or self.slutar_galla >= day)
+
+    @property
     def is_use(self) -> bool:
         return self.layer_name == USE_LAYER
 
@@ -260,12 +308,22 @@ class Catalog:
     release_name: str
     published: str
     entries: list[CatalogEntry] = field(default_factory=list)
+    as_of: Optional[str] = None  # sök bara bland poster som gällde detta datum (se ``at``); None = pågående poster
 
     def __post_init__(self):
         self._by_id = {entry.id: entry for entry in self.entries}
 
     def __len__(self) -> int:
         return len(self.entries)
+
+    def at(self, version: Optional[str]) -> "Catalog":
+        """Samma katalog sedd som en viss version (datum, se ``VERSIONS``); tom eller None = den senaste. Posterna delas,
+        bara sökningen (``search``) påverkas: ``get`` hittar alla poster."""
+        if (version or None) == self.as_of:
+            return self
+        view = Catalog(self.release_id, self.release_name, self.published, self.entries, version or None)
+        view._by_id = self._by_id
+        return view
 
     def get(self, entry_id: str) -> Optional[CatalogEntry]:
         return self._by_id.get(entry_id)
@@ -283,7 +341,7 @@ class Catalog:
         for entry in self.entries:
             if only_deliverable and not entry.deliverable:
                 continue
-            if not include_historic and not entry.is_current:
+            if not include_historic and not (entry.valid_on(self.as_of) if self.as_of else entry.is_current):
                 continue
             if not include_interpretation and entry.tolkning:
                 continue
@@ -301,7 +359,9 @@ class Catalog:
         return result
 
     def forms(self) -> list[str]:
-        return sorted({entry.anvandningsform for entry in self.entries if entry.anvandningsform})
+        """Användningsformerna bland de bestämmelser som kan väljas (i den valda versionen)."""
+        return sorted({entry.anvandningsform for entry in self.search(include_interpretation=True)
+                       if entry.anvandningsform})
 
     # -- (av)serialisering ----------------------------------------------------------
     @classmethod

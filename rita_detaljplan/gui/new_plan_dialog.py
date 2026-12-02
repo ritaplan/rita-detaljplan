@@ -11,6 +11,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                  QRadioButton, QVBoxLayout, QWidget)
 
+from ..core import catalog as cat
 from ..core import geopackage, storage
 from .kommun_combo import KommunCombo
 
@@ -27,6 +28,22 @@ class NewPlanValues:
     schema: str = ""  # PostGIS: schemat planen läggs i (delas av flera planer; skapas om det inte redan finns)
     plan: str = ""  # PostGIS: planens identifierare inom schemat
     digitising: bool = False  # digitaliseringsläge: en äldre plan som ska digitaliseras
+    catalog_version: str = ""  # katalogversion (datum, se ``catalog.VERSIONS``); "" = den senaste
+
+
+CATALOG_VERSION_TIP = ("Vilken version av Boverkets planbestämmelsekatalog planen ritas med. Bara de bestämmelser som "
+                       "gällde då visas när du tilldelar bestämmelser. Välj den senaste för en ny plan; en äldre version "
+                       "behövs när du arbetar vidare på en plan som påbörjades med en äldre katalog. Går att ändra "
+                       "senare under Planens uppgifter.")
+
+
+def fill_catalog_versions(combo: QComboBox, current: str = "") -> None:
+    """Fyller en lista med katalogversionerna (den senaste först) och väljer ``current``."""
+    combo.clear()
+    for version in ("", *reversed([date for date, _ in cat.VERSIONS])):
+        combo.addItem(cat.version_label(version), version)
+    index = combo.findData(current)
+    combo.setCurrentIndex(index if index >= 0 else 0)
 
 
 def safe_filename(name: str) -> str:
@@ -96,6 +113,10 @@ class NewPlanDialog(QDialog):
         form.addRow("", self.postgis_box)
         form.addRow("Projektfil i mapp", self.folder)
         form.addRow("Koordinatsystem", self.crs)
+        self.catalog_version = QComboBox()
+        fill_catalog_versions(self.catalog_version)
+        self.catalog_version.setToolTip(CATALOG_VERSION_TIP)
+        form.addRow("Katalogversion", self.catalog_version)
         self.digitising = QCheckBox("Jag digitaliserar en äldre plan")
         self.digitising.setToolTip("Digitaliseringsläge för en äldre plan: motiv till planbestämmelserna krävs inte, och tolkningsbestämmelserna (Boverkets bestämmelser för äldre planer) visas direkt när du tilldelar bestämmelser. Slå av läget innan en ny plan levereras: NGP kräver motiv för planer påbörjade efter 2021.")
         form.addRow("Digitaliseringsläge", self.digitising)
@@ -168,4 +189,5 @@ class NewPlanDialog(QDialog):
             schema=self.schema.text().strip() if self.is_postgis() else "",
             plan=self.plan.text().strip() if self.is_postgis() else "",
             digitising=self.digitising.isChecked(),
+            catalog_version=self.catalog_version.currentData() or "",
         )

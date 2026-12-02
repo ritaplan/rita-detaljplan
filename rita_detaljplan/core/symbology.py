@@ -71,7 +71,14 @@ FARGER: dict[str, tuple[int, int, int]] = {
     "Ljusgrön": (169, 224, 155),
     "Grå": (187, 191, 189),
     "Ljusgrå": (220, 224, 221),
+    # färgnamn som bara förekommer i upphörda bestämmelser (äldre kataloger), så att en äldre plan som läses in får
+    # färg på sina användningsytor. "Ofärgad" och "Omålad" saknas med flit: de är ingen färg och ritas med reservfärgen.
+    "Cerise": (224, 160, 196),
+    "Blågrön": (146, 206, 196),
+    "Mörkgrön": (128, 184, 140),
+    "Ljusblå": (186, 226, 250),
 }
+NO_COLOUR_NAMES = ("Ofärgad", "Omålad")  # äldre katalogers namn för "ingen färg"
 FALLBACK_FARG = (245, 245, 245)
 UNASSIGNED = "ej tilldelad"  # klassvärde för objekt som ännu saknar bestämmelse
 UNASSIGNED_COLOR = (220, 90, 40)

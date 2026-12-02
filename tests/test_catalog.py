@@ -282,10 +282,11 @@ class BundledCatalog(unittest.TestCase):
     def setUpClass(cls):
         cls.catalog = cat.Catalog.load(BUNDLED)
 
-    def test_contains_only_current_entries_with_codes(self):
-        self.assertGreater(len(self.catalog), 800)
-        self.assertTrue(all(e.is_current for e in self.catalog.entries))
-        self.assertTrue(all(e.kod for e in self.catalog.entries))
+    def test_contains_every_entry_that_has_existed_and_the_current_ones_have_codes(self):
+        self.assertGreater(len(self.catalog), 3000)
+        current = [e for e in self.catalog.entries if e.is_current]
+        self.assertGreater(len(current), 800)
+        self.assertTrue(all(e.kod for e in current))
         self.assertEqual(len({e.id for e in self.catalog.entries}), len(self.catalog))
 
     def test_every_deliverable_entry_has_a_target_layer(self):
@@ -298,6 +299,8 @@ class BundledCatalog(unittest.TestCase):
 
     def test_all_variables_are_well_formed_and_defaults_work(self):
         for entry in self.catalog.entries:
+            if not entry.is_current:
+                continue  # äldre poster har texter med variabler i äldre form ([antal:heltal]) som bara följer med
             self.assertEqual(entry.formulering.count("["), len(entry.variables), entry.kod)
             values = bm.default_values(entry)
             self.assertEqual(len(values), len(entry.variables))

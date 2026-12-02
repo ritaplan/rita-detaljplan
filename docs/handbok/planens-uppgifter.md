@@ -29,6 +29,7 @@ Dialogen har flera flikar.
 | **Genomförandetid** * | Se nedan. |
 | **Referensskala** | Under *Visning i kartan*. Se nedan. |
 | **Läge** | Digitaliseringsläge för äldre planer. Se [Kom igång](kom-igang.md#digitalisera-en-äldre-plan). |
+| **Katalogversion** | Vilken version av planbestämmelsekatalogen planen ritas med, och därmed vilka bestämmelser som kan väljas. Se [Kom igång](kom-igang.md#katalogversion). |
 
 ### Genomförandetid
 

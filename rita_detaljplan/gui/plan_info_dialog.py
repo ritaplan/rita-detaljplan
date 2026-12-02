@@ -36,6 +36,7 @@ from ..core.project import restyle
 from .decision_dialog import DecisionPanel
 from .kommun_combo import KommunCombo
 from .motive_tab import MotiveTab
+from .new_plan_dialog import CATALOG_VERSION_TIP, fill_catalog_versions
 from .plan_switcher import build_plan_switcher
 from .quality_panel import QualityPanel
 from .richtext import esc
@@ -121,6 +122,10 @@ class PlanInfoDialog(QDialog):
         self.digitising.setChecked(controller.digitising)
         self.digitising.toggled.connect(self._refresh)
         form.addRow("Läge", self.digitising)  # förklaringen står i verktygstipset: håller dialogen låg
+        self.catalog_version = QComboBox()
+        fill_catalog_versions(self.catalog_version, controller.catalog_version)
+        self.catalog_version.setToolTip(CATALOG_VERSION_TIP)
+        form.addRow("Katalogversion", self.catalog_version)
 
         # checklistan i två kolumner med lite mindre text, så att dialogen inte blir högre än skärmen
         self.checklist = QLabel()  # vänstra kolumnen
@@ -309,6 +314,8 @@ class PlanInfoDialog(QDialog):
         self.controller.set_plan_values(self.values())
         if self.digitising.isChecked() != self.controller.digitising:
             self.controller.set_digitising(self.digitising.isChecked())
+        if (self.catalog_version.currentData() or "") != self.controller.catalog_version:
+            self.controller.set_catalog_version(self.catalog_version.currentData() or "")
         self.controller.set_quality(self.quality.values())
         self.decision.apply()
         motives = self.motives.values()

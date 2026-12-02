@@ -19,7 +19,7 @@ if HAVE_QGIS:
     from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPolygonF
     from rita_detaljplan.core import catalog as cat
     from rita_detaljplan.core.project import find_plan_group, restyle, upgrade_symbology
-    from rita_detaljplan.core.symbology import (FARGER, MIN_DASH_GAP, _clean_dash_pattern, _tidy, has_fragile_dashes,
+    from rita_detaljplan.core.symbology import (FARGER, NO_COLOUR_NAMES, MIN_DASH_GAP, _clean_dash_pattern, _tidy, has_fragile_dashes,
                                                 load_style)
 
 SIZE = 120
@@ -99,7 +99,7 @@ class UseTests(RenderCase):
 
     def test_every_colour_name_in_the_catalog_has_a_colour(self):
         bundled = cat.Catalog.load(ROOT / "rita_detaljplan" / "data" / "planbestammelsekatalog.json")
-        names = {e.farg for e in bundled.entries if e.farg}
+        names = {e.farg for e in bundled.entries if e.farg} - set(NO_COLOUR_NAMES)
         self.assertLessEqual(names, set(FARGER), f"färg saknas för: {sorted(names - set(FARGER))}")
 
     def test_a_use_has_its_own_boundary_line(self):

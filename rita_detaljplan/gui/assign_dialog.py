@@ -520,7 +520,8 @@ class AssignDialog(QDialog):
         candidate, entry = self.candidate(), self.current_entry()
         if candidate is None:
             return
-        dialog = BestammelseDialog(self.catalog_provider(), self._catalog_layer(candidate), entry,
+        dialog = BestammelseDialog(self.controller.versioned(self.catalog_provider()), self._catalog_layer(candidate),
+                                   entry,
                                    self.variables.values() if entry is not None else None, None, self,
                                    label=self.variables.label() if entry is not None else None)
         if entry is None and self.chk_interpretation.isChecked():
@@ -581,9 +582,14 @@ class AssignDialog(QDialog):
         if entry is None:
             self.problems.setText("Bestämmelsen finns inte i den katalog som är laddad. Uppdatera katalogen först.")
             return
+        if entry.carried:
+            self.problems.setText("Bestämmelsen kommer från en äldre planbestämmelsekatalog (eller är administrativ) och "
+                                  "behålls som den är: den kan inte ändras här. Ta bort den och välj en ny bestämmelse "
+                                  "om du vill byta den. Motivet ändrar du under Planens uppgifter.")
+            return
         values = bm.values_from_attributes(entry, row.get("bestammelsevarde"))
         formulation = row["bestammelseformulering"] if row.get("avviker") else None
-        dialog = BestammelseDialog(catalog, row["tabell"], entry, values, formulation, self,
+        dialog = BestammelseDialog(self.controller.versioned(catalog), row["tabell"], entry, values, formulation, self,
                                    label=rows.label_text(entry, row))
         if not dialog.exec():
             return

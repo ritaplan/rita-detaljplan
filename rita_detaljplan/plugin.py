@@ -307,6 +307,8 @@ class DetaljplanPlugin:
             self.controller.attach()
             if v.digitising:
                 self.controller.set_digitising(True)
+            if v.catalog_version:
+                self.controller.set_catalog_version(v.catalog_version)
         if self.toolbar is not None:
             self.toolbar.refresh()
             self.toolbar.show()
@@ -409,8 +411,12 @@ class DetaljplanPlugin:
             text += f" Sparade {qgz.name} (med den öppna kartans övriga lager)."
         if summary.skipped:
             text += f" {summary.skipped} kunde inte tolkas (se varningarna)."
+        if summary.skipped or summary.notes:
+            if summary.old or summary.administrative:
+                text += (f" Av dem behölls {summary.old + summary.administrative} som de är, utan översättning till "
+                         "dagens katalog (se nedan).")
             self._warn(text)
-            for warning in summary.warnings:
+            for warning in (*summary.warnings, *summary.notes):
                 self._warn(warning)
         else:
             self._info(text)

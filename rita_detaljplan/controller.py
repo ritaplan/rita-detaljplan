@@ -29,6 +29,8 @@ from .core import bestammelse as bm
 from .core import import_ngp as import_ngp_module
 from .core.project import (activate_plan_group, apply_attributes, find_layer, is_digitising, set_digitising,
                            set_plan_name, table_of, upgrade_symbology)
+from .core.project import catalog_version as project_catalog_version
+from .core.project import set_catalog_version as project_set_catalog_version
 
 Notify = Callable[[str], None]
 PLAN_LAYER = "detaljplan"
@@ -115,6 +117,16 @@ class ImportSummary:
     provisions: int
     skipped: int
     warnings: tuple = ()
+    old: int = 0  # av provisions: bestämmelser från en äldre katalog som behölls som de är
+    administrative: int = 0  # av provisions: administrativa bestämmelser, som behölls som de är
+    notes: tuple = ()  # vad som följde med utan översättning (rapporten efter importen)
+
+
+def _counted(texts: dict) -> list[str]:
+    """"text (3 st)" per text, kortade, de vanligaste först: raderna i rapporten efter en import."""
+    shown = [f"”{text if len(text) <= 60 else text[:57].rstrip() + '…'}”" + (f" ({count} st)" if count > 1 else "")
+             for text, count in sorted(texts.items(), key=lambda kv: -kv[1])]
+    return shown[:8] + ([f"och {len(shown) - 8} till"] if len(shown) > 8 else [])
 
 
 @dataclass(frozen=True)
@@ -401,6 +413,20 @@ class PlanController(QObject):
             self.project.setDirty(True)
             self._changed()
 
+    @property
+    def catalog_version(self) -> str:
+        """Katalogversionen den aktiva planen ritas med (ett datum, se ``catalog.VERSIONS``), "" = den senaste."""
+        return project_catalog_version(self.project)
+
+    def set_catalog_version(self, version: str) -> None:
+        if project_set_catalog_version(self.project, version):
+            self.project.setDirty(True)
+            self._changed()
+
+    def versioned(self, catalog: cat.Catalog) -> cat.Catalog:
+        """Katalogen sedd som den version planen ritas med: bara bestämmelser som gällde då kan väljas."""
+        return catalog.at(self.catalog_version or None)
+
     def requirements(self, values: Optional[dict] = None, months: Optional[int] = None,
                      datum_paborjat: Optional[str] = None,
                      documents: Optional[list] = None, quality: Optional[dict] = None,
@@ -632,9 +658,10 @@ class PlanController(QObject):
         self.project.writeEntry(self.NGP_SCOPE, "ngp_miljo", environment)
 
     # -- export -----------------------------------------------------------------------------
-    def export_ngp(self) -> dict:
-        """Planen som en leverans till NGP (se ``core.export_ngp``). Ändrar ingenting."""
-        return export_ngp.export_plan(validation.collect(self.project))
+    def export_ngp(self, catalog: Optional[cat.Catalog] = None) -> dict:
+        """Planen som en leverans till NGP (se ``core.export_ngp``). Ändrar ingenting. ``catalog``: avgör vilka
+        bestämmelser som är administrativa (annars katalogen som följer med pluginet)."""
+        return export_ngp.export_plan(validation.collect(self.project), catalog)
 
     def import_ngp(self, collection: dict, catalog: cat.Catalog) -> "ImportSummary":
         """Importerar en leverans i Lantmäteriets JSON-format (samma form som ``export_ngp`` skriver, se
@@ -663,7 +690,10 @@ class PlanController(QObject):
                 layer = self.layer(area.table)
                 self._modify(lambda layer=layer, fid=fid: apply_attributes(layer, [fid], {"sekundar": 1}))
             fids.append(fid)
-        provisions = skipped = 0
+        provisions = skipped = old = administrative = 0
+        old_texts: dict[str, int] = {}  # äldre katalogposter som följde med: text -> antal
+        admin_texts: dict[str, int] = {}
+        plan_identity = self.layer(PLAN_LAYER).getFeature(plan_fid)["objektidentitet"]
         for area, fid in zip(plan.areas, fids):
             for provision in area.provisions:
                 entry = catalog.get(provision.catalog_id)
@@ -673,20 +703,48 @@ class PlanController(QObject):
                                     "och hoppades över.")
                     skipped += 1
                     continue
-                values = bm.values_from_attributes(entry, json.dumps(provision.values, ensure_ascii=False))
-                formulation = provision.formulering if provision.formulering != entry.formulering else None
+                # En äldre eller administrativ post kan inte väljas i dagens listor: den behålls som den är (den gamla
+                # referensen och filens egen text), på den yta den ligger på. Ingen översättning till dagens katalog.
+                carried = entry.carried or provision.administrative
                 try:
-                    row = assignments.add(self.project, area.table, fid, entry, values, provision.motiv, formulation)
+                    if carried:
+                        if provision.administrative and not entry.is_administrative:
+                            raise assignments.AssignmentError("filen anger en administrativ bestämmelse men katalogens "
+                                                              "post är en annan typ")
+                        if provision.administrative and area.table != "egenskap_yta":
+                            raise assignments.AssignmentError("en administrativ bestämmelse kan bara ligga på en yta")
+                        row = assignments.add_carried(self.project, area.table, fid, entry, provision.formulering,
+                                                      json.dumps(provision.values, ensure_ascii=False)
+                                                      if provision.values else None, provision.motiv)
+                    else:
+                        values = bm.values_from_attributes(entry, json.dumps(provision.values, ensure_ascii=False))
+                        formulation = provision.formulering if provision.formulering != entry.formulering else None
+                        row = assignments.add(self.project, area.table, fid, entry, values, provision.motiv,
+                                              formulation)
                 except assignments.AssignmentError as exc:
-                    warnings.append(f"{TITLES[area.table]}: {exc}")
+                    warnings.append(f"{TITLES[area.table]}: bestämmelsen {provision.formulering[:60]!r} hoppades över: "
+                                    f"{exc}")
                     skipped += 1
                     continue
                 provisions += 1
+                if carried:
+                    shown = provision.formulering.strip() or entry.formulering
+                    if entry.is_administrative:
+                        administrative += 1
+                        admin_texts[shown] = admin_texts.get(shown, 0) + 1
+                    else:
+                        old += 1
+                        old_texts[shown] = old_texts.get(shown, 0) + 1
+                plan_ref = provision.regulates_plan
+                if plan_ref and plan_ref == plan.source_identity:
+                    plan_ref = plan_identity  # bestämmelsen reglerar planen själv: den nya planens identitet
                 extra = {name: value for name, value in (("giltighetstid", provision.giltighetstid),
                                                           ("borjarGallaEfter", provision.borjar_galla_efter),
                                                           ("hojdUnderkant", provision.extent.lower),
                                                           ("hojdOverkant", provision.extent.upper),
-                                                          ("vertikalAvgransning", provision.vertikal_avgransning))
+                                                          ("vertikalAvgransning", provision.vertikal_avgransning),
+                                                          ("reglerarDetaljplan", plan_ref
+                                                           if area.table in cat.PROPERTY_LAYERS else None))
                         if value is not None}
                 if extra:
                     row_fid = row["_fid"]
@@ -697,7 +755,19 @@ class PlanController(QObject):
         if plan.documents:
             self.set_documents(plan.documents)
         self._changed()
-        return ImportSummary(areas=len(plan.areas), provisions=provisions, skipped=skipped, warnings=tuple(warnings))
+        notes = []
+        if old:
+            notes.append((f"{old} bestämmelser från en äldre planbestämmelsekatalog behölls" if old > 1 else
+                          "1 bestämmelse från en äldre planbestämmelsekatalog behölls")
+                         + " som de är (den gamla katalogreferensen och filens egen text), utan översättning till "
+                         "dagens katalog: " + "; ".join(_counted(old_texts)) + ".")
+        if administrative:
+            notes.append((f"{administrative} administrativa bestämmelser behölls" if administrative > 1 else
+                          "1 administrativ bestämmelse behölls")
+                         + " som de är, på egna egenskapsytor (levereras tillbaka som administrativa bestämmelser): "
+                         + "; ".join(_counted(admin_texts)) + ".")
+        return ImportSummary(areas=len(plan.areas), provisions=provisions, skipped=skipped, warnings=tuple(warnings),
+                             old=old, administrative=administrative, notes=tuple(notes))
 
     def can_draw(self, table: str) -> tuple[bool, str]:
         """Om man får börja rita i ett lager nu, och annars varför inte."""
@@ -1310,6 +1380,7 @@ class PlanController(QObject):
 
     def entries_for(self, catalog: cat.Catalog, table: str, fid: int,
                     include_interpretation: bool = False) -> list[cat.CatalogEntry]:
+        catalog = self.versioned(catalog)
         if table in HELPER_TABLES:
             return assignments.helper_entries(self.project, catalog, table, fid, include_interpretation)
         return assignments.entries_for(self.project, catalog, table, fid, include_interpretation)
@@ -1370,7 +1441,7 @@ class PlanController(QObject):
 
     def whole_use_entries(self, catalog: cat.Catalog, use_fid: int) -> list[cat.CatalogEntry]:
         """Egenskapsbestämmelser som gäller hela användningsområdet (och passar det) – kan väljas på en användningsyta."""
-        return assignments.whole_use_entries(self.project, catalog, use_fid)
+        return assignments.whole_use_entries(self.project, self.versioned(catalog), use_fid)
 
     def _whole_use_area(self, geometry: QgsGeometry) -> Optional[int]:
         """Egenskapsytan som redan har användningsytans form, om det finns en."""

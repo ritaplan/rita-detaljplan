@@ -2,6 +2,36 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Kommande] – planer gjorda med äldre planbestämmelsekataloger
+
+Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelsekataloger.
+
+- **Hela katalogen följer med pluginet.** Förut fanns bara de 908 pågående bestämmelserna med, så en leverans som
+  använder en bestämmelse som upphört hoppades över. Nu följer alla 3 707 med (omkring 2 MB), också de som upphört, så att
+  en äldre plan kan läsas in utan att hämta något.
+- **Katalogversion i *Ny detaljplan* och *Planens uppgifter*.** Katalogen är kumulativ, så en och samma katalog räcker:
+  versionen (2020-10-01, 2021-10-14, 2022-11-01, 2024-05-02, 2025-12-01 eller *Senaste*) väljer bara vilka bestämmelser som
+  gällde det datumet, och bara de visas när du tilldelar bestämmelser. Valet sparas i projektet, som digitaliseringsläget.
+- **Planer gjorda med en äldre katalog kan importeras.** Bestämmelser som inte längre finns att välja, också de från före
+  2020-10-01 som saknar geometrityp, behålls som de är: den gamla katalogreferensen och filens egen text och värden. Lagret
+  avgörs av ytan och typen i filen. Pluginet gissar ingen översättning till dagens katalog.
+- **Administrativa bestämmelser följer med.** Förut hoppades de över utan ett ord. De läggs nu på en egen egenskapsyta med
+  text, värde, motiv och gammal referens, och levereras tillbaka som administrativa bestämmelser. Typen läses ur katalogen
+  via referensen, så planens databas ändras inte. Vilka användningar de reglerar räknas ut ur geometrin på nytt, och en
+  bestämmelse om planen själv (genomförandetiden) pekar på den nya planen.
+- **Rapporten efter importen** säger hur många bestämmelser som behölls utan översättning och vilka de var, och att objekt
+  av en typ pluginet inte läser hoppades över. Valideringen ger en varning per text, inte ett fel.
+- Fyra färgnamn som bara finns i äldre kataloger (Cerise, Blågrön, Mörkgrön och Ljusblå) har fått färg i paletten, så att
+  en äldre plans användningsytor inte blir färglösa. *Ofärgad* och *Omålad* ritas med reservfärgen.
+- En bestämmelse som behållits går inte att ändra med bestämmelseväljaren, bara att ta bort.
+- Provat med en riktig leverans från ArcGIS Pro, gjord med en äldre katalog: alla 112 bestämmelser (108 äldre och 4
+  administrativa) kom med, och exporten följer specifikationen och har samma katalogreferenser som filen. Provat i QGIS
+  4.2.2.
+- Fil för fil: `core/catalog.py` (`VERSIONS`, `at`, `valid_on`, `carried`, `fits_layer`), `core/rows.py`
+  (`build_carried_row`), `core/assignments.py` (`add_carried`), `core/import_ngp.py`, `core/export_ngp.py`
+  (`is_administrative`), `core/validation.py`, `core/project.py` (`catalog_version`), `controller.py`,
+  `gui/new_plan_dialog.py`, `gui/plan_info_dialog.py`, `gui/assign_dialog.py`, `tools/update_bundled_catalog.py`.
+
 ## [0.1.93] – pluginet startar i QGIS 4.4
 
 - **Pluginet startar i QGIS 4.4.** Det stoppade direkt med `AttributeError: … has no attribute 'ICON_FULL_BOX'`: QGIS 4.4

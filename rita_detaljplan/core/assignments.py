@@ -133,7 +133,7 @@ def _new_row_feature(layer: QgsVectorLayer, attributes: dict) -> QgsFeature:
 def _check(project: QgsProject, table: str, feature: QgsFeature, entry: cat.CatalogEntry,
            existing: list[dict], ignore_fid: Optional[int] = None) -> None:
     """Regler för att sätta en bestämmelse på en yta."""
-    if entry.layer_name != table:
+    if not entry.fits_layer(table):
         raise AssignmentError("Bestämmelsen hör till en annan typ av yta.")
     others = [r for r in existing if r["_fid"] != ignore_fid]
     if table == cat.USE_LAYER:
@@ -216,7 +216,12 @@ def add(project: QgsProject, table: str, fid: int, entry: cat.CatalogEntry, valu
     if any(rows.identity(r) == rows.identity(row) for r in existing):
         raise AssignmentError("Ytan har redan den bestämmelsen.")
     _inherit_motive(project, row)
+    return _store_row(project, rows_lyr, table, fid, yta, existing, row)
 
+
+def _store_row(project: QgsProject, rows_lyr: QgsVectorLayer, table: str, fid: int, yta: str, existing: list[dict],
+               row: dict) -> dict:
+    """Lägger en färdig rad sist bland ytans bestämmelser och uppdaterar ytans beteckning."""
     if not rows_lyr.isEditable() and not rows_lyr.startEditing():
         raise AssignmentError("Kan inte redigera tabellen för bestämmelser.")
     order = max([r.get("ordning") or 0 for r in existing] + [len(existing)]) + 1  # sist bland ytans bestämmelser
@@ -227,6 +232,27 @@ def add(project: QgsProject, table: str, fid: int, entry: cat.CatalogEntry, valu
     row.update(_keep_label_unique(project, rows_lyr, new.id()) or {})
     refresh_area(project, table, fid)
     return {**row, "yta": yta, "_fid": new.id()}
+
+
+def add_carried(project: QgsProject, table: str, fid: int, entry: cat.CatalogEntry, formulation: str,
+                values_json: Optional[str], motiv: Optional[str] = None) -> dict:
+    """Sätter en bestämmelse från en äldre plan på ytan, som den står i filen (äldre eller administrativ katalogpost,
+    se ``CatalogEntry.carried``): den gamla referensen och filens egen text och värden behålls, ingenting översätts till
+    dagens katalog. Lagret avgörs av ytan, så ytans regler för användningsform och koppling till användning gäller inte:
+    en äldre plan får behålla det den hade."""
+    layer, feature = _area(project, table, fid)
+    rows_lyr = rows_layer(project)
+    if rows_lyr is None:
+        raise AssignmentError("Tabellen för bestämmelser saknas i projektet.")
+    if not entry.fits_layer(table):
+        raise AssignmentError("Bestämmelsen hör till en annan typ av yta.")
+    yta = feature["objektidentitet"]
+    existing = read_rows(project, table, yta)
+    row = rows.build_carried_row(entry, table, formulation, values_json, motiv, existing_rows=read_rows(project))
+    if any(rows.identity(r) == rows.identity(row) for r in existing):
+        raise AssignmentError("Ytan har redan den bestämmelsen.")
+    _inherit_motive(project, row)
+    return _store_row(project, rows_lyr, table, fid, yta, existing, row)
 
 
 @dataclass
