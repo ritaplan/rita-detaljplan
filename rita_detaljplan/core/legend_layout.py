@@ -99,6 +99,9 @@ class LegendResult:
     labels: list = field(default_factory=list)
 
 
+NL = "\n"  # radbrytning i etikettens text
+
+
 # -- textmätning ---------------------------------------------------------------------------
 class Measure:
     """Mäter text i mm oberoende av skärmens upplösning (mäter ett stort teckensnitt och räknar om)."""
@@ -156,6 +159,7 @@ class Placed:
     lines: int = 1
     factor: float = 1.0  # < 1 när texten krympts för att det längsta ordet ska rymmas i kolumnen
     text_x: Optional[float] = None  # bara för kind="entry": var just den radens text börjar, se build()
+    shown: str = ""  # texten med planens egna radbrytningar: etiketten ritas med exakt de rader höjden räknats för
 
 
 @dataclass
@@ -202,14 +206,14 @@ class LegendLayout:
             widest = max((m.width(word, size * k, bold, italic) for word in text.split()), default=0.0)
             return min(1.0, column_w * 0.97 / widest) if widest > 0 else 1.0
 
-        def add(kind, height, text="", entry=None, x=0.0, w=None, lines=1, factor=1.0, text_x=None):
+        def add(kind, height, text="", entry=None, x=0.0, w=None, lines=1, factor=1.0, text_x=None, shown=""):
             items.append(Placed(kind, cursor[1] * (column_w + st.column_gap * k) + x, cursor[0], (w if w is not None else column_w) - x,
-                                height, text, entry, lines, factor, text_x))
+                                height, text, entry, lines, factor, text_x, shown))
             cursor[0] += height
 
         def paragraph(text, size, kind="text", bold=False, italic=False, gap=1.0):
             lines = m.wrap(text, size * k, column_w, bold, italic)
-            add(kind, len(lines) * line_h(size) + gap * k, text, lines=len(lines))  # etiketten bryter raderna själv
+            add(kind, len(lines) * line_h(size) + gap * k, text, lines=len(lines), shown=NL.join(lines))
 
         fh = shrink("PLANBESTÄMMELSER", HEADING)
         add("heading", line_h(HEADING * fh) + 2 * k, "PLANBESTÄMMELSER", factor=fh)
@@ -220,7 +224,8 @@ class LegendLayout:
             cursor[0] += st.section_gap * k
             ft = shrink(section.title, TITLE)
             title_lines = m.wrap(section.title, TITLE * k * ft, column_w, bold=True)
-            add("title", len(title_lines) * line_h(TITLE * ft) + 1.2 * k, section.title, lines=len(title_lines), factor=ft)
+            add("title", len(title_lines) * line_h(TITLE * ft) + 1.2 * k, section.title, lines=len(title_lines), factor=ft,
+                shown=NL.join(title_lines))
             if section.note:
                 paragraph(section.note, BODY)
             for group in section.groups:
@@ -229,14 +234,15 @@ class LegendLayout:
                     head_lines = m.wrap(group.heading, GROUP * k * fg, column_w, bold=True, italic=True)
                     cursor[0] += st.group_gap * k
                     add("group", len(head_lines) * line_h(GROUP * fg) + 0.8 * k, group.heading, lines=len(head_lines),
-                        factor=fg)
+                        factor=fg, shown=NL.join(head_lines))
                 for entry in group.entries:
                     plain = entry.swatch == lg.NONE and not entry.code  # bara text: börjar längst till vänster
                     own_text_x = line_text_x if entry.swatch in (lg.LINE, lg.ARROW) else text_x
                     wrap_w = column_w - (0.0 if plain else own_text_x)
                     lines = m.wrap(entry.text, BODY * k, wrap_w)
                     height = max(swatch_h if entry.swatch != lg.NONE else 0.0, len(lines) * line_h(BODY)) + st.entry_gap * k
-                    add("entry", height, entry.text, entry, lines=len(lines), text_x=own_text_x)
+                    add("entry", height, entry.text, entry, lines=len(lines), text_x=own_text_x,
+                        shown=NL.join(lines))
             if cursor[0] > max_height and columns > 1 and cursor[1] < columns - 1 and start_index > 1:
                 # sektionen ryms inte i kolumnen: flytta den till nästa kolumn
                 shift = start_y
@@ -431,8 +437,8 @@ def _draw_legend(layout, plan: LegendPlan, x0: float, y0: float, style: QgsStyle
         x, y = x0 + placed.x, y0 + placed.y
         if placed.kind in sizes:
             size, bold, italic = sizes[placed.kind]
-            created.append(_label(layout, placed.text, x, y, placed.w, placed.h, size * k * placed.factor, bold, italic,
-                                  family=st.font))
+            created.append(_label(layout, placed.shown or placed.text, x, y, placed.w, placed.h,
+                                  size * k * placed.factor, bold, italic, family=st.font))
             continue
         entry = placed.entry
         code_x = x  # kolumnens vänsterkant (x = 0 i kolumnen: raderna börjar där)
@@ -464,7 +470,7 @@ def _draw_legend(layout, plan: LegendPlan, x0: float, y0: float, style: QgsStyle
         elif entry.code:
             created.append(_label(layout, entry.code, code_x, y, placed.text_x, swatch_h, body * k * 1.1, family=st.font))
         plain = entry.swatch == lg.NONE and not entry.code
-        created.append(_label(layout, placed.text, code_x + (0.0 if plain else placed.text_x), y,
+        created.append(_label(layout, placed.shown or placed.text, code_x + (0.0 if plain else placed.text_x), y,
                               column_w - (0.0 if plain else placed.text_x), placed.h, body * k, family=st.font))
     return created
 

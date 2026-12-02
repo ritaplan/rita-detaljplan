@@ -200,6 +200,20 @@ class LayoutCase(ExportCase):
 
 
 class LegendLayoutTests(LayoutCase):
+    def test_a_long_entry_is_drawn_with_the_line_breaks_its_height_was_counted_for(self):
+        """Höjden räknas för de rader planen bröt texten i (med marginal). Bröt etiketten själv, kunde den få färre rader
+        än höjden räknats för, och raden fick ett oväntat mellanrum efter sig."""
+        text = ("Högsta antal våningar är angivet som 1. Bestämmelsen har inte tolkats eftersom planen är gjord med en "
+                "äldre planbestämmelsekatalog.")
+        rows = [use_row("B", "Bostäder"), prop_row(text, code="I", ref="long-entry")]
+        result = self.legend(rows=rows, rect=(10, 10, 130, 400))
+        label = next(i for i in self.labels() if " ".join(i.text().split()) == text)
+        lines = label.text().split("\n")
+        self.assertGreater(len(lines), 1, "texten är lång nog att brytas")
+        measure = ll.Measure()
+        size = ll.LegendStyle.load().text_size * result.scale
+        for line in lines:
+            self.assertLessEqual(measure.width(line, size), label.rect().width() + 0.01, line)
     def test_the_legends_dashed_lines_have_no_dash_array_that_acrobat_refuses_in_a_vector_pdf(self):
         """Teckenförklaringens streckade linjer ritas ur stilbiblioteket och ska ha samma rensade streckmönster som kartan:
         QGIS skrev annars en lång strecksats med en lucka på 0,0001 per linje, och Acrobat vägrade spara sidan som bild."""

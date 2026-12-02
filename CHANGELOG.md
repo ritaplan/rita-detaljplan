@@ -44,6 +44,10 @@ Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelseka
   värden) och, för det som behölls eller hoppades över, varför. Den visar också koordinatsystem och omräkning samt
   varningar, går att filtrera på utfall, och kan kopieras som text eller sparas som CSV. Fil för fil:
   `gui/import_report_dialog.py` (ny), `controller.py` (`ReportLine`), `plugin.py`.
+- **Teckenförklaringen: inget oväntat mellanrum efter en lång rad.** Höjden räknas för de rader pluginet själv bryter texten
+  i (med en liten marginal), men etiketten bröt om texten själv och kunde få färre rader än höjden räknats för, så raden fick
+  ett tomt mellanrum efter sig (syntes på de långa våningsbestämmelserna). Etiketterna ritas nu med pluginets egna
+  radbrytningar. Fil för fil: `core/legend_layout.py`.
 - Fyra färgnamn som bara finns i äldre kataloger (Cerise, Blågrön, Mörkgrön och Ljusblå) har fått färg i paletten, så att
   en äldre plans användningsytor inte blir färglösa. *Ofärgad* och *Omålad* ritas med reservfärgen.
 - En bestämmelse som behållits går inte att ändra med bestämmelseväljaren, bara att ta bort.
