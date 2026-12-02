@@ -1741,6 +1741,10 @@ class AssignDialogTests(DialogCase):
 class PluginTests(GuiCase):
     def setUp(self):
         super().setUp()
+        # importrapporten är en modal dialog: i testerna visas den inte, men vad den fick kan kontrolleras
+        report = mock.patch("rita_detaljplan.plugin.ImportReportDialog")
+        self.report_dialog = report.start()
+        self.addCleanup(report.stop)
         self.plugin = rita_detaljplan.classFactory(self.iface)
         self.plugin.initGui()
         self.addCleanup(self.plugin.unload)
@@ -2030,6 +2034,20 @@ class PluginTests(GuiCase):
         self.assertTrue((self.dir / "ny" / "importerad.gpkg").exists())
         self.assertTrue(any("Importerade" in c.args[1] for c in self.iface.messageBar().pushMessage.call_args_list))
         self.assertEqual(self.plugin.controller.plan_values()["namn"], "Importerad plan")
+
+    def test_the_import_report_is_shown_after_a_successful_import(self):
+        from rita_detaljplan.gui.new_plan_dialog import NewPlanValues
+        path = self.import_file()
+        values = NewPlanValues(self.dir / "ny", "importerad", "Eskilstuna", "0482", 3006)
+        with mock.patch("rita_detaljplan.plugin.QFileDialog") as file_dialog_cls,                 mock.patch("rita_detaljplan.plugin.NewPlanDialog") as new_dialog_cls,                 mock.patch.object(self.plugin, "_catalog", return_value=self.catalog):
+            file_dialog_cls.getOpenFileName.return_value = (str(path), "")
+            new_dialog_cls.return_value.exec.return_value = True
+            new_dialog_cls.return_value.values.return_value = values
+            self.plugin.import_plan()
+        summary, name = self.report_dialog.call_args.args[:2]
+        self.assertEqual(name, "leverans.json")
+        self.assertEqual((summary.areas, summary.provisions), (0, 0))
+        self.report_dialog.return_value.exec.assert_called_once()
 
     def test_importing_into_a_never_saved_project_adopts_it_as_the_new_file(self):
         from qgis.core import QgsProject

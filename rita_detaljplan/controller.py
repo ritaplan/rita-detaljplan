@@ -111,6 +111,25 @@ class FillResult:
     fid: Optional[int] = None
 
 
+# Utfallen i importrapporten (``ReportLine.outcome``)
+UNCHANGED, TRANSLATED, KEPT, ADMINISTRATIVE, SKIPPED = ("oförändrad", "efterträdare", "behölls", "administrativ",
+                                                        "hoppades över")
+
+
+@dataclass(frozen=True)
+class ReportLine:
+    """En rad i importrapporten: vad som hände med bestämmelsen i filen, och vad den blev. Likadana bestämmelser på flera
+    ytor slås ihop till en rad med ``count``."""
+    outcome: str  # UNCHANGED | TRANSLATED | KEPT | ADMINISTRATIVE | SKIPPED
+    table: str
+    old_code: str  # katalogkoden (eller referensen, om katalogen inte har den) i filen
+    old_text: str  # bestämmelsens text i filen
+    new_code: str = ""  # katalogkoden bestämmelsen har i planen
+    label: str = ""  # beteckningen på plankartan
+    note: str = ""  # hur den gjordes, eller varför den inte kunde översättas
+    count: int = 1
+
+
 @dataclass(frozen=True)
 class ImportSummary:
     """Resultatet av att importera en leverans (se ``import_ngp``)."""
@@ -122,6 +141,10 @@ class ImportSummary:
     administrative: int = 0  # av provisions: administrativa bestämmelser, som behölls som de är
     translated: int = 0  # av provisions: bestämmelser från en äldre katalog som fick sin efterträdare i dagens katalog
     notes: tuple = ()  # vad som följde med utan översättning (rapporten efter importen)
+    report: tuple = ()  # ``ReportLine`` per bestämmelse (importrapportens tabell)
+    unchanged: int = 0  # av provisions: bestämmelser som redan fanns i dagens katalog
+    epsg: Optional[int] = None  # koordinatsystemet planen lades in i
+    epsg_from: tuple = ()  # koordinatsystem i filen som räknades om till ``epsg``
 
 
 def _counted(texts: dict) -> list[str]:
@@ -129,6 +152,44 @@ def _counted(texts: dict) -> list[str]:
     shown = [f"”{text if len(text) <= 60 else text[:57].rstrip() + '…'}”" + (f" ({count} st)" if count > 1 else "")
              for text, count in sorted(texts.items(), key=lambda kv: -kv[1])]
     return shown[:8] + ([f"och {len(shown) - 8} till"] if len(shown) > 8 else [])
+
+
+def _shorten(text: str, limit: int = 70) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def _how_filled(translation) -> str:
+    """Hur värdena i efterträdaren fylldes i, för importrapporten."""
+    filled = [f"{value.variable.name} = ”{_shorten(value.value, 60)}”" for value in translation.values
+              if value.value.strip()]
+    return "Ifyllt: " + "; ".join(filled) + "." if filled else "Samma text, inget att fylla i."
+
+
+def _why_kept(catalog: cat.Catalog, entry, table: str, provision, assignment_error: str = "") -> str:
+    """Varför en gammal bestämmelse inte fick någon efterträdare, för importrapporten."""
+    found = [e for e in successor_module.current_successors(catalog, entry) if e.deliverable]
+    if not found:
+        return "Katalogen anger ingen efterträdare i dagens katalog."
+    if len(found) > 1:
+        names = ", ".join(e.kod for e in found[:3]) + (" …" if len(found) > 3 else "")
+        return f"{len(found)} tänkbara efterträdare ({names}): ingen vald, eftersom det vore en gissning."
+    if not found[0].fits_layer(table):
+        return f"Efterträdaren ({found[0].kod}) hör till en annan typ av yta."
+    if successor_module.values_for(found[0], provision.values, provision.formulering) is None:
+        return f"Efterträdarens ({found[0].kod}) värden går inte att fylla i ur filen utan att gissa."
+    return f"Efterträdaren ({found[0].kod}) kunde inte läggas på ytan" + (f": {assignment_error}." if assignment_error
+                                                                           else ".")
+
+
+def _aggregate(lines: list) -> tuple:
+    """Slår ihop likadana rader (samma utfall, yta, bestämmelse, resultat och beteckning) till en med antal."""
+    merged: dict[tuple, ReportLine] = {}
+    for line in lines:
+        key = (line.outcome, line.table, line.old_code, line.old_text, line.new_code, line.label, line.note)
+        previous = merged.get(key)
+        merged[key] = line if previous is None else ReportLine(**{**previous.__dict__, "count": previous.count + 1})
+    return tuple(merged.values())
 
 
 @dataclass(frozen=True)
@@ -697,6 +758,7 @@ class PlanController(QObject):
         old_texts: dict[str, int] = {}  # äldre katalogposter som följde med: text -> antal
         moved: dict[str, int] = {}  # gammal post -> efterträdare i dagens katalog: antal
         admin_texts: dict[str, int] = {}
+        report: list[ReportLine] = []
         plan_identity = self.layer(PLAN_LAYER).getFeature(plan_fid)["objektidentitet"]
         # användningarna först: en egenskap kräver att användningen under den redan har sin bestämmelse
         for area, fid in sorted(zip(plan.areas, fids), key=lambda pair: pair[0].table != cat.USE_LAYER):
@@ -706,6 +768,8 @@ class PlanController(QObject):
                     warnings.append(f"{TITLES[area.table]}: bestämmelsen {provision.formulering[:60]!r} "
                                     f"(katalogreferens {provision.catalog_id or 'saknas'}) finns inte i katalogen "
                                     "och hoppades över.")
+                    report.append(ReportLine(SKIPPED, area.table, provision.catalog_id or "saknas",
+                                             provision.formulering, note="Katalogreferensen finns inte i katalogen."))
                     skipped += 1
                     continue
                 # En äldre eller administrativ post kan inte väljas i dagens listor: den behålls som den är (den gamla
@@ -714,6 +778,7 @@ class PlanController(QObject):
                 # Har den gamla posten en entydig efterträdare i dagens katalog (Boverkets egen hänvisning) får
                 # bestämmelsen den, så att den visas som en vanlig bestämmelse. Annars behålls den som den är.
                 moved_to = None
+                failed = ""  # varför efterträdaren inte kunde läggas på ytan
                 if entry.carried and not provision.administrative:
                     moved_to = successor_module.translate(catalog, entry, area.table, provision.values,
                                                           provision.formulering)
@@ -721,8 +786,9 @@ class PlanController(QObject):
                         try:
                             row = assignments.add(self.project, area.table, fid, moved_to.entry, moved_to.values,
                                                   provision.motiv, None, moved_to.label)
-                        except assignments.AssignmentError:
+                        except assignments.AssignmentError as exc:
                             moved_to = None  # t.ex. användningen under saknas: då behålls den gamla posten
+                            failed = str(exc)
                 try:
                     if moved_to is not None:
                         pass
@@ -743,21 +809,35 @@ class PlanController(QObject):
                 except assignments.AssignmentError as exc:
                     warnings.append(f"{TITLES[area.table]}: bestämmelsen {provision.formulering[:60]!r} hoppades över: "
                                     f"{exc}")
+                    report.append(ReportLine(SKIPPED, area.table, entry.kod or provision.catalog_id,
+                                             provision.formulering, note=str(exc)))
                     skipped += 1
                     continue
                 provisions += 1
+                code = entry.kod or provision.catalog_id
+                label = row.get("beteckning") or ""
                 if moved_to is not None:
                     translated += 1
                     key = f"{entry.kod} → {moved_to.entry.kod}"
                     moved[key] = moved.get(key, 0) + 1
+                    report.append(ReportLine(TRANSLATED, area.table, code, provision.formulering, moved_to.entry.kod,
+                                             label, _how_filled(moved_to)))
                 elif carried:
                     shown = provision.formulering.strip() or entry.formulering
                     if entry.is_administrative:
                         administrative += 1
                         admin_texts[shown] = admin_texts.get(shown, 0) + 1
+                        report.append(ReportLine(ADMINISTRATIVE, area.table, code, provision.formulering, code, label,
+                                                 "Behölls som den är på en egen egenskapsyta och levereras tillbaka "
+                                                 "som administrativ bestämmelse."))
                     else:
                         old += 1
                         old_texts[shown] = old_texts.get(shown, 0) + 1
+                        report.append(ReportLine(KEPT, area.table, code, provision.formulering, code, label,
+                                                 _why_kept(catalog, entry, area.table, provision, failed)))
+                else:
+                    report.append(ReportLine(UNCHANGED, area.table, code, provision.formulering, code, label,
+                                             "Formuleringen avviker från katalogens." if row.get("avviker") else ""))
                 plan_ref = provision.regulates_plan
                 if plan_ref and plan_ref == plan.source_identity:
                     plan_ref = plan_identity  # bestämmelsen reglerar planen själv: den nya planens identitet
@@ -801,7 +881,9 @@ class PlanController(QObject):
                          + "; ".join(_counted(admin_texts)) + ".")
         return ImportSummary(areas=len(plan.areas), provisions=provisions, skipped=skipped, warnings=tuple(warnings),
                              old=old, administrative=administrative, translated=translated,
-                             notes=tuple(notes))
+                             notes=tuple(notes), report=_aggregate(report),
+                             unchanged=provisions - translated - old - administrative, epsg=target,
+                             epsg_from=tuple(sorted(plan.reprojected)))
 
     def can_draw(self, table: str) -> tuple[bool, str]:
         """Om man får börja rita i ett lager nu, och annars varför inte."""

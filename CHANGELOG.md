@@ -39,6 +39,11 @@ Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelseka
   marken. Förut lades koordinaterna in som de var, och en plan ritad i till exempel EPSG:3007 hamnade 170 km fel. Rapporten
   efter importen säger när en omräkning gjorts. Föranlett av ett önskemål från isak-rh. Fil för fil: `core/import_ngp.py`
   (`epsg_of`, `parse(..., target)`), `controller.py`, `gui/new_plan_dialog.py` (`set_epsg`), `plugin.py`.
+- **Importrapport.** Efter en import öppnas en dialog som visar hur översättningen gjordes, bestämmelse för bestämmelse:
+  vad som stod i filen (kod och text), vad den blev (katalogkod och beteckning), yta, antal, hur det gjordes (ifyllda
+  värden) och, för det som behölls eller hoppades över, varför. Den visar också koordinatsystem och omräkning samt
+  varningar, går att filtrera på utfall, och kan kopieras som text eller sparas som CSV. Fil för fil:
+  `gui/import_report_dialog.py` (ny), `controller.py` (`ReportLine`), `plugin.py`.
 - Fyra färgnamn som bara finns i äldre kataloger (Cerise, Blågrön, Mörkgrön och Ljusblå) har fått färg i paletten, så att
   en äldre plans användningsytor inte blir färglösa. *Ofärgad* och *Omålad* ritas med reservfärgen.
 - En bestämmelse som behållits går inte att ändra med bestämmelseväljaren, bara att ta bort.

@@ -22,6 +22,7 @@ from .core.project import (activate_plan_group, collapse_plan_group, create_plan
                            find_plan_group, load_plan, plan_groups, remove_plan)
 from .gui.about_dialog import AboutDialog
 from .gui.import_dialog import ImportDialog
+from .gui.import_report_dialog import ImportReportDialog
 from .gui.archive_dialog import ArchiveDialog, build_archive
 from .gui.messages import push
 from .gui.new_plan_dialog import NewPlanDialog
@@ -412,18 +413,12 @@ class DetaljplanPlugin:
         if adopted:
             text += f" Sparade {qgz.name} (med den öppna kartans övriga lager)."
         if summary.skipped:
-            text += f" {summary.skipped} kunde inte tolkas (se varningarna)."
-        if summary.skipped or summary.notes:
-            if summary.translated:
-                text += (f" Av dem fick {summary.translated} sin efterträdare i dagens katalog (se nedan).")
-            if summary.old or summary.administrative:
-                text += (f" Av dem behölls {summary.old + summary.administrative} som de är, utan översättning till "
-                         "dagens katalog (se nedan).")
-            self._warn(text)
-            for warning in (*summary.warnings, *summary.notes):
-                self._warn(warning)
-        else:
-            self._info(text)
+            text += f" {summary.skipped} kunde inte tolkas."
+        (self._warn if summary.skipped or summary.notes or summary.warnings else self._info)(text)
+        # hur översättningen gjordes, bestämmelse för bestämmelse
+        report = ImportReportDialog(summary, Path(path).name, self.iface.mainWindow())
+        report.exec()
+        report.deleteLater()
 
     def open_plan(self):
         """Öppnar en plan: från en GeoPackage-fil eller (om det finns databasanslutningar) från en PostGIS-databas."""

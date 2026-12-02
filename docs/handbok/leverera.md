@@ -124,6 +124,14 @@ egenskapsyta med bestämmelsens text, värde, motiv och gamla katalogreferens, o
 administrativa bestämmelser. Vilka användningar de reglerar räknas ut på nytt ur geometrin, och en bestämmelse som
 reglerar planen själv gör det fortfarande.
 
+**Importrapporten.** När importen är klar öppnas en rapport som visar hur översättningen gjordes, bestämmelse för
+bestämmelse: vad bestämmelsen hette och sa i filen, vad den blev i planen (katalogkod och beteckning på kartan), på vilken
+sorts yta, hur många ytor den ligger på och hur det gjordes. Varje rad har ett av fem utfall: *fanns i dagens katalog*,
+*bytt mot efterträdare* (med de värden som fylldes i), *behölls som den är* (med skälet, till exempel att katalogen pekar
+ut flera efterträdare), *administrativ* och *hoppades över* (med skälet). Rapporten visar också koordinatsystemet och
+eventuella omräkningar och varningar. Du kan filtrera på utfall, kopiera rapporten som text eller spara den som en
+CSV-fil (semikolon, öppnas i Excel) och lägga den vid planhandlingarna.
+
 Meddelandet efter importen säger hur många bestämmelser som fick en efterträdare (gammal och ny post), och hur många som
 behölls utan översättning och vilka de var. I valideringen
 visas en varning per text. Leveransen stoppas inte av dem, men Lantmäteriet avgör vid leverans om de godtas.

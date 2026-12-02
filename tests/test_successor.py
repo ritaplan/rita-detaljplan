@@ -142,7 +142,9 @@ class GraphicSymbolTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
-class SuccessorImportTests(PlanCase):
+class _ImportCase(PlanCase):
+    """En plan, en katalog med äldre poster och hjälpmedel för att importera till den."""
+
     def setUp(self):
         super().setUp()
         self.use = pick(self.catalog, "DP_KM_J2")
@@ -167,6 +169,8 @@ class SuccessorImportTests(PlanCase):
         from rita_detaljplan.core import assignments
         return assignments.read_rows(self.controller.project)
 
+@unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
+class SuccessorImportTests(_ImportCase):
     def test_an_old_provision_with_one_successor_gets_it_and_keeps_the_text_of_the_file(self):
         summary = self.run_import(self.provision("användningsbestämmelse", self.old_use.id, "Industri"),
                                   self.provision("egenskapsbestämmelse", OLD_HEIGHT.id,
@@ -230,6 +234,107 @@ class SuccessorImportTests(PlanCase):
         summary = self.run_import(self.provision("egenskapsbestämmelse", OLD_HEIGHT.id, "Högsta byggnadshöjd är 3,5 meter"),
                                   self.provision("användningsbestämmelse", self.old_use.id, "Industri"))
         self.assertEqual((summary.translated, summary.old, summary.skipped), (2, 0, 0))
+
+
+@unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
+class ImportReportTests(_ImportCase):
+    """Importrapporten: raderna i sammanfattningen och dialogen som visar dem."""
+
+    def mixed_import(self):
+        return self.run_import(
+            self.provision("användningsbestämmelse", self.old_use.id, "Industri"),
+            self.provision("egenskapsbestämmelse", OLD_HEIGHT.id, "Högsta byggnadshöjd är 3,5 meter"),
+            self.provision("egenskapsbestämmelse", OLD_AMBIGUOUS.id, "Omfattning enligt plan"),
+            self.provision("egenskapsbestämmelse", OLD_ORPHAN.id, "Gammal bestämmelse utan efterträdare"),
+            self.provision("egenskapsbestämmelse", "finns-inte", "Okänd gammal bestämmelse"))
+
+    def lines(self, summary):
+        return {line.old_code: line for line in summary.report}
+
+    def test_every_provision_in_the_file_has_a_line_with_its_outcome(self):
+        from rita_detaljplan.controller import KEPT, SKIPPED, TRANSLATED
+        lines = self.lines(self.mixed_import())
+        self.assertEqual(lines["DP_T_Gammal_Anv"].outcome, TRANSLATED)
+        self.assertEqual(lines["DP_T_Gammal_Hojd"].outcome, TRANSLATED)
+        self.assertEqual(lines["DP_T_Tvetydig"].outcome, KEPT)
+        self.assertEqual(lines["DP_T_Utan_Efterman"].outcome, KEPT)
+        self.assertEqual(lines["finns-inte"].outcome, SKIPPED)
+
+    def test_a_translated_line_says_what_it_became_and_how_the_values_were_filled(self):
+        line = self.lines(self.mixed_import())["DP_T_Gammal_Hojd"]
+        self.assertEqual((line.new_code, line.label, line.old_text),
+                         ("DP_T_Hojd_Annan", "h1", "Högsta byggnadshöjd är 3,5 meter"))
+        self.assertIn("Högsta byggnadshöjd är 3,5 meter", line.note)
+
+    def test_a_kept_line_says_why_nothing_was_chosen(self):
+        lines = self.lines(self.mixed_import())
+        self.assertIn("2 tänkbara efterträdare", lines["DP_T_Tvetydig"].note)
+        self.assertIn("gissning", lines["DP_T_Tvetydig"].note)
+        self.assertIn("ingen efterträdare", lines["DP_T_Utan_Efterman"].note)
+
+    def test_a_skipped_line_says_why(self):
+        self.assertIn("finns inte i katalogen", self.lines(self.mixed_import())["finns-inte"].note)
+
+    def test_the_counts_add_up(self):
+        summary = self.mixed_import()
+        self.assertEqual(sum(line.count for line in summary.report), 5)
+        self.assertEqual((summary.translated, summary.old, summary.skipped, summary.unchanged), (2, 2, 1, 0))
+        self.assertEqual(summary.epsg, 3006)
+
+    def test_identical_provisions_on_several_areas_are_one_line_with_a_count(self):
+        from test_import_ngp import OTHER_SQUARE
+        summary = self.run_import(
+            self.provision("användningsbestämmelse", self.old_use.id, "Industri"),
+            self.provision("användningsbestämmelse", self.old_use.id, "Industri", coords=OTHER_SQUARE),
+            self.provision("egenskapsbestämmelse", OLD_HEIGHT.id, "Högsta byggnadshöjd är 3,5 meter"),
+            self.provision("egenskapsbestämmelse", OLD_HEIGHT.id, "Högsta byggnadshöjd är 3,5 meter",
+                           coords=OTHER_SQUARE))
+        (line,) = [line for line in summary.report if line.old_code == "DP_T_Gammal_Hojd" and line.label == "h1"]
+        self.assertEqual(line.count, 2)
+
+    def test_the_dialog_shows_the_lines_the_counts_and_the_warnings(self):
+        from rita_detaljplan.gui.import_report_dialog import ImportReportDialog
+        dialog = ImportReportDialog(self.mixed_import(), "gammal.json")
+        self.addCleanup(dialog.deleteLater)
+        self.assertIn("gammal.json", dialog.heading.text())
+        self.assertIn("2 bytta mot en efterträdare", dialog.counts.text())
+        self.assertIn("2 behölls som de är", dialog.counts.text())
+        self.assertEqual(dialog.table.rowCount(), 5)
+        self.assertEqual(dialog.coordinates.text(), "Koordinatsystem: EPSG:3006, som i filen.")
+        texts = [dialog.table.item(row, 3).text() for row in range(dialog.table.rowCount())]
+        self.assertTrue(any("DP_T_Gammal_Hojd" in text and "3,5 meter" in text for text in texts))
+
+    def test_the_filters_hide_outcomes(self):
+        from rita_detaljplan.controller import KEPT, SKIPPED, TRANSLATED
+        from rita_detaljplan.gui.import_report_dialog import ImportReportDialog
+        dialog = ImportReportDialog(self.mixed_import(), "")
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(set(dialog.filters), {TRANSLATED, KEPT, SKIPPED})
+        dialog.filters[TRANSLATED].setChecked(False)
+        self.assertEqual(dialog.table.rowCount(), 3)
+        self.assertEqual(len(dialog.rows()), 5, "text och CSV har alla rader, oavsett filtret")
+
+    def test_the_report_can_be_copied_as_text_and_saved_as_csv(self):
+        from rita_detaljplan.gui.import_report_dialog import COLUMNS, ImportReportDialog
+        dialog = ImportReportDialog(self.mixed_import(), "gammal.json")
+        self.addCleanup(dialog.deleteLater)
+        text = dialog.text()
+        self.assertIn("DP_T_Gammal_Hojd", text)
+        self.assertIn("DP_T_Hojd_Annan", text)
+        path = self.dir / "rapport.csv"
+        dialog.write_csv(path)
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        self.assertEqual(lines[0], ";".join(COLUMNS))
+        self.assertEqual(len(lines), 6)
+
+    def test_a_reprojection_is_stated(self):
+        from rita_detaljplan.gui.import_report_dialog import ImportReportDialog
+        summary = self.mixed_import()
+        from dataclasses import replace
+        dialog = ImportReportDialog(replace(summary, epsg_from=(3007,)), "")
+        self.addCleanup(dialog.deleteLater)
+        self.assertIn("EPSG:3007", dialog.coordinates.text())
+        self.assertIn("räknades om", dialog.coordinates.text())
 
 
 if __name__ == "__main__":
