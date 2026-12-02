@@ -88,9 +88,10 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   utbytesfil programmet kan skriva.
 
 - Du kan inte välja administrativa bestämmelser eller bestämmelser från före 2020-10-01 i listorna (inga pågående
-  bestämmelser är administrativa, och de äldre saknar geometrityp). En importerad plan behåller dem som de är, med den
-  gamla katalogreferensen och filens egen text, utan översättning till dagens katalog. De går inte att ändra med
-  bestämmelseväljaren, bara att ta bort. En administrativ bestämmelse ritas som en egenskapsyta utan beteckning.
+  bestämmelser är administrativa, och de äldre saknar geometrityp). En importerad plan byter en gammal
+  bestämmelse mot sin efterträdare i dagens katalog när Boverkets hänvisning pekar ut exakt en. Har den flera, eller ingen,
+  behåller planen den som den är, med den gamla katalogreferensen och filens egen text, utan översättning. De går inte att
+  ändra med bestämmelseväljaren, bara att ta bort. En administrativ bestämmelse ritas som en egenskapsyta utan beteckning.
   Övergångsbestämmelser kan inte levereras och läses inte in.
 - Pluginet vet inte om Lantmäteriet tar emot en leverans med en bestämmelse från en äldre katalog eller en administrativ
   bestämmelse: valideringen varnar, men leveransen stoppas inte av pluginet.

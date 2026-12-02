@@ -95,18 +95,31 @@ Bestämmelser som inte finns i den laddade planbestämmelsekatalogen kan inte l�
 den bestämmelsen, och meddelandefältet listar vad som hoppades över.
 
 **Planer gjorda med en äldre katalog.** Pluginet har med hela katalogen, så en leverans med bestämmelser som sedan
-dess har upphört läses in, också de från före 2020-10-01. Sådana bestämmelser behålls som de är: den gamla
-katalogreferensen och filens egen text och värden. Pluginet försöker inte översätta dem till dagens katalog, eftersom en
-gammal bestämmelse ofta har flera tänkbara efterföljare och en gissning kan ändra vad planen säger. Vilket lager
-bestämmelsen hamnar i avgörs av ytan och typen i filen: användningsbestämmelser i användningsytor, egenskapsbestämmelser
-i egenskapsytor, egenskapslinjer eller egenskapspunkter.
+dess har upphört läses in, också de från före 2020-10-01. Vilket lager en bestämmelse hamnar i avgörs av ytan och typen
+i filen: användningsbestämmelser i användningsytor, egenskapsbestämmelser i egenskapsytor, egenskapslinjer eller
+egenskapspunkter.
+
+Katalogen säger själv vilken bestämmelse som ersätter en upphörd. Har en gammal bestämmelse **exakt en efterträdare** i
+dagens katalog, efter att ha följt hänvisningarna hela vägen, får den importerade bestämmelsen den: den visas som en
+vanlig bestämmelse med beteckning på kartan och en plats i teckenförklaringen, och levereras med en referens som finns i
+dagens katalog. Filens text ändras inte. Är efterträdaren en fritextbestämmelse blir filens text värdet, och är den en
+bestämmelse för äldre bestämmelser (*… är angiven som [äldre bestämmelse]*) blir filens text värdet och orsaken
+*eftersom planen är gjord med en äldre planbestämmelsekatalog*. Tal som filen har följer med efter namn, och
+våningsantal skrivs som romerska siffror på kartan.
+
+Har den gamla bestämmelsen **flera tänkbara efterträdare**, eller ingen, väljer pluginet ingen av dem, eftersom en gissning
+kan ändra vad planen säger. Bestämmelsen behålls då som den är: den gamla katalogreferensen och filens egen text och
+värden. Den får en beteckning av sitt värde om den har ett tal, annars en reservbeteckning (ö1, ö2 …), så att ytan
+visar att den har en bestämmelse. Vet du vilken post som avses kan du ta bort bestämmelsen och lägga till rätt post med
+bestämmelseväljaren.
 
 **Administrativa bestämmelser** (till exempel genomförandetiden eller markreservat) läses också in. De får en egen
 egenskapsyta med bestämmelsens text, värde, motiv och gamla katalogreferens, och levereras tillbaka som
 administrativa bestämmelser. Vilka användningar de reglerar räknas ut på nytt ur geometrin, och en bestämmelse som
 reglerar planen själv gör det fortfarande.
 
-Meddelandet efter importen säger hur många bestämmelser som behölls utan översättning och vilka de var. I valideringen
+Meddelandet efter importen säger hur många bestämmelser som fick en efterträdare (gammal och ny post), och hur många som
+behölls utan översättning och vilka de var. I valideringen
 visas en varning per text. Leveransen stoppas inte av dem, men Lantmäteriet avgör vid leverans om de godtas.
 
 Ytor, linjer och punkter i flera delar (*multiyta*, *multilinje* och *multipunkt*) läses in. NGP tar inte emot sådana i

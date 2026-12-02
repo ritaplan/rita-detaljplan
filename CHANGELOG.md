@@ -15,6 +15,16 @@ Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelseka
 - **Planer gjorda med en äldre katalog kan importeras.** Bestämmelser som inte längre finns att välja, också de från före
   2020-10-01 som saknar geometrityp, behålls som de är: den gamla katalogreferensen och filens egen text och värden. Lagret
   avgörs av ytan och typen i filen. Pluginet gissar ingen översättning till dagens katalog.
+- **En gammal bestämmelse byts mot sin efterträdare när katalogen pekar ut exakt en** (`ersatts_av`, hänvisningarna följs
+  genom poster som själva har upphört). Den visas då som en vanlig bestämmelse med beteckning på kartan och i
+  teckenförklaringen, och levereras med en referens som finns i dagens katalog. Filens text ändras inte: en fritextpost
+  får texten som värde, en post för äldre bestämmelser får texten och orsaken *eftersom planen är gjord med en äldre
+  planbestämmelsekatalog*, och tal följer med efter namn. Våningsantal skrivs som romerska siffror. Har den gamla
+  bestämmelsen flera efterträdare, eller ingen, behålls den som den är (se ovan) och får en beteckning av sitt tal, eller
+  en numrerad reservbeteckning (ö1, ö2 …). Förut fick till exempel alla våningsbestämmelser ingen beteckning alls, och
+  ytorna ritades utan text. Användningarna importeras före egenskaperna, så att en egenskap alltid hittar sin användning.
+  Provat på Isaks fil: 92 av 112 bestämmelser fick en efterträdare, 16 behölls och 4 administrativa behölls. Fil för fil:
+  `core/successor.py` (ny), `core/rows.py`, `controller.py`, `plugin.py`.
 - **Administrativa bestämmelser följer med.** Förut hoppades de över utan ett ord. De läggs nu på en egen egenskapsyta med
   text, värde, motiv och gammal referens, och levereras tillbaka som administrativa bestämmelser. Typen läses ur katalogen
   via referensen, så planens databas ändras inte. Vilka användningar de reglerar räknas ut ur geometrin på nytt, och en

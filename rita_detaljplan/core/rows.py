@@ -14,6 +14,7 @@ from typing import Any, Iterable, Optional
 
 from . import bestammelse as bm
 from . import catalog as cat
+from . import successor
 from . import vertical
 
 # Attribut som beskriver en bestämmelse (kommer från ``bestammelse.feature_attributes``).
@@ -165,12 +166,24 @@ def build_carried_row(entry: cat.CatalogEntry, table: str, formulation: str, val
         "motiv": (motiv or "").strip() or None,
     }
     index: Optional[int] = None
-    if "#" in entry.beteckning and not entry.label_variables:
-        wanted = label_for(entry, None).replace("#", "").strip()
+    text: Optional[str] = None  # det som fylls i i en beteckning med variabel (se ``successor.label_text``)
+    indexed = "#" in entry.beteckning
+    if entry.label_variables:
+        # planförfattaren väljer annars beteckningen, och en bestämmelse från en fil har ingen: tal och våningsantal
+        # skrivs som de är, annars numreras en reservbeteckning, så att ytan ändå visar att den har en bestämmelse
+        text = successor.label_text(entry, bm.values_from_attributes(entry, values_json))
+        if text == successor.FALLBACK_LABEL:
+            indexed = True
+    if indexed:
+        wanted = (text if text is not None and "#" not in entry.beteckning else label_for(entry, None, text)
+                  ).replace("#", "").strip()
         same = next((r for r in rows if identity(r) == identity(attributes) and r.get("beteckningsindex") is not None
                      and base(r.get("beteckning"), r.get("beteckningsindex")) == wanted), None)
-        index = same["beteckningsindex"] if same else next_index(rows, entry)
-    label = None if entry.label_variables else label_for(entry, index)  # en beteckning som väljs fritt följer inte med
+        index = same["beteckningsindex"] if same else next_index(rows, entry, text)
+    if indexed and text is not None and "#" not in entry.beteckning:
+        label = f"{text}{index}"
+    else:
+        label = label_for(entry, index, text)
     return {**attributes, "tabell": table, "beteckning": label or None, "beteckningsindex": index}
 
 

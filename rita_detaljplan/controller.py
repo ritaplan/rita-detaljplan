@@ -27,6 +27,7 @@ from .core import (assignments, export_ngp, geopackage, model, requirements, row
 from .core import catalog as cat
 from .core import bestammelse as bm
 from .core import import_ngp as import_ngp_module
+from .core import successor as successor_module
 from .core.project import (activate_plan_group, apply_attributes, find_layer, is_digitising, set_digitising,
                            set_plan_name, table_of, upgrade_symbology)
 from .core.project import catalog_version as project_catalog_version
@@ -119,6 +120,7 @@ class ImportSummary:
     warnings: tuple = ()
     old: int = 0  # av provisions: bestämmelser från en äldre katalog som behölls som de är
     administrative: int = 0  # av provisions: administrativa bestämmelser, som behölls som de är
+    translated: int = 0  # av provisions: bestämmelser från en äldre katalog som fick sin efterträdare i dagens katalog
     notes: tuple = ()  # vad som följde med utan översättning (rapporten efter importen)
 
 
@@ -691,11 +693,13 @@ class PlanController(QObject):
                 layer = self.layer(area.table)
                 self._modify(lambda layer=layer, fid=fid: apply_attributes(layer, [fid], {"sekundar": 1}))
             fids.append(fid)
-        provisions = skipped = old = administrative = 0
+        provisions = skipped = old = administrative = translated = 0
         old_texts: dict[str, int] = {}  # äldre katalogposter som följde med: text -> antal
+        moved: dict[str, int] = {}  # gammal post -> efterträdare i dagens katalog: antal
         admin_texts: dict[str, int] = {}
         plan_identity = self.layer(PLAN_LAYER).getFeature(plan_fid)["objektidentitet"]
-        for area, fid in zip(plan.areas, fids):
+        # användningarna först: en egenskap kräver att användningen under den redan har sin bestämmelse
+        for area, fid in sorted(zip(plan.areas, fids), key=lambda pair: pair[0].table != cat.USE_LAYER):
             for provision in area.provisions:
                 entry = catalog.get(provision.catalog_id)
                 if entry is None:
@@ -707,8 +711,22 @@ class PlanController(QObject):
                 # En äldre eller administrativ post kan inte väljas i dagens listor: den behålls som den är (den gamla
                 # referensen och filens egen text), på den yta den ligger på. Ingen översättning till dagens katalog.
                 carried = entry.carried or provision.administrative
+                # Har den gamla posten en entydig efterträdare i dagens katalog (Boverkets egen hänvisning) får
+                # bestämmelsen den, så att den visas som en vanlig bestämmelse. Annars behålls den som den är.
+                moved_to = None
+                if entry.carried and not provision.administrative:
+                    moved_to = successor_module.translate(catalog, entry, area.table, provision.values,
+                                                          provision.formulering)
+                    if moved_to is not None:
+                        try:
+                            row = assignments.add(self.project, area.table, fid, moved_to.entry, moved_to.values,
+                                                  provision.motiv, None, moved_to.label)
+                        except assignments.AssignmentError:
+                            moved_to = None  # t.ex. användningen under saknas: då behålls den gamla posten
                 try:
-                    if carried:
+                    if moved_to is not None:
+                        pass
+                    elif carried:
                         if provision.administrative and not entry.is_administrative:
                             raise assignments.AssignmentError("filen anger en administrativ bestämmelse men katalogens "
                                                               "post är en annan typ")
@@ -728,7 +746,11 @@ class PlanController(QObject):
                     skipped += 1
                     continue
                 provisions += 1
-                if carried:
+                if moved_to is not None:
+                    translated += 1
+                    key = f"{entry.kod} → {moved_to.entry.kod}"
+                    moved[key] = moved.get(key, 0) + 1
+                elif carried:
                     shown = provision.formulering.strip() or entry.formulering
                     if entry.is_administrative:
                         administrative += 1
@@ -761,6 +783,12 @@ class PlanController(QObject):
             names = ", ".join(f"EPSG:{code}" for code in sorted(plan.reprojected))
             notes.append(f"Geometrin i filen ligger i {names} och räknades om till planens koordinatsystem "
                          f"(EPSG:{target}).")
+        if translated:
+            notes.append((f"{translated} bestämmelser" if translated > 1 else "1 bestämmelse")
+                         + " från en äldre planbestämmelsekatalog fick sin efterträdare i dagens katalog, enligt "
+                         "Boverkets egen hänvisning (filens text och värden behölls): "
+                         + "; ".join(f"{name} ({count} st)" if count > 1 else name
+                                     for name, count in sorted(moved.items(), key=lambda kv: -kv[1])) + ".")
         if old:
             notes.append((f"{old} bestämmelser från en äldre planbestämmelsekatalog behölls" if old > 1 else
                           "1 bestämmelse från en äldre planbestämmelsekatalog behölls")
@@ -772,7 +800,8 @@ class PlanController(QObject):
                          + " som de är, på egna egenskapsytor (levereras tillbaka som administrativa bestämmelser): "
                          + "; ".join(_counted(admin_texts)) + ".")
         return ImportSummary(areas=len(plan.areas), provisions=provisions, skipped=skipped, warnings=tuple(warnings),
-                             old=old, administrative=administrative, notes=tuple(notes))
+                             old=old, administrative=administrative, translated=translated,
+                             notes=tuple(notes))
 
     def can_draw(self, table: str) -> tuple[bool, str]:
         """Om man får börja rita i ett lager nu, och annars varför inte."""

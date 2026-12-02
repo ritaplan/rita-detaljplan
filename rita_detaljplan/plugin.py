@@ -414,6 +414,8 @@ class DetaljplanPlugin:
         if summary.skipped:
             text += f" {summary.skipped} kunde inte tolkas (se varningarna)."
         if summary.skipped or summary.notes:
+            if summary.translated:
+                text += (f" Av dem fick {summary.translated} sin efterträdare i dagens katalog (se nedan).")
             if summary.old or summary.administrative:
                 text += (f" Av dem behölls {summary.old + summary.administrative} som de är, utan översättning till "
                          "dagens katalog (se nedan).")
