@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Kommande] – planer gjorda med äldre planbestämmelsekataloger
+## [0.1.94] – planer gjorda med äldre planbestämmelsekataloger
 
 Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelsekataloger.
 
