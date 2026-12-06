@@ -36,6 +36,18 @@ Handboken går igenom arbetet steg för steg, i den ordning du normalt gör det.
 9. **Skapa plankartan** med exempellayouten, eller teckenförklaringen i en egen layout.
 10. **Skapa ett arkivpaket** för arkivering.
 
+## Visa planerna i en webbkarta
+
+Planer som checkats in i PostGIS (se [Lagring, databaser och flera planer](handbok/lagring.md)) kan visas i
+kommunens webbkarta direkt ur databasen, utan någon export. Ett klick på en plan öppnar en panel med planens
+uppgifter, plankartan, planbeskrivningen och bestämmelserna i området med motiv. Det görs inte i pluginet, utan med
+en integration för kartklienten:
+
+- [Integration för Origo](https://github.com/ritaplan/rita-detaljplan-origomap): databasvyerna med de offentliga
+  planerna, GeoServer eller QGIS Server och panelen i Origo 2.x
+- [Integration för Hajk](https://github.com/ritaplan/rita-detaljplan-hajk): samma panel som ett plugin för Hajk 4.x,
+  med samma databasvyer och karttjänst
+
 ## Mer information
 
 - [Kända begränsningar](kanda-begransningar.md) – läs innan du använder pluginet i ett skarpt ärende
