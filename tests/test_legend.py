@@ -800,7 +800,8 @@ class PatternSwatchTests(StyleCase):
         from qgis.PyQt.QtGui import QImage
         self.legend(rows=self.ROWS, rect=(20.0, 20.0, 110.0, 200.0))
         self.assertEqual(len(ll.existing_legends(self.layout)), 1)
-        path = tempfile.mktemp(suffix=".png")
+        handle, path = tempfile.mkstemp(suffix=".png")
+        __import__("os").close(handle)
         self.addCleanup(lambda: __import__("os").path.exists(path) and __import__("os").remove(path))
         settings = QgsLayoutExporter.ImageExportSettings()
         settings.dpi = 200

@@ -94,7 +94,8 @@ class FakeNgp:
             handler.send_header("Content-Type", content_type)
         handler.send_header("Content-Length", str(len(data)))
         for name, value in (headers or {}).items():
-            handler.send_header(name, value)
+            # Radbrytningar tas bort så att ett värde ur anropet aldrig kan lägga till egna rubriker
+            handler.send_header(name, str(value).replace("\r", "").replace("\n", ""))
         handler.end_headers()
         handler.wfile.write(data)
 
