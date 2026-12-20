@@ -1,0 +1,200 @@
+{
+ "type": "FeatureCollection",
+ "feature:mediatyp": "application/vnd.lm.detaljplan.v4+json",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "11111111-1111-4111-8111-111111111111",
+   "geometry": null,
+   "properties": {
+    "feature:typ": "detaljplan",
+    "objektidentitet": "11111111-1111-4111-8111-111111111111",
+    "objektversion": 1,
+    "versionGiltigFran": "2026-12-20T10:00:00Z",
+    "kommun": "Eskilstuna",
+    "beteckning": "DP 1",
+    "namn": "Kv Väktaren",
+    "syfte": "Industri",
+    "status": "påbörjad",
+    "typ": "detaljplan",
+    "kvalitetsbeskrivning": {
+     "digitaliseringsniva": "komplett",
+     "korrigeradeGranser": false,
+     "kontrolleratPlaneringsunderlag": false
+    },
+    "anvandbarhet": "god",
+    "plangeometri": [
+     {
+      "geometri": {
+       "typ": "yta",
+       "position": {
+        "type": "Polygon",
+        "coordinates": [
+         [
+          [
+           0.0,
+           0.0
+          ],
+          [
+           100.0,
+           0.0
+          ],
+          [
+           100.0,
+           100.0
+          ],
+          [
+           0.0,
+           100.0
+          ],
+          [
+           0.0,
+           0.0
+          ]
+         ]
+        ]
+       },
+       "koordinatsystemPlan": "EPSG:3006",
+       "dimension": 2
+      },
+      "geometrimetadata": {
+       "tidpunktForLagesbestamning": "2026-12-20T10:00:00Z",
+       "lagesbestamningsmetodIPlan": {
+        "typ": "lägesplacering",
+        "variant": "digital karta"
+       }
+      }
+     }
+    ],
+    "beslutsinformation": [
+     {
+      "instansInomKommunen": "kommunfullmäktige",
+      "diarienummerKommun": "KS 2023/45",
+      "beslutstyp": "antagande av ny detaljplan",
+      "beslutshandling": [
+       {
+        "innehall": [
+         "plankarta"
+        ],
+        "dokument": {
+         "namn": "Plankarta",
+         "datum": {
+          "datum": "2024-03-01",
+          "handelse": "skapad"
+         },
+         "referens": [
+          {
+           "identitet": "0f0e0d0c-0b0a-4090-8080-070605040302"
+          }
+         ]
+        }
+       }
+      ],
+      "datumPaborjat": "2023-01-10",
+      "datumAntagande": "2024-03-01",
+      "genomforandetidStartar": "2024-04-01",
+      "datumLagakraft": [
+       "2024-04-01",
+       "2024-04-15"
+      ],
+      "genomforandetid": 5,
+      "foregaendePlansBeteckning": [
+       "DP 12",
+       "DP 13"
+      ],
+      "planbestammelse": [
+       "22222222-2222-4222-8222-222222222222"
+      ]
+     }
+    ],
+    "planbeskrivning": {
+     "planbeskrivning": {
+      "namn": "Planbeskrivning",
+      "referens": [
+       {
+        "lank": "https://exempel.se/pb.pdf"
+       }
+      ]
+     }
+    },
+    "planeringsunderlag": [
+     {
+      "huvudomrade": "utredningar",
+      "underlagstyp": "bullerutredning",
+      "underlag": {
+       "namn": "Bullerutredning",
+       "referens": [
+        {
+         "lank": "https://exempel.se/buller.pdf"
+        }
+       ],
+       "specifikReferens": [
+        "kap 3",
+        "kap 4"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "22222222-2222-4222-8222-222222222222",
+   "geometry": null,
+   "properties": {
+    "feature:typ": "egenskapsbestämmelse",
+    "detaljplan": "11111111-1111-4111-8111-111111111111",
+    "objektidentitet": "22222222-2222-4222-8222-222222222222",
+    "objektversion": 1,
+    "versionGiltigFran": "2026-12-20T10:00:00Z",
+    "planbestammelsekatalogreferens": "9ac9a458-7ec7-4efc-b4a1-0e61de0af8bc",
+    "bestammelseformulering": "[utfart:text] får inte finnas.",
+    "bestammelsevarde": [
+     {
+      "datatyp": "text",
+      "variabelvarde": "text",
+      "beskrivning": "utfart"
+     }
+    ],
+    "kvalitetsbeskrivning": {
+     "digitaliseringsniva": "komplett",
+     "korrigeradeGranser": false,
+     "kontrolleratPlaneringsunderlag": false
+    },
+    "anvandbarhet": "god",
+    "bestammelsegeometri": [
+     {
+      "geometri": {
+       "typ": "linje",
+       "position": {
+        "type": "LineString",
+        "coordinates": [
+         [
+          20.0,
+          20.0
+         ],
+         [
+          20.0,
+          60.0
+         ]
+        ]
+       },
+       "koordinatsystemPlan": "EPSG:3006",
+       "dimension": 2
+      },
+      "geometrimetadata": {
+       "tidpunktForLagesbestamning": "2026-12-20T10:00:00Z",
+       "lagesbestamningsmetodIPlan": {
+        "typ": "lägesplacering",
+        "variant": "digital karta"
+       }
+      }
+     }
+    ],
+    "reglerarAnvandningsbestammelse": [
+     "33333333-3333-4333-8333-333333333333"
+    ]
+   }
+  }
+ ]
+}

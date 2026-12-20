@@ -194,6 +194,20 @@ class ExportTests(ExportCase):
         problems = CHECKER.problems(self.export())
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_the_plugins_own_schema_check_passes_the_export(self):
+        self.assertEqual(validation.check_schema(self.export()), [])
+        self.assertEqual([i for i in self.controller.validate() if i.code == validation.SCHEMA_CODE], [])
+
+    def test_a_file_the_schema_does_not_accept_is_an_error_in_the_check(self):
+        broken = self.export()
+        broken["features"][1]["properties"]["planbestammelsekatalogreferens"] = "DP_KM_J2"
+        with mock.patch.object(ex, "export_plan", return_value=broken):
+            found = [i for i in self.controller.validate() if i.code == validation.SCHEMA_CODE]
+        self.assertEqual(len(found), 1)
+        self.assertEqual((found[0].severity, found[0].table), (validation.ERROR, "bestammelse"))
+        self.assertIn("features[1].properties", found[0].text)
+        self.assertIn("planbestammelsekatalogreferens", found[0].text)
+
     def test_every_feature_has_an_id_equal_to_its_object_identity(self):
         # GeoJSON-verktyg (t.ex. Focus Detaljplan) vägrar importera objekt utan id på Feature-nivå
         collection = self.export()

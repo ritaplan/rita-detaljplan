@@ -22,7 +22,7 @@ from . import bestammelse as bm
 from . import catalog as cat
 from . import codelists as cl
 from . import documents as documents_module
-from . import kommuner, rules, topology, vertical
+from . import kommuner, rules, schemakontroll, topology, vertical
 from .assignments import read_rows
 from .project import find_layer, is_digitising
 from .requirements import REQUIRED_PLAN_FIELDS
@@ -38,6 +38,8 @@ NEAR_OLD = 2.0  # m (DP-Krav-0012): planer påbörjade före 2022
 LAGA_KRAFT = "laga kraft"
 NEW_PLAN_FROM = date(2022, 1, 1)
 
+SCHEMA_FILE = "detaljplan-4.1.json"  # Lantmäteriets schema för leveransen, i data/schemas
+SCHEMA_CODE = "JSON-schema"
 EMPTY_AREA_KIND = "tom"  # ``Issue.kind``: ytan har ingen utbredning (area 0) och kan tas bort
 TABLE_TITLES = {"detaljplan": "Planområde", "anvandning_yta": "Användningsområde", "egenskap_yta": "Egenskapsområde",
                 "egenskap_linje": "Egenskapslinje", "egenskap_punkt": "Egenskapspunkt", "bestammelse": "Bestämmelse",
@@ -634,6 +636,25 @@ def validate(data: PlanData, catalog: Optional[cat.Catalog] = None) -> list[Issu
     unique = list(dict.fromkeys(issues))  # samma sak hittad två gånger visas en gång
     return sorted(unique, key=lambda i: (SEVERITIES.index(i.severity), _TABLE_ORDER.get(i.table or "", -1),
                                          i.fid if i.fid is not None else 0, i.code, i.text))
+
+
+def check_schema(collection: dict) -> list[Issue]:
+    """Leveransfilen (``export_ngp.export_plan``) mot Lantmäteriets JSON-schema. Ett fel här betyder att exporten skrev
+    något som schemat inte godtar; felet visar var i filen det sitter."""
+    issues = []
+    features = collection.get("features") or []
+    for error in schemakontroll.validate(collection, SCHEMA_FILE):
+        props = {}
+        if error.feature is not None and error.feature < len(features):
+            props = features[error.feature].get("properties") or {}
+        is_plan = props.get("feature:typ") == "detaljplan" if isinstance(props, dict) else False
+        table = "detaljplan" if is_plan else ("bestammelse" if props else None)
+        label = ""
+        if props and not is_plan and isinstance(props, dict):
+            label = f"{props.get('bestammelseformulering') or props.get('planbestammelsekatalogreferens') or ''}: "
+        issues.append(Issue(ERROR, SCHEMA_CODE, f"{label}Leveransfilen följer inte Lantmäteriets JSON-schema: "
+                                                f"{error.where}: {error.text}", table))
+    return issues
 
 
 def summary(issues: list[Issue]) -> str:

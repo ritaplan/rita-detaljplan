@@ -12,6 +12,10 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   verifieringsmiljö**. Mediatypen `application/vnd.lm.detaljplan.v4+json` är ett antagande, och tokentjänstens adress har
   bara fungerat för sökningen (se nedan), inte provats för leverans. Kräver dessutom producentbehörighet. Att spara
   leveransen som JSON-fil och skicka den för granskning fungerar oberoende av detta. Uppdatering av en redan publicerad plan (ny objektversion) stöds inte.
+- **Kontrollen mot JSON-schemat.** *Kontrollera planen* kontrollerar leveransfilen mot Lantmäteriets JSON-schema, men
+  först när inga andra fel finns. Kontrollen är pluginets egen (inget extra paket behövs) och klarar de delar av JSON
+  Schema som Lantmäteriets scheman använder. Lantmäteriets `geojson-1.1.json` följer inte med; GeoJSON-delarna
+  kontrolleras mot pluginets egen motsvarighet efter GeoJSON-standarden, som kan vara mindre sträng på någon punkt.
 - **Kontrollen mot NGP** (molnen i kolumnen NGP i databashanteraren, som görs automatiskt när den öppnas) frågar Lantmäteriets Sök-API för detaljplaner
   (`detaljplan-api-2.2`) med planens objektidentitet och, för planer som inte hittas på id, med kommunens planer
   (matchning på beteckning, datum för laga kraft och namn). Den är provad mot produktionsmiljön med en konsumentnyckel,

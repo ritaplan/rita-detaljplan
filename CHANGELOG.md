@@ -2,6 +2,17 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+- **Kontroll mot Lantmäteriets JSON-schema.** *Kontrollera planen* (och kontrollen när du sparar och i NGP-dialogen)
+  kontrollerar nu också att leveransfilen följer schemat `detaljplan-4.1.json`: obligatoriska uppgifter, kodlistornas
+  värden, datum, UUID:er och geometriernas form. Varje fel visar var i filen det sitter. Kontrollen görs när inga
+  andra fel finns, så att samma fel inte visas två gånger. Den är skriven i ren Python, så inget nytt paket behövs, och
+  samma kontroll finns i Rita Översiktsplan.
+- Ändrade filer: `core/schemakontroll.py` (ny), `core/validation.py`, `controller.py`, `tests/test_schemakontroll.py`
+  (ny), `tests/data/leverans_schemaprov.json` (ny), `tests/test_export.py`, Kontrollera planen, Regler från
+  Lantmäteriets vägledning, Kända begränsningar.
+
 ## [0.1.94] – planer gjorda med äldre planbestämmelsekataloger
 
 Föranlett av önskemålet från isak-rh om stöd för äldre planbestämmelsekataloger.

@@ -3,6 +3,12 @@
 Källa: *Vägledning till Nationell informationsspecifikation Detaljplan* och specifikationen v4.1.
 Reglerna följs av kontrollen och exporten. "Stoppar" = leveransen stoppas av NGP, "Varnar" = varning.
 
+## JSON-schemat
+- **Leveransen ska följa schemat** `detaljplan-4.1.json` (med `geometri-2.0.json` och `geometrimetadata-2.0.1.json`).
+  *Kontrollera planen* kontrollerar leveransfilen mot schemana i `rita_detaljplan/data/schemas` när inga andra fel
+  finns (`core/schemakontroll.py`, delad med Rita Översiktsplan). GeoJSON-delarna, som schemat hämtar från
+  Lantmäteriets `geojson-1.1.json`, kontrolleras mot pluginets egen motsvarighet efter GeoJSON-standarden.
+
 ## Geometri
 - **Inga multigeometrier i leveransen** (DP-0004, DP-0018, stoppar). `plangeometri` och `bestammelsegeometri`
   är listor: exportera varje del av ett multipart-objekt som en egen post. GeoPackage-lagren är Multi* och det är
