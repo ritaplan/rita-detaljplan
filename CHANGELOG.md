@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet]
+## [0.1.95] – kontroll mot Lantmäteriets JSON-schema
 
 - **Kontroll mot Lantmäteriets JSON-schema.** *Kontrollera planen* (och kontrollen när du sparar och i NGP-dialogen)
   kontrollerar nu också att leveransfilen följer schemat `detaljplan-4.1.json`: obligatoriska uppgifter, kodlistornas
