@@ -24,6 +24,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 SCHEMAS = Path(__file__).resolve().parent.parent / "data" / "schemas"
 MAX_ERRORS = 50  # fler fel än så visas inte: de beror nästan alltid på samma sak
@@ -101,7 +102,7 @@ def _load(name: str) -> dict:
 def _document(url: str) -> tuple[dict, str]:
     """(schemadokumentet, pekare in i det) för den del av en ``$ref`` som står före ``#``."""
     name = url.rstrip("/").rsplit("/", 1)[-1]
-    if "geojson.org" in url:
+    if urlparse(url).hostname == "geojson.org":
         return GEOJSON, "/definitions/" + _GEOJSON_ORG[name.removesuffix(".json")]
     if name.startswith("geojson"):
         return GEOJSON, ""
