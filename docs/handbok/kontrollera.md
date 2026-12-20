@@ -32,7 +32,11 @@ Bland annat:
 - att varje bestämmelse har rätt värden, värdetyp och enhet (DP-0022/0009),
 - tekniska anläggningar (DP-0019/0020),
 - att osäkert läge inte anges (DP-0010),
-- kraven vid laga kraft: beslutsinformation, handlingar och kvalitetsbeskrivning.
+- kraven vid laga kraft: beslutsinformation, handlingar och kvalitetsbeskrivning,
+- att leveransfilen följer Lantmäteriets JSON-schema (`detaljplan-4.1`). Det görs när inga andra fel finns, så att
+  samma fel inte visas två gånger. Ett schemafel visar var i filen det sitter, till exempel
+  `features[3].properties.planbestammelsekatalogreferens`; det betyder oftast att pluginet skrivit något fel, så
+  rapportera det gärna.
 
 Alla regler finns i [Regler från Lantmäteriets vägledning](../ngp-regler.md).
 

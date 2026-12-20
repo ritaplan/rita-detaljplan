@@ -540,8 +540,18 @@ class PlanController(QObject):
                                               motives=motives)
 
     def validate(self, catalog: Optional[cat.Catalog] = None) -> list[validation.Issue]:
-        """Kontrollerar planen mot Lantmäteriets regler (se ``core.validation``). Ändrar ingenting."""
-        return validation.validate(validation.collect(self.project), catalog)
+        """Kontrollerar planen mot Lantmäteriets regler (se ``core.validation``). Ändrar ingenting. Hittas inga fel
+        kontrolleras också leveransfilen mot Lantmäteriets JSON-schema (``validation.check_schema``); med fel görs det
+        inte, eftersom samma fel (till exempel en uppgift som saknas) då skulle visas två gånger."""
+        data = validation.collect(self.project)
+        issues = validation.validate(data, catalog)
+        if any(i.severity == validation.ERROR for i in issues):
+            return issues
+        try:
+            collection = export_ngp.export_plan(data, catalog)
+        except ValueError:
+            return issues  # exporten säger själv vad som saknas när planen sparas eller levereras
+        return validation.check_schema(collection) + issues
 
     def show_issue(self, issue: validation.Issue) -> None:
         """Markerar ytan som en avvikelse gäller (så att den kan visas i kartan)."""

@@ -15,6 +15,10 @@
   "fingerprint": "6a1e12d6949e80f5",
   "lines": 223
  },
+ "core/schemakontroll.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/about_dialog.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
