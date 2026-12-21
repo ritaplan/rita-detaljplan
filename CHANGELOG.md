@@ -2,6 +2,22 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet] – lutning som punkt, prov med 2000 planer
+
+Provat med 2000 publicerade detaljplaner ur NGP (ungefär var tionde av de 19 293 som fanns där i december 2026), från
+alla 266 kommuner, med planer som vann laga kraft från 1930-talet till 2020-talet och alla statusar. Ingen plan
+kraschade importen. Av drygt 120 000 bestämmelser hoppades 40 över; nu hoppas 5 över, alla dubbletter på samma mark
+med olika motiv.
+
+### Ändrat
+
+- **En lutning som levererats som punkt behålls** i stället för att hoppas över. Många planer i NGP har *Minsta
+  lutning* och *Största lutning* som punkter, fast katalogen anger en annan geometri. Bestämmelsen behålls som den står i
+  filen, importrapporten visar den som *Behölls som den är* och *Kontrollera planen* visar att den ligger på en annan
+  typ av geometri. En användningsbestämmelse kan fortfarande inte hamna bland egenskaperna eller tvärtom.
+- Ändrade filer: `rita_detaljplan/controller.py`, `rita_detaljplan/core/assignments.py`, `tests/test_import_ngp.py`,
+  Kända begränsningar.
+
 ## [0.1.97] – import av planer gjorda i andra verktyg
 
 Provat med 300 publicerade detaljplaner hämtade ur NGP, minst en från var och en av de 266 kommuner som har planer

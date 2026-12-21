@@ -874,15 +874,15 @@ class PlanController(QObject):
                 except assignments.AssignmentError as exc:
                     # Pluginets regler för att rita (rätt användningsform under, ifyllda värden …) är strängare än
                     # vad en antagen plan i NGP kan innehålla. Hellre behålla bestämmelsen som den står i filen och
-                    # låta kontrollen visa felet än tappa den. En dubblett, eller en bestämmelse på fel sorts yta
-                    # (linje i stället för yta), går inte att behålla.
+                    # låta kontrollen visa felet än tappa den, också på en annan sorts geometri än katalogens (t.ex.
+                    # en lutning som punkt). Bara en dubblett, eller en användning i ett egenskapslager, hoppas över.
                     kept_row = None
                     if not carried and moved_to is None and str(exc) != assignments.ALREADY_THERE:
                         try:
                             kept_row = assignments.add_carried(
                                 self.project, area.table, fid, entry, provision.formulering,
                                 json.dumps(provision.values, ensure_ascii=False) if provision.values else None,
-                                provision.motiv)
+                                provision.motiv, any_geometry=True)
                         except assignments.AssignmentError:
                             kept_row = None
                     if kept_row is not None:

@@ -50,12 +50,12 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
 ## Funktioner som saknas
 
 - Ändringsplaner och import från andra system än Lantmäteriets JSON (Geosecma och Sokigo Focus levererar det formatet).
-- **Import från andra verktyg** är provad med 300 publicerade planer ur NGP (december 2026), men inte med filer direkt
+- **Import från andra verktyg** är provad med 2000 publicerade planer ur NGP (december 2026), men inte med filer direkt
   från Sokigo Focus Detaljplan, Sokigo Gaida eller Aveki myCarta Plan: NGP säger inte vilket verktyg en plan gjordes i.
   Kopplingen mellan egenskap och användning räknas om ur geometrin, så den kan bli en annan än filens
   `reglerarAnvandningsbestammelse` när en egenskapsyta går över flera användningar. Bara det första beslutet med
-  innehåll importeras. En bestämmelse på en sorts geometri som katalogen inte tillåter för den (till exempel en lutning
-  som punkt) hoppas över.
+  innehåll importeras. Pluginets regler för användningsform tar inte hänsyn till höjd, så en plan med allmän plats ovanpå
+  kvartersmark (t.ex. gata över garage) får sina bestämmelser behållna som de står, och kontrollen visar dem som fel.
 - **3D-vy i QGIS**: bestämmelsernas höjd (kropp och yta med höjdvärde) sparas, kontrolleras och levereras, men ritas
   inte i QGIS 3D-vy. Plankartan är fortfarande en 2D-karta.
 - Plankartan som helhet: pluginet skapar teckenförklaringen och exempellayouter (A1–A4, liggande och stående, med karta,

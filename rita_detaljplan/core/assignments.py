@@ -241,7 +241,7 @@ def _store_row(project: QgsProject, rows_lyr: QgsVectorLayer, table: str, fid: i
 
 
 def add_carried(project: QgsProject, table: str, fid: int, entry: cat.CatalogEntry, formulation: str,
-                values_json: Optional[str], motiv: Optional[str] = None) -> dict:
+                values_json: Optional[str], motiv: Optional[str] = None, any_geometry: bool = False) -> dict:
     """Sätter en bestämmelse från en äldre plan på ytan, som den står i filen (äldre eller administrativ katalogpost,
     se ``CatalogEntry.carried``): den gamla referensen och filens egen text och värden behålls, ingenting översätts till
     dagens katalog. Lagret avgörs av ytan, så ytans regler för användningsform och koppling till användning gäller inte:
@@ -250,7 +250,10 @@ def add_carried(project: QgsProject, table: str, fid: int, entry: cat.CatalogEnt
     rows_lyr = rows_layer(project)
     if rows_lyr is None:
         raise AssignmentError("Tabellen för bestämmelser saknas i projektet.")
-    if not entry.fits_layer(table):
+    # ``any_geometry``: en egenskap får behållas på en annan sorts geometri än katalogens (t.ex. en lutning som punkt,
+    # som många planer i NGP har); kontrollen visar det. En användning kan aldrig bli en egenskap eller tvärtom.
+    same_kind = (table == cat.USE_LAYER) == (entry.typ == "Användningsbestämmelse")
+    if not entry.fits_layer(table) and not (any_geometry and same_kind):
         raise AssignmentError("Bestämmelsen hör till en annan typ av yta.")
     yta = feature["objektidentitet"]
     existing = read_rows(project, table, yta)
