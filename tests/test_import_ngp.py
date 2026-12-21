@@ -334,6 +334,21 @@ class ControllerImportTests(PlanCase):
         self.assertEqual((summary.provisions, summary.skipped), (3, 0))
         self.assertTrue(any("två gånger" in w for w in summary.warnings), summary.warnings)
 
+    def test_a_slope_delivered_as_a_point_is_kept_and_shown_by_the_check(self):
+        entry = pick(self.catalog, "DP_KM_Eg_MarkensAnordOchVeg_Markforhallanden_StorstaLutning")
+        self.assertFalse(entry.fits_layer("egenskap_punkt"))
+        point = {"type": "Feature", "geometry": None, "properties": {
+            "feature:typ": "egenskapsbestämmelse", "objektidentitet": "p-1", "planbestammelsekatalogreferens": entry.id,
+            "bestammelseformulering": "Största lutning är 1:3.",
+            "bestammelsevarde": [{"datatyp": "decimaltal", "variabelvarde": "1", "beskrivning": "lutning1"},
+                                 {"datatyp": "decimaltal", "variabelvarde": "3", "beskrivning": "lutning2"}],
+            "bestammelsegeometri": [{"geometri": {"typ": "punkt", "position": {"type": "Point",
+                                                                             "coordinates": [5, 5]}}}]}}
+        summary = self.two_uses(point)
+        self.assertEqual((summary.provisions, summary.skipped, summary.kept), (3, 0, 1))
+        self.assertEqual(self.layers["egenskap_punkt"].featureCount(), 1)
+        self.assertTrue(any("annan typ av yta" in issue.text for issue in self.controller.validate(self.catalog)))
+
     def test_an_empty_decision_before_the_real_one_is_passed_over(self):
         plan = {**PLAN_FEATURE, "properties": {**PLAN_FEATURE["properties"], "beslutsinformation": [
             {"foregaendePlansBeteckning": []}, {"diarienummerKommun": "KS 2024/1"}]}}
