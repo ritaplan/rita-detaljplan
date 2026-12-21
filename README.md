@@ -14,7 +14,7 @@ Läs [Kända begränsningar](docs/kanda-begransningar.md) innan du använder plu
 gärna fel under [Issues](https://github.com/ritaplan/rita-detaljplan/issues).
 
 <p align="center">
-  <img src="docs/images/skarmbild.png" alt="Rita Detaljplan i QGIS: planens verktygsfält och en plankarta med två kvartersområden, en gata och bestämmelser" width="720">
+  <img src="docs/images/skarmbild.png" alt="Rita Detaljplan i QGIS: planens verktygsfält och en plankarta med bostadskvarter, centrum, förskola, laddning av elfordon, gator och en park" width="720">
 </p>
 
 <p align="center">
