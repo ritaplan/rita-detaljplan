@@ -145,6 +145,7 @@ class ImportSummary:
     report: tuple = ()  # ``ReportLine`` per bestämmelse (importrapportens tabell)
     unchanged: int = 0  # av provisions: bestämmelser som redan fanns i dagens katalog
     folded: int = 0  # bestämmelser som gick upp i planens egna uppgifter (genomförandetiden) och inte blev egna rader
+    kept: int = 0  # av provisions: bestämmelser ur dagens katalog som inte följer pluginets regler och behölls som de står
     epsg: Optional[int] = None  # koordinatsystemet planen lades in i
     epsg_from: tuple = ()  # koordinatsystem i filen som räknades om till ``epsg``
 
@@ -820,6 +821,8 @@ class PlanController(QObject):
         old_texts: dict[str, int] = {}  # äldre katalogposter som följde med: text -> antal
         moved: dict[str, int] = {}  # gammal post -> efterträdare i dagens katalog: antal
         admin_texts: dict[str, int] = {}
+        kept = 0  # bestämmelser ur dagens katalog som inte följer pluginets regler och behölls som de står i filen
+        kept_texts: dict[str, int] = {}
         plan_identity = self.layer(PLAN_LAYER).getFeature(plan_fid)["objektidentitet"]
         # användningarna först: en egenskap kräver att användningen under den redan har sin bestämmelse
         for area, fid in sorted(zip(plan.areas, fids), key=lambda pair: pair[0].table != cat.USE_LAYER):
@@ -840,13 +843,14 @@ class PlanController(QObject):
                 # bestämmelsen den, så att den visas som en vanlig bestämmelse. Annars behålls den som den är.
                 moved_to = None
                 failed = ""  # varför efterträdaren inte kunde läggas på ytan
+                kept_reason = ""  # varför en bestämmelse ur dagens katalog behölls som den står i filen
                 if entry.carried and not provision.administrative:
                     moved_to = successor_module.translate(catalog, entry, area.table, provision.values,
                                                           provision.formulering)
                     if moved_to is not None:
                         try:
                             row = assignments.add(self.project, area.table, fid, moved_to.entry, moved_to.values,
-                                                  provision.motiv, None, moved_to.label)
+                                                  provision.motiv, None, moved_to.label, from_file=True)
                         except assignments.AssignmentError as exc:
                             moved_to = None  # t.ex. användningen under saknas: då behålls den gamla posten
                             failed = str(exc)
@@ -866,18 +870,41 @@ class PlanController(QObject):
                         values = bm.values_from_attributes(entry, json.dumps(provision.values, ensure_ascii=False))
                         formulation = provision.formulering if provision.formulering != entry.formulering else None
                         row = assignments.add(self.project, area.table, fid, entry, values, provision.motiv,
-                                              formulation)
+                                              formulation, from_file=True)
                 except assignments.AssignmentError as exc:
-                    warnings.append(f"{TITLES[area.table]}: bestämmelsen {provision.formulering[:60]!r} hoppades över: "
-                                    f"{exc}")
-                    report.append(ReportLine(SKIPPED, area.table, entry.kod or provision.catalog_id,
-                                             provision.formulering, note=str(exc)))
-                    skipped += 1
-                    continue
+                    # Pluginets regler för att rita (rätt användningsform under, ifyllda värden …) är strängare än
+                    # vad en antagen plan i NGP kan innehålla. Hellre behålla bestämmelsen som den står i filen och
+                    # låta kontrollen visa felet än tappa den. En dubblett, eller en bestämmelse på fel sorts yta
+                    # (linje i stället för yta), går inte att behålla.
+                    kept_row = None
+                    if not carried and moved_to is None and str(exc) != assignments.ALREADY_THERE:
+                        try:
+                            kept_row = assignments.add_carried(
+                                self.project, area.table, fid, entry, provision.formulering,
+                                json.dumps(provision.values, ensure_ascii=False) if provision.values else None,
+                                provision.motiv)
+                        except assignments.AssignmentError:
+                            kept_row = None
+                    if kept_row is not None:
+                        row, kept_reason = kept_row, str(exc).rstrip(".")
+                    else:
+                        warnings.append(f"{TITLES[area.table]}: bestämmelsen {provision.formulering[:60]!r} hoppades "
+                                        f"över: {exc}")
+                        report.append(ReportLine(SKIPPED, area.table, entry.kod or provision.catalog_id,
+                                                 provision.formulering, note=str(exc)))
+                        skipped += 1
+                        continue
                 provisions += 1
                 code = entry.kod or provision.catalog_id
                 label = row.get("beteckning") or ""
-                if moved_to is not None:
+                if kept_reason:
+                    kept += 1
+                    shown = provision.formulering.strip() or entry.formulering
+                    kept_texts[shown] = kept_texts.get(shown, 0) + 1
+                    report.append(ReportLine(KEPT, area.table, code, provision.formulering, code, label,
+                                             f"Följer inte pluginets regler ({kept_reason}). Behölls som den står i "
+                                             "filen: kontrollera den."))
+                elif moved_to is not None:
                     translated += 1
                     key = f"{entry.kod} → {moved_to.entry.kod}"
                     moved[key] = moved.get(key, 0) + 1
@@ -940,10 +967,16 @@ class PlanController(QObject):
                           "1 administrativ bestämmelse behölls")
                          + " som de är, på egna egenskapsytor (levereras tillbaka som administrativa bestämmelser): "
                          + "; ".join(_counted(admin_texts)) + ".")
+        if kept:
+            notes.append((f"{kept} bestämmelser följer inte pluginets regler och behölls" if kept > 1 else
+                          "1 bestämmelse följer inte pluginets regler och behölls")
+                         + " som de står i filen (se importrapporten och kontrollen): " + "; ".join(_counted(kept_texts))
+                         + ".")
         return ImportSummary(areas=len(plan.areas), provisions=provisions, skipped=skipped, warnings=tuple(warnings),
                              old=old, administrative=administrative, translated=translated,
                              notes=tuple(notes), report=_aggregate(report),
-                             unchanged=provisions - translated - old - administrative, folded=folded, epsg=target,
+                             unchanged=provisions - translated - old - administrative - kept, folded=folded,
+                             kept=kept, epsg=target,
                              epsg_from=tuple(sorted(plan.reprojected)))
 
     def can_draw(self, table: str) -> tuple[bool, str]:

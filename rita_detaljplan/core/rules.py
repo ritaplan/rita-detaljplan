@@ -49,8 +49,12 @@ def _nearby_uses(use_layer: QgsVectorLayer, geometry: QgsGeometry):
     return list(use_layer.getFeatures(QgsFeatureRequest().setFilterRect(box)))
 
 
-def link_property(geometry: QgsGeometry, use_layer: QgsVectorLayer, anvandningsform: str | None = None) -> LinkResult:
-    """Hittar användningsytorna som en egenskapsgeometri hör till, och kontrollerar reglerna ovan."""
+def link_property(geometry: QgsGeometry, use_layer: QgsVectorLayer, anvandningsform: str | None = None,
+                  mixed: bool = False) -> LinkResult:
+    """Hittar användningsytorna som en egenskapsgeometri hör till, och kontrollerar reglerna ovan. ``mixed``: en
+    egenskapsyta får också ligga över användning av en annan form, bara någon av användningarna under har
+    bestämmelsens form (som valideringen kräver). Gäller planer som läses in från en fil: en antagen plan kan ha en
+    egenskapsyta som går över gränsen mellan kvartersmark och gata, och den ska inte tappas."""
     result = LinkResult()
     if geometry is None or geometry.isNull() or geometry.isEmpty():
         result.problems.append("Objektet saknar geometri.")
@@ -89,7 +93,7 @@ def link_property(geometry: QgsGeometry, use_layer: QgsVectorLayer, anvandningsf
         forms = [use["anvandningsform"] for use in linked if use["anvandningsform"]]
         matching = [form for form in forms if form == anvandningsform]
         wrong = [form for form in forms if form != anvandningsform]
-        if (kind == "yta" and wrong) or (kind != "yta" and forms and not matching):
+        if (kind == "yta" and wrong and not (mixed and matching)) or (kind != "yta" and forms and not matching):
             result.problems.append(f"Bestämmelsen gäller {anvandningsform.lower()} men användningsytan är "
                                    f"{', '.join(sorted(set(wrong))).lower()}.")
             return result

@@ -387,7 +387,9 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
         documents=_documents(attrs),
         source_identity=attrs.get("objektidentitet"),
     )
-    decisions = attrs.get("beslutsinformation") or []
+    # ett tomt beslut ({} eller bara tomma listor) säger ingenting: det första beslutet med innehåll gäller
+    decisions = [info for info in attrs.get("beslutsinformation") or []
+                 if isinstance(info, dict) and (any(_decision(info).values()) or info.get("beslutshandling"))]
     if decisions:
         plan.decision = _decision(decisions[0])
         if len(decisions) > 1:
@@ -400,6 +402,7 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
     order: list[tuple] = []
     placed: list[_Placed] = []  # ytorna, för kontrollen av olika värden på samma mark
     unknown: dict[str, int] = {}  # objekt av en typ pluginet inte läser: typ -> antal
+    duplicates: dict[str, int] = {}  # bestämmelser som fanns flera gånger på samma geometri: beskrivning -> extra
     for feature in features:
         properties = feature.get("properties") or {}
         kind = properties.get("feature:typ")
@@ -426,8 +429,16 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
         area = grouped[key]
         if table == "egenskap_yta" and properties.get("sekundarEgenskapsgrans"):
             area.sekundar = True
-        area.provisions.append(_provision(properties, extent))
+        provision = _provision(properties, extent)
+        if provision in area.provisions:  # samma bestämmelse två gånger på samma mark: en räcker
+            text = provision.formulering.strip() or "utan formulering"
+            text = text if len(text) <= 70 else text[:67].rstrip() + "…"
+            duplicates[text] = duplicates.get(text, 0) + 1
+            continue
+        area.provisions.append(provision)
     plan.areas = [grouped[key] for key in order]
+    plan.warnings += [f"Bestämmelsen ”{text}” fanns två gånger på samma mark i filen och lästes in en gång"
+                      + (f" ({count} ställen)." if count > 1 else ".") for text, count in duplicates.items()]
     plan.reprojected = moved
     plan.warnings += [f"{count} objekt av typen ”{kind}” läses inte av pluginet och hoppades över."
                       for kind, count in unknown.items()]
