@@ -33,9 +33,11 @@ python tools/build_zip.py     # skapar dist/rita_detaljplan-<version>.zip
 
 Versionen läses ur `rita_detaljplan/metadata.txt`. Så gör du en ny version: uppdatera `version` där och i
 [CHANGELOG](../CHANGELOG.md), kör testerna, bygg zip-filen, generera pluginkällan (`python tools/build_plugins_xml.py`,
-skriver `plugins.xml` som checkas in med versionen), skapa kontrollsumma och materiallista (`python tools/build_sbom.py`,
-skriver `dist/rita_detaljplan-<version>.zip.sha256` och `.sbom.cdx.json`), tagga (`git tag v0.1.0`) och lägg zip-filen,
-kontrollsumman och materiallistan på en Release. Skriptet stoppar om koden fått ett beroende som inte är listat; då
+skriver `plugins.xml` som checkas in med versionen), tagga (`git tag v0.1.0`) och lägg zip-filen på en Release. När
+releasen publiceras lägger arbetsflödet `.github/workflows/release-assets.yml` dit kontrollsumman och materiallistan,
+efter att ha kontrollerat att zip-filens innehåll är detsamma som taggens; se efter i Actions att det blev grönt (det kan
+köras om för hand med taggen). Bygg därför zip-filen ur en ren, incheckad arbetskopia. Materiallistan kan också göras
+lokalt med `python tools/build_sbom.py`; skriptet stoppar om koden fått ett beroende som inte är listat, och då
 uppdateras listan och [säkerhetsbeskrivningen](sakerhet.md) medvetet. Rättar releasen ett säkerhetsfel, ange det under
 rubriken *Säkerhet* i ändringsloggen.
 `plugins.xml` är det QGIS pluginhanterare läser när repot används som pluginkälla (se [README](../README.md)); den pekar

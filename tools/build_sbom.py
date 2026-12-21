@@ -62,6 +62,12 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def content_sha256(path: Path) -> str:
+    """Kontrollsumman för filen som den ligger i zip-filen: textfiler med LF (``build_zip.normalized``), även om
+    arbetskopian på Windows har CRLF. Annars stämmer SBOM:en bara med zip-filen när den byggs på Linux."""
+    return hashlib.sha256(build_zip.normalized(path.read_bytes())).hexdigest()
+
+
 def third_party_imports(root: Path = ROOT) -> set[str]:
     """Namnen på paket utanför standardbiblioteket som koden importerar (utom pluginets egna moduler)."""
     found = set()
@@ -92,7 +98,7 @@ def build_sbom(root: Path = ROOT, zip_path: Path | None = None) -> dict:
         ref = f"file:{relative}"
         components.append({
             "type": "data", "bom-ref": ref, "name": name, "supplier": {"name": supplier},
-            "hashes": [{"alg": "SHA-256", "content": sha256(path)}],
+            "hashes": [{"alg": "SHA-256", "content": content_sha256(path)}],
             "licenses": [{"license": {"name": terms}}],
             "externalReferences": [{"type": "website", "url": source}],
             "properties": [{"name": "path-in-package", "value": relative}],
