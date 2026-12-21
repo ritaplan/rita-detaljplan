@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet] – lutning som punkt, prov med 2000 planer
+## [0.1.98] – lutning som punkt, prov med 2000 planer
 
 Provat med 2000 publicerade detaljplaner ur NGP (ungefär var tionde av de 19 293 som fanns där i december 2026), från
 alla 266 kommuner, med planer som vann laga kraft från 1930-talet till 2020-talet och alla statusar. Ingen plan
