@@ -2,10 +2,19 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet] – användningar på olika höjd
+## [Ej utgivet] – användningar på olika höjd, byt till rätt variant
+
+### Nytt
+
+- **Byt till rätt variant i *Kontrollera planen*.** Ligger en bestämmelse för allmän plats på kvartersmark (eller
+  tvärtom), och finns exakt samma formulering i katalogen för rätt användningsform, går den att byta med en knapp, en i
+  taget eller alla på en gång. Texten, värdena, motivet och höjden ändras inte.
 
 ### Ändrat
 
+- **Vertikal avgränsning på linjer och punkter tas bort vid import**, med en rad i importrapporten. Den får bara finnas
+  på ytor (DP-0015). I planer som redan är inlästa är den en varning i stället för ett fel, eftersom leveransen
+  utelämnar den.
 - **Allmän plats och kvartersmark får ligga ovanpå varandra** när de gäller på olika höjd, till exempel gata från +10 m
   och parkering upp till +10 m. Förut sade pluginet nej så fort formerna var olika, utan att titta på höjden. Det gäller
   när du ritar och tilldelar bestämmelser, vid import och i *Kontrollera planen*, och både när användningarna delar yta
@@ -17,8 +26,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   bestämmelse för kvartersmark till garaget, inte till gatan (`reglerarAnvandningsbestammelse`).
 - **Ett mellanrum i höjdled räknas inte som överlapp**: en användning på 5–10 m får plats mellan 0–5 m och 10–15 m.
 - Ändrade filer: `rita_detaljplan/controller.py`, `rita_detaljplan/core/assignments.py`, `core/export_ngp.py`,
-  `core/rules.py`, `core/validation.py`, `core/vertical.py`, `tests/test_vertical.py`, handboken (Bestämmelser),
-  Kända begränsningar.
+  `core/rules.py`, `core/validation.py`, `core/vertical.py`, `core/variants.py` (ny), `core/import_ngp.py`,
+  `gui/validation_dialog.py`, `gui/plan_toolbar.py`, tester, handboken och Kända begränsningar.
 
 ## [0.1.99] – inlästa lutningar och markhöjder syns
 

@@ -21,6 +21,22 @@ Kontrollen körs också automatiskt när du avslutar redigeringen. Resultatet vi
 
 <!-- BILD: kontrollera-planen.png | Dialogen Kontrollera planen med fel, varningar och att fylla i -->
 
+### Byt till rätt variant
+
+Många bestämmelser finns i Boverkets katalog för flera användningsformer, med exakt samma formulering. *Byggnad får inte
+rivas* finns till exempel både för kvartersmark och för allmän plats. Planer från andra verktyg har ofta fel variant, och
+kontrollen säger då *Bestämmelsen gäller allmän plats men användningen under är kvartersmark*.
+
+Finns bestämmelsen för rätt form står det på raden:
+
+- **Byt till rätt variant** byter bestämmelserna på den markerade raden.
+- **Byt alla…** visar först vilka bestämmelser som byts, och byter dem när du svarar ja.
+
+Texten, värdena, motivet och höjden ändras inte, bara vilken katalogpost bestämmelsen hör till. Beteckningen kan få en ny
+bokstav eller siffra. Bytet görs i redigeringsbufferten, så inget sparas förrän du avslutar redigeringen. Ibland är det
+i stället **användningen** som är fel: titta i kartan innan du byter. Ligger egenskapen på flera användningsformer, eller
+saknas en exakt motsvarighet, föreslås inget byte.
+
 ### Vad som kontrolleras
 
 Bland annat:

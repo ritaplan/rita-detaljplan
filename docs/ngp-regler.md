@@ -38,7 +38,8 @@ Reglerna följs av kontrollen och exporten. "Stoppar" = leveransen stoppas av NG
 - Alla pågående användningsbestämmelser är ytor. Egenskaper finns i katalogen som yta, linje och punkt: linjer för
   utfartsförbud och stängsel, och punkter för markens höjd över eller under nollplanet (samt tolkningsbestämmelser för
   äldre planer). Punkterna levereras som `bestammelsegeometri` av typen `punkt` (GeoJSON `Point`), en per punkt.
-  Vertikal avgränsning får bara anges för ytor (DP-0015), inte för linjer och punkter.
+  Vertikal avgränsning får bara anges för ytor (DP-0015), inte för linjer och punkter. Importen tar bort den från linjer
+  och punkter, och exporten utelämnar den.
 - **Höjd (3D)**, vägledningen avsnitt 3.2.2: begränsas en bestämmelse vertikalt åt båda hållen ska den vara en
   **kropp** (`typ` kropp, GeoJSON `MultiPolygon` av ytor med tre koordinater, `dimension` 3, `hojdsystem` EPSG:5613);
   åt ett håll ska den vara en **yta med höjdvärde** och `vertikalAvgransning` (uppåt = gäller inte ovanför). En kropp får

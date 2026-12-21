@@ -402,6 +402,7 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
     order: list[tuple] = []
     placed: list[_Placed] = []  # ytorna, för kontrollen av olika värden på samma mark
     unknown: dict[str, int] = {}  # objekt av en typ pluginet inte läser: typ -> antal
+    unlimited: dict[str, int] = {}  # linjer och punkter som fick sin vertikala avgränsning borttagen: lager -> antal
     duplicates: dict[str, int] = {}  # bestämmelser som fanns flera gånger på samma geometri: beskrivning -> extra
     for feature in features:
         properties = feature.get("properties") or {}
@@ -429,6 +430,10 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
         area = grouped[key]
         if table == "egenskap_yta" and properties.get("sekundarEgenskapsgrans"):
             area.sekundar = True
+        if table not in AREA_TABLES and properties.get("vertikalAvgransning"):
+            # får bara finnas på ytor (DP-0015) och säger inget om en linje, t.ex. ett utfartsförbud
+            unlimited[table] = unlimited.get(table, 0) + 1
+            properties, extent = {**properties, "vertikalAvgransning": None}, vertical.Extent()
         provision = _provision(properties, extent)
         if provision in area.provisions:  # samma bestämmelse två gånger på samma mark: en räcker
             text = provision.formulering.strip() or "utan formulering"
@@ -439,6 +444,10 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
     plan.areas = [grouped[key] for key in order]
     plan.warnings += [f"Bestämmelsen ”{text}” fanns två gånger på samma mark i filen och lästes in en gång"
                       + (f" ({count} ställen)." if count > 1 else ".") for text, count in duplicates.items()]
+    for table, count in unlimited.items():
+        one, many = ("linje", "linjer") if table == "egenskap_linje" else ("punkt", "punkter")
+        plan.warnings.append(f"Vertikal avgränsning togs bort från {count} {many if count > 1 else one}: den får bara "
+                             "finnas på ytor (DP-0015).")
     plan.reprojected = moved
     plan.warnings += [f"{count} objekt av typen ”{kind}” läses inte av pluginet och hoppades över."
                       for kind, count in unknown.items()]

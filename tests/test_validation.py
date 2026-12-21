@@ -264,7 +264,8 @@ class PositionRules(unittest.TestCase):
         line = area("egenskap_linje", "MultiLineString((( 20 20, 20 60)))", "line", 6)
         rows = [form_row("egenskap_linje", "line", vertikalAvgransning="över mark")]
         issues = v.check_position_data(plan_data(extra_areas=[line], rows=rows))
-        self.assertEqual([(i.code, i.table) for i in issues], [("DP-0015", "egenskap_linje")])
+        self.assertEqual([(i.severity, i.code, i.table) for i in issues], [("varning", "DP-0015", "egenskap_linje")],
+                         "en varning: leveransen utelämnar den")
         ok = [form_row("egenskap_yta", "x", vertikalAvgransning="över mark")]
         self.assertEqual(v.check_position_data(plan_data(rows=ok)), [])
 
