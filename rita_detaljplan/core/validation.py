@@ -389,14 +389,14 @@ def _pairwise(areas: list[Area], is_use: bool, near: Optional[float], near_code:
     by_area: dict = {}
     for row in rows or []:
         by_area.setdefault((row.get("tabell"), row.get("yta")), []).append(row)
-    extents = {id(a): vertical.area_extent(by_area.get((a.table, a.identity), [])) for a in areas}
+    extents = {id(a): [vertical.valid_extent_of(r) for r in by_area.get((a.table, a.identity), [])] for a in areas}
     issues = []
     for i, a in enumerate(areas):
         for b in areas[i + 1:]:
             ga, gb = a.geometry, b.geometry
             if ga.isEmpty() or gb.isEmpty():
                 continue
-            if not extents[id(a)].overlaps(extents[id(b)]):
+            if not vertical.any_overlap(extents[id(a)], extents[id(b)]):
                 continue
             overlap = ga.intersection(gb).area() if ga.boundingBoxIntersects(gb) else 0.0
             if overlap > MIN_AREA:
@@ -432,25 +432,36 @@ def check_hierarchy(data: PlanData) -> list[Issue]:
         rows_by_area.setdefault((row.get("tabell"), row.get("yta")), []).append(row)
     uses = data.of("anvandning_yta")
     for use in uses:
-        forms = {r.get("anvandningsform") for r in rows_by_area.get((use.table, use.identity), [])
-                 if r.get("anvandningsform")}
-        if len(forms) > 1:
+        forms = vertical.forms_on_same_height(rows_by_area.get((use.table, use.identity), []))
+        if forms:
             issues.append(Issue(ERROR, "", "Användningen är både " + " och ".join(sorted(f.lower() for f in forms)) +
-                                ": en yta har en användningsform.", use.table, use.fid))
+                                " på samma höjd. Ligger de ovanpå varandra: ange bestämmelsernas höjd (Höjd…). Annars "
+                                "har en yta en användningsform.", use.table, use.fid))
     for prop in data.of("egenskap_yta") + data.of("egenskap_linje") + data.of("egenskap_punkt"):
-        forms = {r.get("anvandningsform") for r in rows_by_area.get((prop.table, prop.identity), [])
-                 if r.get("anvandningsform") and r.get("anvandningsform") != "Planområdet"}
-        if not forms or prop.geometry.isEmpty():
+        own = [(r["anvandningsform"], vertical.valid_extent_of(r) if prop.is_area else vertical.Extent())
+               for r in rows_by_area.get((prop.table, prop.identity), [])
+               if r.get("anvandningsform") and r.get("anvandningsform") != "Planområdet"]
+        if not own or prop.geometry.isEmpty():
             continue
-        under = set()
+        below = []  # (form, höjd) för varje användningsbestämmelse under egenskapen
         for use in uses:
             hit = use.geometry.intersection(prop.geometry)
             touching = hit.area() > MIN_AREA if prop.is_area else use.geometry.distance(prop.geometry) <= TOLERANCE
             if touching:
-                under.update(r.get("anvandningsform") for r in rows_by_area.get((use.table, use.identity), [])
-                             if r.get("anvandningsform"))
-        wrong = forms - under
-        if under and wrong:
+                below += [(r["anvandningsform"], vertical.valid_extent_of(r))
+                          for r in rows_by_area.get((use.table, use.identity), []) if r.get("anvandningsform")]
+        under, wrong, missed = set(), set(), []
+        for form, extent in own if below else []:  # bara användningar som gäller på bestämmelsens höjd räknas
+            forms = {f for f, height in below if height.overlaps(extent)}
+            if not forms:
+                missed.append(extent.text())
+            elif form not in forms:
+                wrong.add(form)
+                under |= forms
+        for text in dict.fromkeys(missed):
+            issues.append(Issue(ERROR, "", f"Ingen användning under egenskapen gäller på bestämmelsens höjd ({text}).",
+                                prop.table, prop.fid))
+        if wrong:
             issues.append(Issue(ERROR, "", f"Bestämmelsen gäller {', '.join(sorted(f.lower() for f in wrong))} men "
                                 f"användningen under är {', '.join(sorted(f.lower() for f in under))}.",
                                 prop.table, prop.fid))

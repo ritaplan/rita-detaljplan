@@ -94,6 +94,34 @@ def extent_of(row: dict) -> Extent:
     return Extent(number(row.get("hojdUnderkant")), number(row.get("hojdOverkant")))
 
 
+def valid(extent: Extent) -> Extent:
+    """Höjderna som reglerna räknar med: obegränsad när underkanten inte ligger under överkanten. Sådana höjder säger
+    ingenting (och levereras inte), så bestämmelsen får inte räknas som skild i höjdled från något annat. Finns i
+    planer i NGP: en kropp från 0 till 0 m, med de riktiga höjderna bara i formuleringen."""
+    return extent if extent.consistent else Extent()
+
+
+def valid_extent_of(row: dict) -> Extent:
+    """Som ``extent_of``, men bara höjder som går att räkna med (se ``valid``)."""
+    return valid(extent_of(row))
+
+
+def any_overlap(first: Iterable[Extent], second: Iterable[Extent]) -> bool:
+    """Om någon sträcka i den ena mängden delar höjdled med någon i den andra. Till skillnad från att jämföra
+    ``hull`` räknas inte ett mellanrum: 5–10 m ryms mellan 0–5 m och 10–15 m. En tom mängd (en yta utan bestämmelser) är
+    obegränsad."""
+    second = list(second) or [Extent()]
+    return any(a.overlaps(b) for a in (list(first) or [Extent()]) for b in second)
+
+
+def forms_on_same_height(rows: Iterable[dict]) -> set[str]:
+    """Användningsformerna i en ytas bestämmelser som krockar: olika former som gäller på samma höjd. Tom om ytan har en
+    enda form, eller om formerna är skilda i höjdled (gata ovanpå, parkering under)."""
+    known = [(row["anvandningsform"], valid_extent_of(row)) for row in rows if row.get("anvandningsform")]
+    return {form for form, extent in known
+            if any(form != other and extent.overlaps(below) for other, below in known)}
+
+
 def hull(extents: Iterable[Extent]) -> Extent:
     """Det som en yta med flera bestämmelser täcker i höjdled: obegränsat åt ett håll om någon bestämmelse är det.
     En yta utan bestämmelser (ännu) är obegränsad: den kan hamna var som helst."""

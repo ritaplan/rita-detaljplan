@@ -54,8 +54,10 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   från Sokigo Focus Detaljplan, Sokigo Gaida eller Aveki myCarta Plan: NGP säger inte vilket verktyg en plan gjordes i.
   Kopplingen mellan egenskap och användning räknas om ur geometrin, så den kan bli en annan än filens
   `reglerarAnvandningsbestammelse` när en egenskapsyta går över flera användningar. Bara det första beslutet med
-  innehåll importeras. Pluginets regler för användningsform tar inte hänsyn till höjd, så en plan med allmän plats ovanpå
-  kvartersmark (t.ex. gata över garage) får sina bestämmelser behållna som de står, och kontrollen visar dem som fel.
+  innehåll importeras. Allmän plats ovanpå kvartersmark (t.ex. gata över garage) godtas när bestämmelserna har höjder som
+  inte överlappar. I många planer i NGP står höjden bara i formuleringens text, eller så anges bara riktningen (uppåt
+  eller nedåt) utan höjd. Pluginet tolkar inte text och gissar ingen höjd: bestämmelserna behålls som de står, och
+  kontrollen visar ytan som fel tills höjderna är angivna.
 - **3D-vy i QGIS**: bestämmelsernas höjd (kropp och yta med höjdvärde) sparas, kontrolleras och levereras, men ritas
   inte i QGIS 3D-vy. Plankartan är fortfarande en 2D-karta.
 - Plankartan som helhet: pluginet skapar teckenförklaringen och exempellayouter (A1–A4, liggande och stående, med karta,

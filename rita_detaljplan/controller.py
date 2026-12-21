@@ -850,7 +850,7 @@ class PlanController(QObject):
                     if moved_to is not None:
                         try:
                             row = assignments.add(self.project, area.table, fid, moved_to.entry, moved_to.values,
-                                                  provision.motiv, None, moved_to.label, from_file=True)
+                                                  provision.motiv, None, moved_to.label, from_file=True, extent=provision.extent)
                         except assignments.AssignmentError as exc:
                             moved_to = None  # t.ex. användningen under saknas: då behålls den gamla posten
                             failed = str(exc)
@@ -870,7 +870,7 @@ class PlanController(QObject):
                         values = bm.values_from_attributes(entry, json.dumps(provision.values, ensure_ascii=False))
                         formulation = provision.formulering if provision.formulering != entry.formulering else None
                         row = assignments.add(self.project, area.table, fid, entry, values, provision.motiv,
-                                              formulation, from_file=True)
+                                              formulation, from_file=True, extent=provision.extent)
                 except assignments.AssignmentError as exc:
                     # Pluginets regler för att rita (rätt användningsform under, ifyllda värden …) är strängare än
                     # vad en antagen plan i NGP kan innehålla. Hellre behålla bestämmelsen som den står i filen och
@@ -1332,12 +1332,23 @@ class PlanController(QObject):
         """De användningsytor som ytan ``fid`` (eller en ny yta, utan ``fid``) inte får överlappa: bara de som gäller på
         samma höjd (se ``rules.use_geometry_in_conflict``). En yta utan bestämmelse har ännu ingen känd höjd."""
         rows_ = assignments.read_rows(self.project, cat.USE_LAYER)
-        extent = None
+        extents = None
         feature = layer.getFeature(fid) if fid is not None else None
         if feature is not None and feature.isValid():
             mine = [r for r in rows_ if r.get("yta") == _clean(feature["objektidentitet"])]
-            extent = vertical.area_extent(mine) if mine else None
-        return rules.use_geometry_in_conflict(layer, rows_, extent, exclude_fid=fid)
+            extents = [vertical.valid_extent_of(r) for r in mine] or None
+        return rules.use_geometry_in_conflict(layer, rows_, extents, exclude_fid=fid)
+
+    def _use_rows(self) -> list[dict]:
+        """Användningarnas bestämmelser: en användningsyta kan ha flera användningsformer, på olika höjd."""
+        return assignments.read_rows(self.project, cat.USE_LAYER)
+
+    def _forms_of(self, table: str, feature) -> set[str]:
+        """Användningsformerna hos en egenskaps bestämmelser (flera när den ligger på användningar ovanpå varandra)."""
+        found = {r["anvandningsform"] for r in assignments.read_rows(self.project, table, _clean(feature["objektidentitet"]))
+                 if r["anvandningsform"]}
+        form = _clean(feature["anvandningsform"])
+        return found or ({form} if form else set())
 
     def _handle_use(self, layer: QgsVectorLayer, feature):
         if topology.is_degenerate(feature.geometry()):
@@ -1379,16 +1390,18 @@ class PlanController(QObject):
         feature = layer.getFeature(fid)
         form = _clean(feature["anvandningsform"]) if feature.isValid() else None
         if form in rules.KNOWN_FORMS and use_layer is not None:
-            return rules.constrain_property_to_form(geometry, use_layer, form)
+            return rules.constrain_property_to_form(geometry, use_layer, self._forms_of(table_of(layer), feature),
+                                                    self._use_rows())
         result = rules.constrain_property(geometry, rules.use_geometry(use_layer))
         if result.problems or use_layer is None:
             return result
         # utan bestämmelse vet man inte vilken form som avses: ligger ytan över användningar med olika former klipps
         # den till den form där största delen ligger
         current = result.geometry if result.changed else geometry
-        dominant = rules.dominant_form(current, use_layer)
+        use_rows = self._use_rows()
+        dominant = rules.dominant_form(current, use_layer, use_rows)
         if dominant is not None:
-            clipped = rules.constrain_property_to_form(current, use_layer, dominant)
+            clipped = rules.constrain_property_to_form(current, use_layer, dominant, use_rows)
             if clipped.changed and not clipped.problems:
                 result.geometry, result.changed = clipped.geometry, True
                 result.notes.append(f"Egenskapen beskars mot användningsgränsen: största delen ligger på "
@@ -1664,7 +1677,7 @@ class PlanController(QObject):
                                        self._conflicting_uses(self.layer(cat.USE_LAYER)))
         use_layer = self.layer(cat.USE_LAYER)
         if use_layer is not None and entry.anvandningsform in rules.KNOWN_FORMS:
-            return rules.constrain_property_to_form(geometry, use_layer, entry.anvandningsform)
+            return rules.constrain_property_to_form(geometry, use_layer, entry.anvandningsform, self._use_rows())
         return rules.constrain_property(geometry, rules.use_geometry(use_layer))
 
     def assign_helper(self, table: str, fid: int, entry: cat.CatalogEntry, values: list[bm.VariableValue],
@@ -1815,6 +1828,7 @@ class PlanController(QObject):
         self._fit_to_form(table, fid, entry)
         row = self._modify(lambda: assignments.add(self.project, table, fid, entry, values, motiv, formulation, label))
         self._after_assignment(table)
+        self._warn_same_height(table, row)
         return row
 
     def copy_bestammelser(self, table: str, source_fid: int, target_fid: int) -> assignments.CopyReport:
@@ -1837,6 +1851,7 @@ class PlanController(QObject):
                 self._fit_to_form(current["tabell"], feature.id(), entry)
         row = self._modify(lambda: assignments.update(self.project, row_fid, entry, values, motiv, formulation, label))
         self._after_assignment(row["tabell"])
+        self._warn_same_height(row["tabell"], row)
         return row
 
     def move_bestammelse(self, row_fid: int, steps: int) -> bool:
@@ -1911,7 +1926,7 @@ class PlanController(QObject):
         feature = layer.getFeature(fid)
         if not feature.isValid() or feature.geometry().isEmpty() or rules.geometry_kind(feature.geometry()) == "punkt":
             return
-        result = rules.constrain_property_to_form(feature.geometry(), use_layer, entry.anvandningsform)
+        result = rules.constrain_property_to_form(feature.geometry(), use_layer, entry.anvandningsform, self._use_rows())
         if result.changed and not result.problems:
             self._modify(lambda: layer.changeGeometry(fid, result.geometry))
             self._warn(f"{TITLES[table]} beskars mot användningsgränsen: en del låg på en användning med annan "
@@ -1924,6 +1939,15 @@ class PlanController(QObject):
                 self._warn(f"{conflicts} egenskaper ligger nu på en användning med annan användningsform.")
         self._changed()
 
+    def _warn_same_height(self, table: str, row: dict) -> None:
+        """Säger till när en användningsyta fått en andra användningsform men höjden som skiljer dem åt saknas än."""
+        if table != cat.USE_LAYER:
+            return
+        forms = vertical.forms_on_same_height(assignments.read_rows(self.project, table, row["yta"]))
+        if row.get("anvandningsform") in forms:
+            self._warn("Ytan är nu både " + " och ".join(sorted(f.lower() for f in forms)) + " på samma höjd. Ange "
+                       "bestämmelsens höjd med Höjd…, så att de inte överlappar.")
+
     def form_conflicts(self) -> int:
         """Åtgärdar egenskaper vars användningsform inte längre stämmer med användningen de ligger på (t.ex. sedan en
         tidigare obestämd användning fått sin form): den del som nu ligger på fel form klipps bort automatiskt, som
@@ -1933,15 +1957,21 @@ class PlanController(QObject):
         if use_layer is None:
             return 0
         remaining = 0
+        use_rows = self._use_rows()
         for table in cat.PROPERTY_LAYERS:
             layer = self.layer(table)
             if layer is None:
                 continue
+            forms_of: dict = {}
+            for row in assignments.read_rows(self.project, table):
+                if row["anvandningsform"]:
+                    forms_of.setdefault(row["yta"], set()).add(row["anvandningsform"])
             for feature in list(layer.getFeatures()):
                 form = _clean(feature["anvandningsform"])
                 if not form:
                     continue
-                result = rules.constrain_property_to_form(feature.geometry(), use_layer, form)
+                forms = forms_of.get(_clean(feature["objektidentitet"])) or {form}
+                result = rules.constrain_property_to_form(feature.geometry(), use_layer, forms, use_rows)
                 if result.changed:
                     fid, geometry = feature.id(), result.geometry
                     self._modify(lambda layer=layer, fid=fid, geometry=geometry: layer.changeGeometry(fid, geometry))
