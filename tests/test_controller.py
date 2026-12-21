@@ -12,7 +12,7 @@ from plan_case import (FAR_AWAY, HAVE_QGIS, INSIDE, LEFT, LINE_FAR, LINE_INSIDE,
                        RIGHT, PlanCase, filled, pick, pump)
 
 if HAVE_QGIS:
-    from qgis.core import QgsGeometry, QgsPointXY, QgsVectorLayer
+    from qgis.core import NULL, QgsGeometry, QgsPointXY, QgsVectorLayer
     from rita_detaljplan.controller import Candidate, PlanController
     from rita_detaljplan.core import assignments
     from rita_detaljplan.core.assignments import AssignmentError
@@ -806,6 +806,8 @@ class WholeUseTests(ControllerCase):
         self.assertLessEqual(areas[0].geometry().symDifference(use.geometry()).area(), 0.01)
         self.assertEqual(areas[0]["beteckning"], row["beteckning"])
         self.assertEqual(self.controller.rows_of("anvandning_yta", use.id()), [], "användningen själv får ingen rad")
+        self.assertIsNotNone(areas[0]["label_x"], "texten flyttas undan från användningens text")
+        self.assertLess(areas[0]["label_y"], areas[0].geometry().centroid().asPoint().y())
 
     def test_a_second_one_goes_on_the_same_area_so_the_labels_are_grouped(self):
         use = self.use()
@@ -1076,6 +1078,27 @@ class FillTests(ControllerCase):
         self.assertEqual(len(big), 1)
         self.assertAlmostEqual(big[0].geometry().area(), 5000.0 - 900.0)  # användningen minus INSIDE (30 x 30)
         self.assertTrue(all(f.geometry().centroid().asPoint().x() < 50 for f in props), "högra användningen orörd")
+
+    def label_at(self, feature):
+        x, y = feature["label_x"], feature["label_y"]
+        return None if x in (None, NULL) or y in (None, NULL) else (round(x, 2), round(y, 2))
+
+    def test_a_filled_property_puts_its_text_south_of_the_use_text(self):
+        self.start()
+        self.build_plan(uses=(LEFT,))
+        self.assertTrue(self.controller.fill_property(QgsPointXY(20, 50)).ok)
+        pump()
+        (prop,) = self.features("egenskap_yta")
+        # användningens text mitt i ytan (25, 50); egenskapens under den: halva texthöjderna (6 och 3,5 mm) + luft,
+        # i referensskalan 1:1000 (1 mm = 1 m)
+        self.assertEqual(self.label_at(prop), (25.0, round(50 - 4.75 - 0.8, 2)))
+
+    def test_a_property_whose_text_is_already_clear_of_the_use_text_keeps_its_place(self):
+        self.start()
+        self.build_plan(uses=(LEFT,))
+        self.draw("egenskap_yta", INSIDE)  # texten i (25, 25), långt från användningens i (25, 50)
+        pump()
+        self.assertIsNone(self.label_at(self.features("egenskap_yta")[0]))
 
     def test_fill_property_outside_any_use_or_when_full_reports_it(self):
         self.start()
