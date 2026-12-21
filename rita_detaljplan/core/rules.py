@@ -3,7 +3,8 @@
 En egenskapsbestämmelse hör alltid till en användning:
   * en egenskapsyta ska ligga helt inom användningsyta/-ytor,
   * en egenskapslinje eller -punkt ska ligga på eller inom en användningsyta,
-  * användningsformen (allmän plats, kvartersmark, vattenområde) ska stämma med ytans.
+  * användningsformen (allmän plats, kvartersmark, vattenområde) ska stämma med ytans. Ligger användningar med olika form
+    ovanpå varandra (gata över garage, skilda i höjdled) räcker det att den stämmer med en av dem.
 Kopplingen sparas i ``reglerarAnvandningsbestammelse`` (som schemat kräver) och fylls i automatiskt.
 
 Toleransen är 10 cm, samma som NGP tillåter för bestämmelsegeometrier i förhållande till planen.
@@ -11,6 +12,7 @@ Toleransen är 10 cm, samma som NGP tillåter för bestämmelsegeometrier i för
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable, Iterable
 
 from qgis.core import NULL, Qgis, QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsVectorLayer
 
@@ -49,12 +51,35 @@ def _nearby_uses(use_layer: QgsVectorLayer, geometry: QgsGeometry):
     return list(use_layer.getFeatures(QgsFeatureRequest().setFilterRect(box)))
 
 
+def rows_by_area(rows: Iterable[dict]) -> dict:
+    """Bestämmelserna för ett lager per yta (``objektidentitet``)."""
+    found: dict = {}
+    for row in rows or ():
+        found.setdefault(row.get("yta"), []).append(row)
+    return found
+
+
+def use_forms(use, by_area: dict, extent: vertical.Extent | None = None) -> set[str]:
+    """Användningsformerna på en användningsyta (de kan vara flera, på olika höjd), eller bara de som gäller någonstans
+    inom ``extent``. Utan bestämmelserader gäller ytans egen användningsform, på alla höjder."""
+    rows = by_area.get(use["objektidentitet"])
+    if not rows:
+        return {use["anvandningsform"]} if use["anvandningsform"] else set()
+    return {row["anvandningsform"] for row in rows if row.get("anvandningsform")
+            and (extent is None or vertical.valid_extent_of(row).overlaps(extent))}
+
+
 def link_property(geometry: QgsGeometry, use_layer: QgsVectorLayer, anvandningsform: str | None = None,
-                  mixed: bool = False) -> LinkResult:
+                  mixed: bool = False, extent: vertical.Extent | None = None,
+                  use_rows: Callable[[], list[dict]] | None = None) -> LinkResult:
     """Hittar användningsytorna som en egenskapsgeometri hör till, och kontrollerar reglerna ovan. ``mixed``: en
     egenskapsyta får också ligga över användning av en annan form, bara någon av användningarna under har
     bestämmelsens form (som valideringen kräver). Gäller planer som läses in från en fil: en antagen plan kan ha en
-    egenskapsyta som går över gränsen mellan kvartersmark och gata, och den ska inte tappas."""
+    egenskapsyta som går över gränsen mellan kvartersmark och gata, och den ska inte tappas.
+
+    ``extent`` är egenskapens höjd (None: alla höjder) och ``use_rows`` hämtar användningslagrets bestämmelser, som har
+    användningarnas höjd. Bara användningar som gäller på egenskapens höjd räknas, och en användning av fel form gör inget
+    där en av rätt form ligger ovanpå eller under den. ``use_rows`` anropas bara när svaret beror på höjden."""
     result = LinkResult()
     if geometry is None or geometry.isNull() or geometry.isEmpty():
         result.problems.append("Objektet saknar geometri.")
@@ -90,16 +115,37 @@ def link_property(geometry: QgsGeometry, use_layer: QgsVectorLayer, anvandningsf
             return result
 
     if anvandningsform in KNOWN_FORMS:
-        forms = [use["anvandningsform"] for use in linked if use["anvandningsform"]]
-        matching = [form for form in forms if form == anvandningsform]
-        wrong = [form for form in forms if form != anvandningsform]
-        if (kind == "yta" and wrong and not (mixed and matching)) or (kind != "yta" and forms and not matching):
-            result.problems.append(f"Bestämmelsen gäller {anvandningsform.lower()} men användningsytan är "
-                                   f"{', '.join(sorted(set(wrong))).lower()}.")
+        problem = _form_problem(geometry, kind, linked, anvandningsform, mixed, extent, use_rows)
+        if problem:
+            result.problems.append(problem)
             return result
 
     result.use_ids = [use["objektidentitet"] for use in linked if use["objektidentitet"]]
     return result
+
+
+def _form_problem(geometry: QgsGeometry, kind: str, linked: list, form: str, mixed: bool,
+                  extent: vertical.Extent | None, use_rows: Callable[[], list[dict]] | None) -> str | None:
+    """Varför en egenskap med användningsformen ``form`` inte får ligga på användningarna ``linked``, eller None."""
+    limited = extent is not None and extent.limited
+    if not limited and all(use["anvandningsform"] in (None, NULL, "", form) for use in linked):
+        return None  # samma form överallt: höjden spelar ingen roll
+    by_area = rows_by_area(use_rows() if use_rows is not None else ())
+    found = [(use, use_forms(use, by_area, extent if limited else None)) for use in linked]
+    if limited and not any(forms for _, forms in found) and any(use_forms(use, by_area) for use in linked):
+        return f"Ingen användning under egenskapen gäller på bestämmelsens höjd ({extent.text()})."
+    matching = [use for use, forms in found if form in forms]
+    others = [(use, forms) for use, forms in found if forms and form not in forms]
+    if not others or (matching and (mixed or kind != "yta")):
+        return None
+    if matching:  # fel form gör inget där en användning av rätt form ligger ovanpå eller under
+        right = QgsGeometry.unaryUnion([use.geometry() for use in matching])
+        others = [(use, forms) for use, forms in others
+                  if geometry.intersection(use.geometry()).difference(right).area() > MIN_OVERLAP]
+        if not others:
+            return None
+    wrong = sorted(set().union(*(forms for _, forms in others)))
+    return f"Bestämmelsen gäller {form.lower()} men användningsytan är {', '.join(wrong).lower()}."
 
 
 # -- hierarki: planområde -> användning -> egenskap ---------------------------------------
@@ -149,33 +195,34 @@ def use_geometry(use_layer: QgsVectorLayer, exclude_fid: int | None = None) -> Q
     return _merged(f.geometry() for f in use_layer.getFeatures() if f.id() != exclude_fid)
 
 
-def use_geometry_in_conflict(use_layer: QgsVectorLayer, rows: list[dict], extent: vertical.Extent | None,
+def use_geometry_in_conflict(use_layer: QgsVectorLayer, rows: list[dict], extents: list[vertical.Extent] | None,
                              exclude_fid: int | None = None) -> QgsGeometry | None:
-    """Unionen av de användningsytor som ``extent`` (höjden bestämmelsen gäller på) inte får överlappa. Användningar på
+    """Unionen av de användningsytor som ``extents`` (höjderna ytans bestämmelser gäller på) inte får överlappa. Användningar på
     olika höjd (garaget under gården) får ligga över varandra i planet, så bara de som delar höjdled räknas.
 
-    ``extent`` None betyder att ytan ännu inte har någon bestämmelse, så höjden är okänd (en nyritad yta): då räknas bara
+    ``extents`` None betyder att ytan ännu inte har någon bestämmelse, så höjden är okänd (en nyritad yta): då räknas bara
     de användningar som gäller på alla höjder, så att man kan rita en yta under eller över en användning som begränsats
     i höjdled och sedan ge den sin höjd. Överlappar de ändå, när höjden är satt, anmäler valideringen det.
     ``rows`` är bestämmelserna för användningslagret (``assignments.read_rows``)."""
-    by_area: dict = {}
-    for row in rows:
-        by_area.setdefault(row.get("yta"), []).append(row)
+    by_area = rows_by_area(rows)
     found = []
     for feature in use_layer.getFeatures():
         if feature.id() == exclude_fid:
             continue
-        other = vertical.area_extent(by_area.get(feature["objektidentitet"], []))
-        if (not other.limited) if extent is None else other.overlaps(extent):
+        others = [vertical.valid_extent_of(row) for row in by_area.get(feature["objektidentitet"], [])]
+        if (not vertical.hull(others).limited) if extents is None else vertical.any_overlap(others, extents):
             found.append(feature.geometry())
     return _merged(found)
 
 
-def use_geometry_for_form(use_layer: QgsVectorLayer, form: str) -> QgsGeometry | None:
-    """Unionen av användningsytor som har (eller ännu inte fått) användningsformen ``form``: de andra formerna
-    räknas inte med. Används för att klippa en egenskap som blivit fel efter att en användning fått sin form."""
+def use_geometry_for_form(use_layer: QgsVectorLayer, forms: str | Iterable[str], rows: list[dict] = ()) -> QgsGeometry | None:
+    """Unionen av användningsytor som har (eller ännu inte fått) någon av användningsformerna ``forms``: de andra formerna
+    räknas inte med. Används för att klippa en egenskap som blivit fel efter att en användning fått sin form. ``rows`` är
+    användningslagrets bestämmelser: en yta kan ha flera former, på olika höjd, men dess eget fält visar bara en."""
+    wanted = {forms} if isinstance(forms, str) else set(forms)
+    by_area = rows_by_area(rows)
     return _merged(f.geometry() for f in use_layer.getFeatures()
-                   if f["anvandningsform"] in (None, NULL) or f["anvandningsform"] == form)
+                   if f["anvandningsform"] in (None, NULL) or use_forms(f, by_area) & wanted)
 
 
 def constrain_use(geometry: QgsGeometry, plan: QgsGeometry | None, other_uses: QgsGeometry | None) -> Constrained:
@@ -239,31 +286,36 @@ def constrain_property(geometry: QgsGeometry, uses: QgsGeometry | None) -> Const
     return result
 
 
-def dominant_form(geometry: QgsGeometry, use_layer: QgsVectorLayer) -> str | None:
+def dominant_form(geometry: QgsGeometry, use_layer: QgsVectorLayer, rows: list[dict] = ()) -> str | None:
     """Användningsformen där största delen av en egenskapsyta ligger, men bara om ytan ligger över användningar med
     flera olika (kända) användningsformer; annars None. En egenskap får bara höra till en form, så den del som ligger på
-    en annan form ska klippas bort."""
+    en annan form ska klippas bort. Ligger formerna ovanpå varandra räknas ytan i planet, en gång per form."""
     if geometry is None or geometry.isEmpty() or geometry_kind(geometry) != "yta":
         return None
-    area: dict[str, float] = {}
+    by_area = rows_by_area(rows)
+    overlaps: dict[str, list[QgsGeometry]] = {}
     for use in _nearby_uses(use_layer, geometry):
-        form = use["anvandningsform"]
-        if form in KNOWN_FORMS:
-            overlap = geometry.intersection(use.geometry())
-            if not overlap.isNull():
-                area[form] = area.get(form, 0.0) + overlap.area()
+        overlap = geometry.intersection(use.geometry())
+        if not overlap.isNull():
+            for form in use_forms(use, by_area) & set(KNOWN_FORMS):
+                overlaps.setdefault(form, []).append(overlap)
+    area = {form: QgsGeometry.unaryUnion(parts).area() for form, parts in overlaps.items()}
     present = {form: size for form, size in area.items() if size > MIN_OVERLAP}
     return max(present, key=present.get) if len(present) > 1 else None
 
 
-def constrain_property_to_form(geometry: QgsGeometry, use_layer: QgsVectorLayer, form: str) -> Constrained:
-    """Som ``constrain_property``, men bara mot användningsytor som har (eller ännu inte fått) formen ``form``: en
+def constrain_property_to_form(geometry: QgsGeometry, use_layer: QgsVectorLayer, forms: str | Iterable[str],
+                               rows: list[dict] = ()) -> Constrained:
+    """Som ``constrain_property``, men bara mot användningsytor som har (eller ännu inte fått) någon av ``forms``: en
     egenskap som delvis hamnat på en användning med en annan form klipps automatiskt till den del som fortfarande
     stämmer, precis som när den hamnar delvis utanför all användning. Ligger den helt på fel form återstår inget att
-    klippa till, och den lämnas orörd (``problems`` sätts, men geometrin ändras inte här)."""
-    result = constrain_property(geometry, use_geometry_for_form(use_layer, form))
+    klippa till, och den lämnas orörd (``problems`` sätts, men geometrin ändras inte här). ``rows``: se
+    ``use_geometry_for_form``."""
+    wanted = {forms} if isinstance(forms, str) else set(forms)
+    result = constrain_property(geometry, use_geometry_for_form(use_layer, wanted, rows))
     if result.problems and use_count(use_layer) > 0:
-        result.problems = [f"Ingen användningsyta med användningsformen {form.lower()} täcker längre ytan."]
+        result.problems = [f"Ingen användningsyta med användningsformen {' eller '.join(sorted(wanted)).lower()} "
+                           "täcker längre ytan."]
     return result
 
 

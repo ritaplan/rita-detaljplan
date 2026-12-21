@@ -406,6 +406,170 @@ class StackingTests(ExportCase):
 
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
+class FormsOnDifferentHeightsTests(ExportCase):
+    """Allmän plats och kvartersmark på samma mark, skilda i höjdled (gata ovanpå, garage under): vid ritning, i
+    kontrollen, i leveransen och vid import."""
+
+    def setUp(self):
+        super().setUp()
+        from rita_detaljplan.core import export_ngp
+        self.bundled = export_ngp._bundled_catalog()
+        self.street = pick(self.bundled, "DP_AP_Gata", layer="anvandning_yta")
+        self.street_property = pick(self.bundled, layer="egenskap_yta", form="Allmän plats", variables=False)
+        self.plot_property = pick(self.bundled, layer="egenskap_yta", form="Kvartersmark", variables=False)
+        self.plot = self.controller.rows_of("anvandning_yta", self.left.id())[0]  # kvartersmark på alla höjder
+
+    def height(self, row, lower, upper):
+        self.controller.set_bestammelse_height(row["_fid"], lower, upper)
+
+    def give(self, table, fid, entry):
+        added = self.controller.add_bestammelse(table, fid, entry, filled(entry))["_fid"]
+        return next(r for r in self.controller.rows_of(table, fid) if r["_fid"] == added)
+
+    def stack(self):
+        """Kvartersmarken till vänster upp till 0 m och gata på samma yta från 0 m."""
+        self.height(self.plot, None, 0.0)
+        street = self.give("anvandning_yta", self.left.id(), self.street)
+        self.height(street, 0.0, None)
+        return street
+
+    def form_errors(self):
+        return [i.text for i in self.controller.validate(self.bundled) if i.severity == validation.ERROR
+                and ("Användningen är både" in i.text or "Bestämmelsen gäller" in i.text or "Ingen användning" in i.text)]
+
+    def delivered(self, row):
+        return next(p for p in self.provisions() if p["objektidentitet"] == row["objektidentitet"])
+
+    def test_two_forms_on_one_area_are_refused_as_before_without_heights(self):
+        with self.assertRaises(assignments.AssignmentError) as caught:
+            self.give("anvandning_yta", self.left.id(), self.street)
+        self.assertIn("kan inte samtidigt vara allmän plats", str(caught.exception))
+        self.assertIn("Höjd…", str(caught.exception), "säger hur man gör om de gäller på olika höjd")
+
+    def test_two_forms_on_one_area_are_accepted_on_different_heights(self):
+        self.height(self.plot, None, 0.0)
+        self.warnings.clear()
+        street = self.give("anvandning_yta", self.left.id(), self.street)
+        self.assertTrue(any("på samma höjd" in w for w in self.warnings), "gatan saknar höjd än")
+        self.assertEqual(len(self.form_errors()), 1, "tills gatan får sin höjd överlappar de")
+        self.height(street, 0.0, None)
+        self.assertEqual(self.form_errors(), [])
+
+    def test_heights_that_overlap_are_an_error(self):
+        self.height(self.stack(), -1.0, None)
+        self.assertEqual(len(self.form_errors()), 1)
+        self.assertIn("på samma höjd", self.form_errors()[0])
+
+    def test_heights_in_the_wrong_order_do_not_count_as_separate(self):
+        from rita_detaljplan.core.project import apply_attributes
+        street = self.stack()
+        apply_attributes(assignments.rows_layer(self.controller.project), [street["_fid"]],
+                         {"hojdUnderkant": 9.0, "hojdOverkant": 1.0})
+        self.assertEqual(len(self.form_errors()), 1)
+
+    def test_a_provision_cannot_be_changed_to_another_form_on_the_same_height(self):
+        street = self.stack()
+        self.height(street, None, 0.0)
+        with self.assertRaises(assignments.AssignmentError):
+            self.controller.update_bestammelse(self.plot["_fid"], pick(self.bundled, layer="anvandning_yta", form="Vattenområde"), [])
+
+    def test_the_list_offers_every_use_when_the_existing_one_is_limited(self):
+        def forms():
+            return {e.anvandningsform
+                    for e in self.controller.entries_for(self.bundled, "anvandning_yta", self.left.id())}
+        self.assertNotIn("Allmän plats", forms())
+        self.height(self.plot, None, 0.0)
+        self.assertIn("Allmän plats", forms())
+
+    def test_properties_of_both_forms_fit_on_the_stacked_area(self):
+        self.stack()
+        offered = {e.anvandningsform for e in self.controller.entries_for(self.bundled, "egenskap_yta", self.prop.id())}
+        self.assertLessEqual({"Allmän plats", "Kvartersmark"}, offered)
+        self.give("egenskap_yta", self.prop.id(), self.street_property)
+        self.give("egenskap_yta", self.prop.id(), self.plot_property)
+        self.assertEqual(self.form_errors(), [])
+        area = self.controller.layer("egenskap_yta").getFeature(self.prop.id()).geometry().area()
+        self.assertAlmostEqual(area, 900.0, places=1, msg="inte beskuren")
+
+    def test_a_property_fits_a_garage_drawn_as_its_own_area_under_the_street(self):
+        layer = self.controller.layer("anvandning_yta")
+        self.controller.update_bestammelse(self.plot["_fid"], self.street, filled(self.street))
+        self.height(self.plot, 0.0, None)  # gatan
+        garage = self.draw("anvandning_yta", "MultiPolygon(((5 60, 45 60, 45 95, 5 95, 5 60)))")
+        self.height(self.give("anvandning_yta", garage.id(), self.use_entry), None, 0.0)
+        prop = self.draw("egenskap_yta", "MultiPolygon(((10 65, 40 65, 40 90, 10 90, 10 65)))")
+        self.assertIsNotNone(prop)
+        row = self.give("egenskap_yta", prop.id(), self.plot_property)
+        self.assertEqual(self.delivered(row)["reglerarAnvandningsbestammelse"],
+                         [self.controller.rows_of("anvandning_yta", garage.id())[0]["objektidentitet"]],
+                         "hör till garaget och inte till gatan ovanpå")
+        self.assertEqual(layer.getFeature(garage.id()).geometry().area(), 40 * 35)
+
+    def test_a_property_partly_outside_the_garage_is_cut_to_it(self):
+        self.controller.update_bestammelse(self.plot["_fid"], self.street, filled(self.street))
+        self.height(self.plot, 0.0, None)
+        garage = self.draw("anvandning_yta", "MultiPolygon(((5 60, 45 60, 45 95, 5 95, 5 60)))")
+        self.height(self.give("anvandning_yta", garage.id(), self.use_entry), None, 0.0)
+        prop = self.draw("egenskap_yta", "MultiPolygon(((10 45, 40 45, 40 90, 10 90, 10 45)))")
+        self.give("egenskap_yta", prop.id(), self.plot_property)
+        area = self.controller.layer("egenskap_yta").getFeature(prop.id()).geometry().area()
+        self.assertAlmostEqual(area, 30 * 30, places=1, msg="bara delen över garaget")
+
+    def test_a_property_with_a_height_must_match_the_use_on_that_height(self):
+        self.stack()
+        row = self.give("egenskap_yta", self.prop.id(), self.plot_property)
+        self.height(row, -5.0, -1.0)
+        self.assertEqual(self.form_errors(), [])
+        self.height(row, 1.0, 5.0)
+        self.assertEqual(self.form_errors(), ["Bestämmelsen gäller kvartersmark men användningen under är allmän plats."])
+
+    def test_a_property_on_a_height_without_any_use_is_an_error(self):
+        self.height(self.plot, None, 0.0)
+        row = self.controller.rows_of("egenskap_yta", self.prop.id())[0]
+        self.height(row, 1.0, 5.0)
+        self.assertEqual(len(self.form_errors()), 1)
+        self.assertIn("Ingen användning under egenskapen gäller på bestämmelsens höjd", self.form_errors()[0])
+
+    def test_the_delivery_links_each_property_to_the_use_of_its_own_form(self):
+        street = self.stack()
+        above = self.give("egenskap_yta", self.prop.id(), self.street_property)
+        below = self.controller.rows_of("egenskap_yta", self.prop.id())[0]
+        self.assertEqual(self.delivered(above)["reglerarAnvandningsbestammelse"], [street["objektidentitet"]])
+        self.assertEqual(self.delivered(below)["reglerarAnvandningsbestammelse"], [self.plot["objektidentitet"]])
+        self.assertEqual(CHECKER.problems(self.export()), [])
+
+    def test_a_delivered_stack_is_imported_without_exceptions(self):
+        from qgis.core import QgsProject
+        from rita_detaljplan.controller import PlanController
+        from rita_detaljplan.core.project import create_plan_project, load_plan
+        self.stack()
+        self.give("egenskap_yta", self.prop.id(), self.street_property)
+        delivery = self.export()
+        self.controller.detach()
+        QgsProject.instance().clear()
+        gpkg, _ = create_plan_project(self.dir, "kopia", "Eskilstuna", "0482", 3006)
+        load_plan(gpkg, QgsProject.instance())
+        copy = PlanController(self.errors.append, self.warnings.append)
+        self.addCleanup(copy.detach)
+        summary = copy.import_ngp(delivery, self.bundled)
+        self.assertEqual((summary.kept, summary.skipped), (0, 0), [r.note for r in summary.report])
+        self.assertEqual([i.text for i in copy.validate(self.bundled) if "på samma höjd" in i.text
+                          or "Bestämmelsen gäller" in i.text or i.code == "DP-Krav-0013"], [])
+
+    def test_an_imported_solid_without_thickness_does_not_count_as_a_height(self):
+        """Flera planer i NGP har en kropp från 0 till 0 m och de riktiga höjderna bara i texten."""
+        with self.assertRaises(assignments.AssignmentError):
+            assignments.add(self.controller.project, "anvandning_yta", self.left.id(), self.street, filled(self.street),
+                            from_file=True, extent=vertical.Extent(0.0, 0.0))
+
+    def test_a_gap_in_a_stack_has_room_for_another_use(self):
+        low, high = vertical.Extent(0, 5), vertical.Extent(10, 15)
+        self.assertFalse(vertical.any_overlap([low, high], [vertical.Extent(5, 10)]))
+        self.assertTrue(vertical.any_overlap([low, high], [vertical.Extent(4, 10)]))
+        self.assertTrue(vertical.any_overlap([low], []), "en yta utan bestämmelser är obegränsad")
+
+
+@unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
 class ImportTests(unittest.TestCase):
     def solid(self, coords=None, lower=-6.0, upper=0.0):
         faces = vertical.solid_faces([coords or SQUARE], lower, upper)

@@ -154,6 +154,14 @@ och gården (underkant 0 m) delar bara en gräns, och får därför ligga över 
 2. Rita den nya ytan över den. Den klipps inte bort så länge den äldre användningen är begränsad i höjdled.
 3. Ge den nya ytan sin bestämmelse och sedan dess höjd (−6 m till 0 m).
 
+Användningarna får ha olika användningsform, till exempel gata (allmän plats) ovanpå parkering (kvartersmark). De kan
+också ligga på **samma yta**: ge bestämmelsen som finns en höjd, lägg till den andra bestämmelsen och ge den sin höjd.
+Har bestämmelsen som finns ingen höjd säger pluginet nej, eftersom den då gäller på alla höjder.
+
+En **egenskap** på en sådan yta ska stämma med en av användningarna. En bestämmelse för kvartersmark hör då till garaget
+och en för allmän plats till gatan, och så kopplas de också i leveransen. Har egenskapen en egen höjd räknas bara
+användningar som gäller på den höjden.
+
 Ger du den nya ytan ingen höjd gäller den på alla höjder och överlappar då, och kontrollen av planen säger till
 (DP-Krav-0013). Det gör den också om höjderna överlappar varandra.
 

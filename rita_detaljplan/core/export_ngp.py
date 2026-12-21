@@ -274,27 +274,31 @@ def plan_feature(data: PlanData) -> dict:
     return _feature(properties)
 
 
-def regulated_uses(area: Area, data: PlanData, extent: Optional[vertical.Extent] = None) -> list[str]:
+def regulated_uses(area: Area, data: PlanData, extent: Optional[vertical.Extent] = None,
+                   form: Optional[str] = None) -> list[str]:
     """``reglerarAnvandningsbestammelse``: användningsbestämmelserna på de användningsytor som egenskapen ligger på
-    (och, när egenskapen har en höjd, bara de som gäller på den höjden)."""
+    (och, när egenskapen har en höjd, bara de som gäller på den höjden). Ligger användningar med olika användningsform
+    ovanpå varandra regleras bara de som har egenskapens form ``form``: en bestämmelse för kvartersmark hör till
+    garaget och inte till gatan ovanpå."""
     if area.geometry is None or area.geometry.isEmpty():
         return []
-    ids: list[str] = []
+    found: list[dict] = []
     for use in data.of("anvandning_yta"):
         if use.geometry.isEmpty():
             continue
-        if extent is not None and not vertical.area_extent(
-                r for r in data.rows if r.get("tabell") == "anvandning_yta" and r.get("yta") == use.identity
-        ).overlaps(extent):
+        rows = [r for r in data.rows if r.get("tabell") == "anvandning_yta" and r.get("yta") == use.identity
+                and r.get("objektidentitet") and (extent is None or vertical.valid_extent_of(r).overlaps(extent))]
+        if not rows:
             continue
         if area.is_area:
             touching = use.geometry.intersection(area.geometry).area() > rules.MIN_OVERLAP
         else:
             touching = use.geometry.distance(area.geometry) <= rules.TOLERANCE
         if touching:
-            ids += [r["objektidentitet"] for r in data.rows
-                    if r.get("tabell") == "anvandning_yta" and r.get("yta") == use.identity and r.get("objektidentitet")]
-    return list(dict.fromkeys(ids))
+            found += rows
+    if form in rules.KNOWN_FORMS and any(r.get("anvandningsform") == form for r in found):
+        found = [r for r in found if r.get("anvandningsform") in (None, form) or not vertical.valid_extent_of(r).limited]
+    return list(dict.fromkeys(r["objektidentitet"] for r in found))
 
 
 @lru_cache(maxsize=1)
@@ -344,7 +348,7 @@ def provision_feature(row: dict, area: Area, data: PlanData, administrative: boo
             properties["sekundarEgenskapsgrans"] = _as_bool(row.get("sekundarEgenskapsgrans"))
         if not (administrative and row.get("reglerarDetaljplan")):  # en bestämmelse om planen själv gäller inte en användning
             _put(properties, "reglerarAnvandningsbestammelse",
-                 regulated_uses(area, data, extent if extent.limited else None))
+                 regulated_uses(area, data, extent if extent.limited else None, row.get("anvandningsform")))
         _put(properties, "reglerarDetaljplan", row.get("reglerarDetaljplan"))
     return _feature(properties)
 

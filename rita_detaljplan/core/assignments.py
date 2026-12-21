@@ -134,31 +134,41 @@ def _new_row_feature(layer: QgsVectorLayer, attributes: dict) -> QgsFeature:
 
 
 def _check(project: QgsProject, table: str, feature: QgsFeature, entry: cat.CatalogEntry,
-           existing: list[dict], ignore_fid: Optional[int] = None, from_file: bool = False) -> None:
-    """Regler för att sätta en bestämmelse på en yta."""
+           existing: list[dict], ignore_fid: Optional[int] = None, from_file: bool = False,
+           extent: Optional[vertical.Extent] = None) -> None:
+    """Regler för att sätta en bestämmelse på en yta. ``extent`` är höjden bestämmelsen gäller på, om den är känd (den
+    står i filen, eller bestämmelsen byts ut och behåller sin höjd). En ny bestämmelse får sin höjd efteråt: på en
+    användningsyta får den ha en annan användningsform när de som redan finns är begränsade i höjdled, som när man ritar
+    en användning över en annan (``rules.use_geometry_in_conflict``). Krockar höjderna sedan anmäler kontrollen det."""
     if not entry.fits_layer(table):
         raise AssignmentError("Bestämmelsen hör till en annan typ av yta.")
     others = [r for r in existing if r["_fid"] != ignore_fid]
+    extent = None if extent is None else vertical.valid(extent)
     if table == cat.USE_LAYER:
         forms = {r["anvandningsform"] for r in others if r["anvandningsform"]}
         if entry.anvandningsform in _FORMS and forms and entry.anvandningsform not in forms:
-            raise AssignmentError(f"Ytan är {', '.join(sorted(forms)).lower()}: en användningsyta kan inte "
-                                  f"samtidigt vara {entry.anvandningsform.lower()}.")
+            heights = [vertical.valid_extent_of(r) for r in others if r["anvandningsform"]]
+            if any((not h.limited) if extent is None else h.overlaps(extent) for h in heights):
+                hint = "" if from_file else (" Gäller de på olika höjd: ange först höjden (Höjd…) för den bestämmelse "
+                                             "som redan finns.")
+                raise AssignmentError(f"Ytan är {', '.join(sorted(forms)).lower()}: en användningsyta kan inte "
+                                      f"samtidigt vara {entry.anvandningsform.lower()}.{hint}")
     else:
-        link = _property_link(project, feature, entry.anvandningsform, mixed=from_file)
+        link = _property_link(project, feature, entry.anvandningsform, mixed=from_file, extent=extent)
         if not link.ok:
             raise AssignmentError(link.problems[0])
 
 
 def _property_link(project: QgsProject, feature: QgsFeature, form: Optional[str],
-                   mixed: bool = False) -> rules.LinkResult:
-    """Kopplingen mellan en egenskap och användningen under den, kontrollerad för en bestämmelse med denna form."""
-    return rules.link_property(feature.geometry(), find_layer(project, cat.USE_LAYER), form, mixed=mixed)
+                   mixed: bool = False, extent: Optional[vertical.Extent] = None) -> rules.LinkResult:
+    """Kopplingen mellan en egenskap och användningen under den, kontrollerad för en bestämmelse med denna form (och höjd)."""
+    return rules.link_property(feature.geometry(), find_layer(project, cat.USE_LAYER), form, mixed=mixed, extent=extent,
+                               use_rows=lambda: read_rows(project, cat.USE_LAYER))
 
 
 def whole_use_entries(project: QgsProject, catalog: cat.Catalog, fid: int) -> list[cat.CatalogEntry]:
     """Egenskapsbestämmelser som uttryckligen gäller hela användningsområdet och passar användningsytan (rätt form)."""
-    forms = allowed_forms(project, cat.USE_LAYER, fid)
+    forms = {r["anvandningsform"] for r in rows_of_area(project, cat.USE_LAYER, fid) if r["anvandningsform"]}
     entries = [e for e in catalog.search(layer="egenskap_yta") if e.whole_use]
     if forms:
         entries = [e for e in entries if e.anvandningsform in forms or e.anvandningsform == "Planområdet"]
@@ -204,17 +214,18 @@ def set_motives(project: QgsProject, motives: dict) -> int:
 
 def add(project: QgsProject, table: str, fid: int, entry: cat.CatalogEntry, values: list[bm.VariableValue],
         motiv: Optional[str] = None, formulation: Optional[str] = None, label: Optional[str] = None,
-        from_file: bool = False) -> dict:
+        from_file: bool = False, extent: Optional[vertical.Extent] = None) -> dict:
     """Sätter en bestämmelse på en yta och returnerar den nya raden. ``label``: beteckningen planförfattaren valt när
     katalogens beteckning har en variabel. ``from_file``: bestämmelsen kommer från en importerad plan (se
-    ``rules.link_property``, ``mixed``)."""
+    ``rules.link_property``, ``mixed``). ``extent``: höjden den ska få, om den är känd. Den används bara i reglerna
+    (se ``_check``); höjden sparas med ``set_height``."""
     layer, feature = _area(project, table, fid)
     rows_lyr = rows_layer(project)
     if rows_lyr is None:
         raise AssignmentError("Tabellen för bestämmelser saknas i projektet.")
     yta = feature["objektidentitet"]
     existing = read_rows(project, table, yta)
-    _check(project, table, feature, entry, existing, from_file=from_file)
+    _check(project, table, feature, entry, existing, from_file=from_file, extent=extent)
     try:
         row = rows.build_row(entry, values, motiv, formulation, existing_rows=read_rows(project), label=label)
     except ValueError as exc:
@@ -298,7 +309,7 @@ def copy_provisions(project: QgsProject, table: str, from_fid: int, to_fid: int)
         if any(rows.identity(r) == rows.identity(row) for r in existing):
             report.already += 1
             continue
-        link = _property_link(project, target, row.get("anvandningsform"))
+        link = _property_link(project, target, row.get("anvandningsform"), extent=vertical.valid_extent_of(row))
         if not link.ok:
             report.skipped.append(f"{rows.display_text(row)}: {link.problems[0]}")
             continue
@@ -330,7 +341,7 @@ def update(project: QgsProject, row_fid: int, entry: cat.CatalogEntry, values: l
     if feature is None:
         raise AssignmentError("Ytan finns inte längre.")
     existing = read_rows(project, table, current["yta"])
-    _check(project, table, feature, entry, existing, ignore_fid=row_fid)
+    _check(project, table, feature, entry, existing, ignore_fid=row_fid, extent=vertical.extent_of(current))
     if label is None and current.get("planbestammelsekatalogreferens") == entry.id:
         label = rows.label_text(entry, current)
     try:
@@ -620,10 +631,13 @@ def allowed_forms(project: QgsProject, table: str, fid: int) -> Optional[set[str
     """Användningsformer som passar ytan, eller None om alla passar (inget är känt än)."""
     layer, feature = _area(project, table, fid)
     if table == cat.USE_LAYER:
-        forms = {r["anvandningsform"] for r in rows_of_area(project, table, fid) if r["anvandningsform"]}
-        return forms or None
+        own = [r for r in rows_of_area(project, table, fid) if r["anvandningsform"]]
+        if all(vertical.valid_extent_of(r).limited for r in own):
+            return None  # inget är satt, eller allt är begränsat i höjdled: en annan form kan ligga ovanpå eller under
+        return {r["anvandningsform"] for r in own}
     use_layer = find_layer(project, cat.USE_LAYER)
     forms = set()
+    by_area = rules.rows_by_area(read_rows(project, cat.USE_LAYER))
     geometry = feature.geometry()
     is_area = rules.geometry_kind(geometry) == "yta"
     for use in use_layer.getFeatures():
@@ -635,7 +649,7 @@ def allowed_forms(project: QgsProject, table: str, fid: int) -> Optional[set[str
         else:
             touching = use.geometry().intersects(geometry) or use.geometry().distance(geometry) <= rules.TOLERANCE
         if touching:
-            forms.add(use["anvandningsform"])
+            forms |= rules.use_forms(use, by_area)
     return forms or None
 
 
