@@ -69,6 +69,36 @@ def slope_label(entry: cat.CatalogEntry, values: Iterable[bm.VariableValue]) -> 
     return ":".join(number.replace(".", ",") for number in numbers[:2])
 
 
+OLD_SLOPE_SYMBOL = "Markens lutning"  # äldre katalogers symbol för största lutning (2015–2020), med ett enda värde
+
+
+def old_slope_label(entry: cat.CatalogEntry, values: Iterable[bm.VariableValue]) -> Optional[str]:
+    """Beteckningen för största lutning i en äldre katalog, där lutningen är ett enda värde: som förhållande ("1:20"),
+    i procent ("5 %") eller i grader ("3°") efter hur formuleringen anger den. None för andra bestämmelser, eller om
+    värdet inte är ifyllt."""
+    if entry.symbol != OLD_SLOPE_SYMBOL:
+        return None
+    number = next((bm.normalize_decimal(v.value) for v in values
+                   if v.variable.datatype == "decimaltal" and bm.normalize_decimal(v.value)), None)
+    if number is None:
+        return None
+    number = number.replace(".", ",")
+    if "1:[" in entry.formulering:
+        return f"1:{number}"
+    if "%" in entry.formulering:
+        return f"{number} %"
+    if "grad" in entry.formulering:
+        return f"{number}°"
+    return number
+
+
+def value_label(entry: cat.CatalogEntry, values: Iterable[bm.VariableValue]) -> Optional[str]:
+    """Beteckningen för en bestämmelse som katalogen inte ger någon beteckning, där värdet visas i stället: markens
+    höjd ("+31,8") och lutningen ("1:20"). None för andra bestämmelser."""
+    values = list(values)
+    return height_label(entry, values) or slope_label(entry, values) or old_slope_label(entry, values)
+
+
 def height_label(entry: cat.CatalogEntry, values: Iterable[bm.VariableValue]) -> Optional[str]:
     """Beteckningen för markens höjd i en punkt, som på plankartan: höjden med tecken och decimalkomma ("+31,8"; under
     nollplanet "-2,5"). Katalogen har ingen beteckning för de bestämmelserna, det är värdet som visas. None för andra
@@ -203,6 +233,9 @@ def build_carried_row(entry: cat.CatalogEntry, table: str, formulation: str, val
         label = f"{text}{index}"
     else:
         label = label_for(entry, index, text)
+    if not label:
+        # markens höjd och lutning har ingen beteckning i katalogen: värdet ur filen visas, som när de ritas i pluginet
+        label = value_label(entry, bm.values_from_attributes(entry, values_json))
     return {**attributes, "tabell": table, "beteckning": label or None, "beteckningsindex": index}
 
 
