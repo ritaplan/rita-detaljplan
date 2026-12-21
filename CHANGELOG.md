@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet] – användningar på olika höjd, byt till rätt variant
+## [0.1.100] – användningar på olika höjd, byt till rätt variant
 
 ### Nytt
 
