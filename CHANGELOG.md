@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet] – import av planer gjorda i andra verktyg
+## [0.1.97] – import av planer gjorda i andra verktyg
 
 Provat med 300 publicerade detaljplaner hämtade ur NGP, minst en från var och en av de 266 kommuner som har planer
 där (december 2026). Alla 300 lästes in redan innan, men 158 bestämmelser i 45 planer hoppades över. Nu hoppas 5 över
