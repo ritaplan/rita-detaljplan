@@ -1,4 +1,5 @@
 """Efterträdare till bestämmelser från äldre kataloger (core.successor), och att importen använder dem när de är entydiga."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -134,6 +135,32 @@ class GraphicSymbolTests(unittest.TestCase):
         row = rows.build_carried_row(entry, "egenskap_yta", "Marken får inte förses med byggnad", None)
         self.assertEqual(row["symbol"], "Marken får inte förses med byggnad/byggnadsverk")
         self.assertEqual(row["planbestammelsekatalogreferens"], entry.id, "den gamla referensen följer med")
+
+    def carried(self, kod, values, table="egenskap_punkt"):
+        from rita_detaljplan.core import rows
+        entry = next(e for e in self.CATALOG.entries if e.kod == kod)
+        return rows.build_carried_row(entry, table, entry.formulering, json.dumps(values))
+
+    def test_a_slope_or_height_from_a_file_shows_its_value_on_the_map(self):
+        """Katalogen har ingen beteckning för markens höjd och lutning: plankartan visar värdet, också när bestämmelsen
+        läses in från en fil och behålls som den står (t.ex. en lutning som levererats som punkt)."""
+        slope = [{"datatyp": "decimaltal", "variabelvarde": "1", "beskrivning": "lutning1"},
+                 {"datatyp": "decimaltal", "variabelvarde": "2,5", "beskrivning": "lutning2"}]
+        self.assertEqual(self.carried("DP_KM_Eg_MarkensAnordOchVeg_Markforhallanden_StorstaLutning", slope)["beteckning"],
+                         "1:2,5")
+        height = [{"datatyp": "decimaltal", "variabelvarde": "31.8", "beskrivning": "höjd"}]
+        self.assertEqual(self.carried("DP_KM_Eg_MarkensAnordOchVeg_Markforhallanden_MarkhojdNollplan", height)["beteckning"],
+                         "+31,8")
+
+    def test_an_old_slope_shows_its_value_as_the_catalog_of_its_time_wrote_it(self):
+        def one(kod):
+            return self.carried(kod, [{"datatyp": "decimaltal", "variabelvarde": "5", "beskrivning": "lutning"}])["beteckning"]
+        self.assertEqual(one("DP_KM_Eg_Mark_St_Lutning"), "1:5")
+        self.assertEqual(one("DP_KM_Eg_Mark_St_Lutning_Proc"), "5 %")
+        self.assertEqual(one("DP_KM_Eg_Mark_St_Lutning_Grad"), "5°")
+
+    def test_a_height_without_a_value_gets_no_label(self):
+        self.assertIsNone(self.carried("DP_KM_Eg_Mark_Plushojd_A", [])["beteckning"], "inget värde i filen att visa")
 
     def test_an_entry_with_a_mixed_graphic_is_not_redrawn(self):
         from rita_detaljplan.core import rows

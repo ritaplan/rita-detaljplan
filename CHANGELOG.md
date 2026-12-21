@@ -2,6 +2,18 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Rättat
+
+- **Inlästa lutningar och markhöjder syns på plankartan.** En bestämmelse som läses in och behålls som den står i filen
+  (en lutning som levererats som punkt, eller en bestämmelse ur en äldre katalog) fick ingen beteckning, så punkten
+  syntes inte. Nu visas värdet som när du ritar själv: lutningsförhållandet (*1:2,5*) och markhöjden (*+31,8*). En
+  lutning ur katalogerna 2015–2020 visas som den angavs där: *1:5*, *5 %* eller *5°*. Provat mot de 8 planer i provet
+  som har lutning som punkt: alla 34 lutningar har nu sin beteckning. En markhöjd ur katalogen 2015–2018 som levererats
+  utan värde har fortfarande ingen beteckning, eftersom det inte finns något att visa.
+- Ändrade filer: `rita_detaljplan/core/rows.py`, `tests/test_successor.py`.
+
 ## [0.1.98] – lutning som punkt, prov med 2000 planer
 
 Provat med 2000 publicerade detaljplaner ur NGP (ungefär var tionde av de 19 293 som fanns där i december 2026), från
