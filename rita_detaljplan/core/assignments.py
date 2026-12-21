@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Iterable, Optional
 
 from qgis.core import NULL, QgsExpressionContext, QgsExpressionContextUtils, QgsFeature, QgsGeometry, QgsProject, \
     QgsVectorLayer, QgsVectorLayerUtils
@@ -360,6 +360,43 @@ def update(project: QgsProject, row_fid: int, entry: cat.CatalogEntry, values: l
     return {**current, **row}
 
 
+def change_variant(project: QgsProject, row_fid: int, entry: cat.CatalogEntry, waiting: Iterable[int] = ()) -> dict:
+    """Byter en bestämmelse mot samma bestämmelse för en annan användningsform (``variants.counterpart``). Bara det som
+    följer av katalogposten ändras (referens, form, symbol och beteckning): texten, värdena, motivet, höjden och
+    kvaliteten är desamma, även när de inte uppfyller pluginets regler för en ny bestämmelse. ``waiting``: rader som
+    byts i samma omgång men inte är bytta än. De räknas inte när beteckningen numreras, så att k1 på fem ytor blir k1
+    igen och inte k2; blir någon av dem inte bytt ska den gå genom ``keep_label_unique`` efteråt."""
+    waiting = set(waiting) - {row_fid}
+    current = next((r for r in read_rows(project) if r["_fid"] == row_fid), None)
+    if current is None:
+        raise AssignmentError("Bestämmelsen finns inte längre.")
+    table = current["tabell"]
+    layer, rows_lyr = find_layer(project, table), rows_layer(project)
+    feature = next((f for f in layer.getFeatures() if f["objektidentitet"] == current["yta"]), None)
+    if feature is None:
+        raise AssignmentError("Ytan finns inte längre.")
+    existing = read_rows(project, table, current["yta"])
+    _check(project, table, feature, entry, existing, ignore_fid=row_fid, extent=vertical.extent_of(current))
+    others = [r for r in read_rows(project) if r["_fid"] != row_fid and r["_fid"] not in waiting]
+    row = rows.build_carried_row(entry, table, current.get("bestammelseformulering") or "", current.get("bestammelsevarde"),
+                                 existing_rows=others)
+    if any(rows.identity(r) == rows.identity(row) for r in existing if r["_fid"] != row_fid):
+        raise AssignmentError(ALREADY_THERE)
+    if not rows_lyr.isEditable() and not rows_lyr.startEditing():
+        raise AssignmentError("Kan inte redigera tabellen för bestämmelser.")
+    changed = {k: row.get(k) for k in ("planbestammelsekatalogreferens", "bestammelsekod", "anvandningsform", "farg",
+                                       "symbol", "beteckning", "beteckningsindex")}
+    if entry.label_variables and rows.label_text(entry, current):
+        # planförfattaren har valt beteckningen själv: den behålls, och är densamma överallt där bestämmelsen finns
+        kept = next((r for r in others if rows.identity(r) == rows.identity(row)), current)
+        changed["beteckning"], changed["beteckningsindex"] = kept.get("beteckning"), kept.get("beteckningsindex")
+    apply_attributes(rows_lyr, [row_fid], changed)
+    if not waiting:
+        changed.update(_keep_label_unique(project, rows_lyr, row_fid) or {})
+    refresh_area(project, table, feature.id())
+    return {**current, **changed}
+
+
 def remove(project: QgsProject, row_fid: int) -> None:
     rows_lyr = rows_layer(project)
     current = next((r for r in read_rows(project) if r["_fid"] == row_fid), None)
@@ -561,6 +598,17 @@ def _keep_label_unique(project: QgsProject, rows_lyr: QgsVectorLayer, row_fid: i
     values = {"beteckningsindex": new_index, "beteckning": f"{key}{new_index}"}
     apply_attributes(rows_lyr, [row_fid], values)
     return values
+
+
+def keep_label_unique(project: QgsProject, row_fid: int) -> None:
+    """Ger raden en ny siffra om en annan bestämmelse i planen har samma beteckning."""
+    row = next((r for r in read_rows(project) if r["_fid"] == row_fid), None)
+    if row is None or not _keep_label_unique(project, rows_layer(project), row_fid):
+        return
+    layer = find_layer(project, row["tabell"])
+    feature = next((f for f in layer.getFeatures() if f["objektidentitet"] == row["yta"]), None)
+    if feature is not None:
+        refresh_area(project, row["tabell"], feature.id())
 
 
 def duplicate_labels(all_rows: list[dict]) -> dict[tuple, dict[tuple, list[dict]]]:

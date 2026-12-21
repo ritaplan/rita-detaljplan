@@ -956,7 +956,9 @@ class PlanToolBar(QToolBar):
     def validate(self):
         """Öppnar dialogen med avvikelser mot reglerna."""
         dialog = ValidationDialog(lambda: self.controller.validate(self.catalog_provider()), self._show_issue,
-                                  self.iface.mainWindow(), controller=self.controller)
+                                  self.iface.mainWindow(), controller=self.controller,
+                                  find_swaps=lambda: self.controller.variant_swaps(self.catalog_provider()),
+                                  apply_swaps=self.controller.apply_variant_swaps)
         dialog.exec()
 
     # -- NGP: spara som fil eller leverera -------------------------------------------------------

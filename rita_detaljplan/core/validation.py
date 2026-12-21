@@ -41,6 +41,7 @@ NEW_PLAN_FROM = date(2022, 1, 1)
 SCHEMA_FILE = "detaljplan-4.1.json"  # Lantmäteriets schema för leveransen, i data/schemas
 SCHEMA_CODE = "JSON-schema"
 EMPTY_AREA_KIND = "tom"  # ``Issue.kind``: ytan har ingen utbredning (area 0) och kan tas bort
+WRONG_FORM_KIND = "form"  # ``Issue.kind``: en egenskapsbestämmelse för fel användningsform (se ``core.variants``)
 TABLE_TITLES = {"detaljplan": "Planområde", "anvandning_yta": "Användningsområde", "egenskap_yta": "Egenskapsområde",
                 "egenskap_linje": "Egenskapslinje", "egenskap_punkt": "Egenskapspunkt", "bestammelse": "Bestämmelse",
                 "beslutsinformation": "Beslut",
@@ -60,7 +61,7 @@ class Issue:
     # användning): visas då i stället för att markera hela ``fid``. Räknas inte med i jämförelse/hash (två annars
     # likadana fel med skilda geometriobjekt, t.ex. från två separata anrop, ska ändå räknas som samma fel).
     geometry: Optional[QgsGeometry] = field(default=None, compare=False)
-    kind: str = ""  # EMPTY_AREA_KIND för en yta utan utbredning (kan tas bort automatiskt), annars tom
+    kind: str = ""  # sorten, när felet går att åtgärda med en knapp: EMPTY_AREA_KIND eller WRONG_FORM_KIND, annars tom
 
     @property
     def where(self) -> str:
@@ -271,7 +272,8 @@ def check_implementation(data: PlanData) -> list[Issue]:
 
 
 def check_position_data(data: PlanData) -> list[Issue]:
-    """Osäkert läge får inte anges (DP-0010); vertikal avgränsning bara för ytor (DP-0015/0016)."""
+    """Osäkert läge får inte anges (DP-0010); vertikal avgränsning bara för ytor (DP-0015/0016). På en linje eller
+    punkt är den bara en varning: exporten utelämnar den, och importen tar bort den, så den finns bara i äldre inläsningar."""
     issues = []
     for area in ([data.plan] if data.plan else []) + data.areas:
         if not _blank(area.attrs.get("absolutLagesosakerhetPlan")):
@@ -282,7 +284,8 @@ def check_position_data(data: PlanData) -> list[Issue]:
         if table in ("egenskap_linje", "egenskap_punkt") and not _blank(row.get("vertikalAvgransning")):
             found = by_identity.get((table, row.get("yta")))
             kind = "linjer" if table == "egenskap_linje" else "punkter"
-            issues.append(Issue(ERROR, "DP-0015", f"Vertikal avgränsning får bara anges för ytor, inte {kind}.",
+            issues.append(Issue(WARNING, "DP-0015", f"Vertikal avgränsning får bara anges för ytor, inte {kind}: den "
+                                "följer inte med i leveransen.",
                                 table, found.fid if found else None))
         issues += _check_height(row, by_identity.get((table, row.get("yta"))))
     return issues
@@ -413,23 +416,60 @@ def _pairwise(areas: list[Area], is_use: bool, near: Optional[float], near_code:
     return issues
 
 
+def _rows_by_area(data: PlanData) -> dict[tuple, list[dict]]:
+    """Bestämmelserna per yta: {(tabell, ytans identitet): rader}."""
+    found: dict[tuple, list[dict]] = {}
+    for row in data.rows:
+        found.setdefault((row.get("tabell"), row.get("yta")), []).append(row)
+    return found
+
+
 def unassigned_areas(data: PlanData) -> list[Issue]:
     """Ytor som ritats men inte fått någon bestämmelse (rött snedstreck i kartan). Egen funktion (inte bara en del
     av ``check_hierarchy``) så att t.ex. topologikontrollen (``PlanController.topology_findings``) kan visa samma
     fel utan att köra hela valideringen."""
-    rows_by_area: dict[tuple, list[dict]] = {}
-    for row in data.rows:
-        rows_by_area.setdefault((row.get("tabell"), row.get("yta")), []).append(row)
+    rows_by_area = _rows_by_area(data)
     return [Issue(ERROR, "", "Saknar bestämmelse.", area.table, area.fid)
             for area in data.areas if not rows_by_area.get((area.table, area.identity))
             and not (area.is_area and topology.is_degenerate(area.geometry))]  # en yta utan utbredning har ett eget fel
 
 
+def _property_forms(data: PlanData):
+    """För varje egenskap som ligger på en användning med känd form: (egenskapen, dess bestämmelser, [(form, höjd)] för
+    varje användningsbestämmelse under den)."""
+    by_area = _rows_by_area(data)
+    for prop in data.of("egenskap_yta") + data.of("egenskap_linje") + data.of("egenskap_punkt"):
+        own = [r for r in by_area.get((prop.table, prop.identity), [])
+               if r.get("anvandningsform") and r.get("anvandningsform") != "Planområdet"]
+        if not own or prop.geometry.isEmpty():
+            continue
+        below = []
+        for use in data.of("anvandning_yta"):
+            hit = use.geometry.intersection(prop.geometry)
+            touching = hit.area() > MIN_AREA if prop.is_area else use.geometry.distance(prop.geometry) <= TOLERANCE
+            if touching:
+                below += [(r["anvandningsform"], vertical.valid_extent_of(r))
+                          for r in by_area.get((use.table, use.identity), []) if r.get("anvandningsform")]
+        if below:
+            yield prop, own, below
+
+
+def _match_forms(own: list[dict], below: list[tuple]):
+    """(bestämmelsen, dess höjd, användningsformerna under den på den höjden) för en egenskaps bestämmelser."""
+    for row in own:
+        extent = vertical.valid_extent_of(row) if row.get("tabell") == "egenskap_yta" else vertical.Extent()
+        yield row, extent, {form for form, height in below if height.overlaps(extent)}
+
+
+def wrong_forms(data: PlanData) -> list[tuple[Area, dict, set[str]]]:
+    """Egenskapsbestämmelser vars användningsform inte stämmer: (egenskapen, bestämmelsen, formerna under den)."""
+    return [(prop, row, forms) for prop, own, below in _property_forms(data)
+            for row, _, forms in _match_forms(own, below) if forms and row["anvandningsform"] not in forms]
+
+
 def check_hierarchy(data: PlanData) -> list[Issue]:
     issues: list[Issue] = list(unassigned_areas(data))
-    rows_by_area: dict[tuple, list[dict]] = {}
-    for row in data.rows:
-        rows_by_area.setdefault((row.get("tabell"), row.get("yta")), []).append(row)
+    rows_by_area = _rows_by_area(data)
     uses = data.of("anvandning_yta")
     for use in uses:
         forms = vertical.forms_on_same_height(rows_by_area.get((use.table, use.identity), []))
@@ -437,26 +477,13 @@ def check_hierarchy(data: PlanData) -> list[Issue]:
             issues.append(Issue(ERROR, "", "Användningen är både " + " och ".join(sorted(f.lower() for f in forms)) +
                                 " på samma höjd. Ligger de ovanpå varandra: ange bestämmelsernas höjd (Höjd…). Annars "
                                 "har en yta en användningsform.", use.table, use.fid))
-    for prop in data.of("egenskap_yta") + data.of("egenskap_linje") + data.of("egenskap_punkt"):
-        own = [(r["anvandningsform"], vertical.valid_extent_of(r) if prop.is_area else vertical.Extent())
-               for r in rows_by_area.get((prop.table, prop.identity), [])
-               if r.get("anvandningsform") and r.get("anvandningsform") != "Planområdet"]
-        if not own or prop.geometry.isEmpty():
-            continue
-        below = []  # (form, höjd) för varje användningsbestämmelse under egenskapen
-        for use in uses:
-            hit = use.geometry.intersection(prop.geometry)
-            touching = hit.area() > MIN_AREA if prop.is_area else use.geometry.distance(prop.geometry) <= TOLERANCE
-            if touching:
-                below += [(r["anvandningsform"], vertical.valid_extent_of(r))
-                          for r in rows_by_area.get((use.table, use.identity), []) if r.get("anvandningsform")]
-        under, wrong, missed = set(), set(), []
-        for form, extent in own if below else []:  # bara användningar som gäller på bestämmelsens höjd räknas
-            forms = {f for f, height in below if height.overlaps(extent)}
+    for prop, own, below in _property_forms(data):
+        missed, wrong, under = [], set(), set()
+        for row, extent, forms in _match_forms(own, below):
             if not forms:
                 missed.append(extent.text())
-            elif form not in forms:
-                wrong.add(form)
+            elif row["anvandningsform"] not in forms:
+                wrong.add(row["anvandningsform"])
                 under |= forms
         for text in dict.fromkeys(missed):
             issues.append(Issue(ERROR, "", f"Ingen användning under egenskapen gäller på bestämmelsens höjd ({text}).",
@@ -464,7 +491,7 @@ def check_hierarchy(data: PlanData) -> list[Issue]:
         if wrong:
             issues.append(Issue(ERROR, "", f"Bestämmelsen gäller {', '.join(sorted(f.lower() for f in wrong))} men "
                                 f"användningen under är {', '.join(sorted(f.lower() for f in under))}.",
-                                prop.table, prop.fid))
+                                prop.table, prop.fid, kind=WRONG_FORM_KIND))
     for prop in data.of("egenskap_yta"):  # egenskap som gäller hela användningsområdet ska ha användningsytans form
         if prop.geometry.isEmpty() or not any(cat.is_whole_use_text(r.get("bestammelseformulering"))
                                               for r in rows_by_area.get((prop.table, prop.identity), [])):

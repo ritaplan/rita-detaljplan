@@ -151,6 +151,9 @@ en detaljplan, men filer från andra program kan innehålla dem. När planen exp
 geometri. En geometri som pluginet inte kan läsa hoppas över, och varningen säger vilken bestämmelse det var
 (formuleringen och objektets identitet).
 
+Har en linje eller punkt en **vertikal avgränsning**, till exempel ett utfartsförbud med *nedåt*, tas den bort, och
+importen säger hur många det gällde. Den får bara finnas på ytor (DP-0015).
+
 Anger två bestämmelser av samma slag **olika värden på samma mark**, till exempel största byggnadsarea 25 % och 30 %,
 varnar importen med formuleringarna, objektens identiteter och hur stor ytan är. Båda läses in: oftast är en av ytorna fel
 i programmet filen kommer ifrån, och ska rättas där. Höjdavgränsningar som inte möts räknas inte, och bestämmelser som

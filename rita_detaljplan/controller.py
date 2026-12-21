@@ -23,7 +23,7 @@ from qgis.core import (NULL, Qgis, QgsExpressionContext, QgsExpressionContextUti
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
 from .core import (assignments, export_ngp, geopackage, model, requirements, rows, rules, settings, symbology,
-                   topology, validation, vertical)
+                   topology, validation, variants, vertical)
 from .core import catalog as cat
 from .core import bestammelse as bm
 from .core import import_ngp as import_ngp_module
@@ -553,6 +553,33 @@ class PlanController(QObject):
         except ValueError:
             return issues  # exporten säger själv vad som saknas när planen sparas eller levereras
         return validation.check_schema(collection) + issues
+
+    def variant_swaps(self, catalog: cat.Catalog) -> list[variants.Swap]:
+        """Bestämmelser för fel användningsform som har en exakt motsvarighet för rätt form (se ``core.variants``)."""
+        return variants.find(validation.collect(self.project), self.versioned(catalog))
+
+    def apply_variant_swaps(self, swaps: list[variants.Swap]) -> tuple[int, list[str]]:
+        """Byter bestämmelserna till rätt variant, i redigeringsbufferten. Returnerar (antal bytta, varför de andra inte
+        kunde bytas). Kastar ``AssignmentError`` om planen inte går att redigera."""
+        if not self.editing and not self.start_editing():
+            raise assignments.AssignmentError("Planen går inte att redigera just nu.")
+        done, problems, failed = 0, [], []
+        waiting = {swap.row_fid for swap in swaps}
+        layer = assignments.rows_layer(self.project)
+        layer.beginEditCommand("Byt till rätt variant")
+        for swap in swaps:
+            try:
+                self._modify(lambda swap=swap: assignments.change_variant(self.project, swap.row_fid, swap.new, waiting))
+                done += 1
+            except assignments.AssignmentError as exc:
+                problems.append(f"{swap.text[:70]}: {exc}")
+                failed.append(swap.row_fid)
+            waiting.discard(swap.row_fid)
+        for row_fid in failed:  # ligger kvar med sin gamla beteckning, som en bytt bestämmelse kan ha fått
+            self._modify(lambda row_fid=row_fid: assignments.keep_label_unique(self.project, row_fid))
+        layer.endEditCommand()
+        self._changed()
+        return done, problems
 
     def show_issue(self, issue: validation.Issue) -> None:
         """Markerar ytan som en avvikelse gäller (så att den kan visas i kartan)."""
