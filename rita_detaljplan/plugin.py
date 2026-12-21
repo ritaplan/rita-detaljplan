@@ -363,7 +363,7 @@ class DetaljplanPlugin:
         if not path:
             return
         try:
-            collection = json.loads(Path(path).read_text(encoding="utf-8"))
+            collection = json.loads(Path(path).read_text(encoding="utf-8-sig"))  # BOM: några verktyg skriver den
             plan = import_ngp_module.parse(collection)
         except (OSError, UnicodeDecodeError, json.JSONDecodeError, import_ngp_module.ImportError_) as exc:
             self._error(f"Kunde inte läsa filen: {exc}")

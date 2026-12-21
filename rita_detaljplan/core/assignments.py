@@ -29,6 +29,9 @@ class AssignmentError(RuntimeError):
     """Bestämmelsen kan inte sättas på ytan. Meddelandet är avsett för användaren."""
 
 
+ALREADY_THERE = "Ytan har redan den bestämmelsen."
+
+
 def _clean(value):
     return None if value == NULL or value is None else value
 
@@ -131,7 +134,7 @@ def _new_row_feature(layer: QgsVectorLayer, attributes: dict) -> QgsFeature:
 
 
 def _check(project: QgsProject, table: str, feature: QgsFeature, entry: cat.CatalogEntry,
-           existing: list[dict], ignore_fid: Optional[int] = None) -> None:
+           existing: list[dict], ignore_fid: Optional[int] = None, from_file: bool = False) -> None:
     """Regler för att sätta en bestämmelse på en yta."""
     if not entry.fits_layer(table):
         raise AssignmentError("Bestämmelsen hör till en annan typ av yta.")
@@ -142,14 +145,15 @@ def _check(project: QgsProject, table: str, feature: QgsFeature, entry: cat.Cata
             raise AssignmentError(f"Ytan är {', '.join(sorted(forms)).lower()}: en användningsyta kan inte "
                                   f"samtidigt vara {entry.anvandningsform.lower()}.")
     else:
-        link = _property_link(project, feature, entry.anvandningsform)
+        link = _property_link(project, feature, entry.anvandningsform, mixed=from_file)
         if not link.ok:
             raise AssignmentError(link.problems[0])
 
 
-def _property_link(project: QgsProject, feature: QgsFeature, form: Optional[str]) -> rules.LinkResult:
+def _property_link(project: QgsProject, feature: QgsFeature, form: Optional[str],
+                   mixed: bool = False) -> rules.LinkResult:
     """Kopplingen mellan en egenskap och användningen under den, kontrollerad för en bestämmelse med denna form."""
-    return rules.link_property(feature.geometry(), find_layer(project, cat.USE_LAYER), form)
+    return rules.link_property(feature.geometry(), find_layer(project, cat.USE_LAYER), form, mixed=mixed)
 
 
 def whole_use_entries(project: QgsProject, catalog: cat.Catalog, fid: int) -> list[cat.CatalogEntry]:
@@ -199,22 +203,24 @@ def set_motives(project: QgsProject, motives: dict) -> int:
 
 
 def add(project: QgsProject, table: str, fid: int, entry: cat.CatalogEntry, values: list[bm.VariableValue],
-        motiv: Optional[str] = None, formulation: Optional[str] = None, label: Optional[str] = None) -> dict:
+        motiv: Optional[str] = None, formulation: Optional[str] = None, label: Optional[str] = None,
+        from_file: bool = False) -> dict:
     """Sätter en bestämmelse på en yta och returnerar den nya raden. ``label``: beteckningen planförfattaren valt när
-    katalogens beteckning har en variabel."""
+    katalogens beteckning har en variabel. ``from_file``: bestämmelsen kommer från en importerad plan (se
+    ``rules.link_property``, ``mixed``)."""
     layer, feature = _area(project, table, fid)
     rows_lyr = rows_layer(project)
     if rows_lyr is None:
         raise AssignmentError("Tabellen för bestämmelser saknas i projektet.")
     yta = feature["objektidentitet"]
     existing = read_rows(project, table, yta)
-    _check(project, table, feature, entry, existing)
+    _check(project, table, feature, entry, existing, from_file=from_file)
     try:
         row = rows.build_row(entry, values, motiv, formulation, existing_rows=read_rows(project), label=label)
     except ValueError as exc:
         raise AssignmentError(str(exc)) from exc
     if any(rows.identity(r) == rows.identity(row) for r in existing):
-        raise AssignmentError("Ytan har redan den bestämmelsen.")
+        raise AssignmentError(ALREADY_THERE)
     _inherit_motive(project, row)
     return _store_row(project, rows_lyr, table, fid, yta, existing, row)
 
@@ -250,7 +256,7 @@ def add_carried(project: QgsProject, table: str, fid: int, entry: cat.CatalogEnt
     existing = read_rows(project, table, yta)
     row = rows.build_carried_row(entry, table, formulation, values_json, motiv, existing_rows=read_rows(project))
     if any(rows.identity(r) == rows.identity(row) for r in existing):
-        raise AssignmentError("Ytan har redan den bestämmelsen.")
+        raise AssignmentError(ALREADY_THERE)
     _inherit_motive(project, row)
     return _store_row(project, rows_lyr, table, fid, yta, existing, row)
 
@@ -330,7 +336,7 @@ def update(project: QgsProject, row_fid: int, entry: cat.CatalogEntry, values: l
     except ValueError as exc:
         raise AssignmentError(str(exc)) from exc
     if any(rows.identity(r) == rows.identity(row) for r in existing if r["_fid"] != row_fid):
-        raise AssignmentError("Ytan har redan den bestämmelsen.")
+        raise AssignmentError(ALREADY_THERE)
     if motiv is None and rows.identity(current) == rows.identity(row):
         row["motiv"] = current.get("motiv")  # samma bestämmelse: motivet ligger kvar
     _inherit_motive(project, row, exclude_fid=row_fid)

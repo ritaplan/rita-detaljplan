@@ -41,7 +41,7 @@ def read_delivery(path: Path) -> tuple[dict, import_ngp_module.ImportedPlan]:
     går att läsa eller inte är en leverans."""
     path = Path(path)
     try:
-        collection = json.loads(path.read_text(encoding="utf-8"))
+        collection = json.loads(path.read_text(encoding="utf-8-sig"))  # BOM: några verktyg skriver den
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise TransferError(f"Kunde inte läsa {path.name}: {exc}") from exc
     try:

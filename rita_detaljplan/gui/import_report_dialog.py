@@ -104,7 +104,8 @@ class ImportReportDialog(QDialog):
     def counts_text(self) -> str:
         s = self.summary
         parts = [(s.unchanged, "fanns i dagens katalog"), (s.translated, "bytta mot en efterträdare"),
-                 (s.old, "behölls som de är"), (s.administrative, "administrativa behölls"),
+                 (s.old, "behölls som de är"), (s.kept, "behölls som de står men följer inte reglerna"),
+                 (s.administrative, "administrativa behölls"),
                  (s.skipped, "hoppades över")]
         text = ("Av dem: " + ", ".join(f"{count} {name}" for count, name in parts if count) + "."
                 if any(count for count, _ in parts) else "")

@@ -2,6 +2,33 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet] – import av planer gjorda i andra verktyg
+
+Provat med 300 publicerade detaljplaner hämtade ur NGP, minst en från var och en av de 266 kommuner som har planer
+där (december 2026). Alla 300 lästes in redan innan, men 158 bestämmelser i 45 planer hoppades över. Nu hoppas 5 över
+(i 3 planer). Planerna kommer från olika verktyg, men NGP säger inte vilket.
+
+### Ändrat
+
+- **En JSON-fil med BOM (en osynlig markering först i filen) går att importera.** Två av planerna började med en BOM,
+  och *Importera leverans (JSON)* svarade då att filen inte gick att läsa. Gäller även import till databasen.
+- **En egenskapsyta som går över gränsen mellan kvartersmark och allmän plats läses in.** Vid import räcker det att
+  någon av användningarna under har bestämmelsens form (som kontrollen kräver). När du ritar själv gäller samma regel som
+  förut: egenskapsytan ska ligga på användning av bestämmelsens form.
+- **En bestämmelse som inte följer pluginets regler behålls som den står i filen** i stället för att hoppas över, till
+  exempel en bestämmelse för allmän plats på kvartersmark eller en bestämmelse där ett värde saknas. Importrapporten
+  visar den som *Behölls som den är* med skälet, och *Kontrollera planen* visar felet så att det kan rättas. Bara en
+  dubblett och en bestämmelse på en sorts geometri som katalogen inte tillåter för den (till exempel en lutning som
+  punkt) hoppas fortfarande över.
+- **Samma bestämmelse två gånger på samma mark läses in en gång,** med en varning, i stället för att den andra
+  räknades som överhoppad.
+- **Ett tomt beslut i filen hoppas över.** Några planer har ett tomt beslutsobjekt (`{}`) först i `beslutsinformation`;
+  då importerades det tomma och det riktiga beslutet försvann, så att exporten inte klarade schemat.
+- Ändrade filer: `rita_detaljplan/controller.py`, `rita_detaljplan/core/import_ngp.py`,
+  `rita_detaljplan/core/assignments.py`, `rita_detaljplan/core/rules.py`, `rita_detaljplan/json_transfer.py`,
+  `rita_detaljplan/plugin.py`, `rita_detaljplan/gui/import_report_dialog.py`, `tests/test_import_ngp.py`, handboken
+  (Leverera planen) och Kända begränsningar.
+
 ## [0.1.96] – egenskapens text under användningens, kontrollsumma på releasen
 
 ### Ändrat

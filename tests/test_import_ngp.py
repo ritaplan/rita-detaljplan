@@ -25,6 +25,8 @@ def linestring(coords):
 SQUARE = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]
 OTHER_SQUARE = [[20, 0], [30, 0], [30, 10], [20, 10], [20, 0]]
 LINE = [[0, 0], [10, 0]]
+AREA_PERCENT = "DP_KM_Eg_Utnytt_StorstaAreaProc_ByggnadsEgen"
+INSIDE_SQUARE = [[2, 2], [8, 2], [8, 8], [2, 8], [2, 2]]
 
 PLAN_FEATURE = {"type": "Feature", "geometry": None, "properties": {
     "feature:typ": "detaljplan", "objektidentitet": "plan-1", "kommun": "Eskilstuna", "namn": "Kv Väktaren",
@@ -233,6 +235,24 @@ class ParseTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
+class ReadFileTests(unittest.TestCase):
+    """Filen läses som UTF-8 med eller utan BOM: några verktyg skriver en BOM först (två av 300 planer i NGP, dec 2026)."""
+
+    def test_a_file_with_a_byte_order_mark_is_read(self):
+        import json
+        import tempfile
+
+        from rita_detaljplan.json_transfer import read_delivery
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plan.json"
+            path.write_bytes(b"\xef\xbb\xbf" + json.dumps(collection(use_feature()), ensure_ascii=False).encode("utf-8"))
+            data, plan = read_delivery(path)
+        self.assertEqual(data["type"], "FeatureCollection")
+        self.assertEqual(plan.attrs["namn"], "Kv Väktaren")
+
+
+@unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
 class ControllerImportTests(PlanCase):
     """``PlanController.import_ngp`` (kräver en tom plan och den laddade katalogen)."""
 
@@ -267,6 +287,59 @@ class ControllerImportTests(PlanCase):
     def test_the_plan_attributes_are_written(self):
         self.controller.import_ngp(collection(), self.catalog)
         self.assertEqual(self.controller.plan_values()["namn"], "Kv Väktaren")
+
+    # -- planer ur NGP som inte följer pluginets regler för att rita (stickprov av 300 planer, dec 2026) -----------
+    RIGHT = [[10, 0], [20, 0], [20, 10], [10, 10], [10, 0]]
+    ACROSS = [[5, 2], [15, 2], [15, 8], [5, 8], [5, 2]]
+
+    def prop(self, coords, kod, oid, values=None, text=None):
+        entry = pick(self.catalog, kod or AREA_PERCENT)
+        if kod is None:
+            values = [{"datatyp": "decimaltal", "variabelvarde": "30", "beskrivning": "utnyttjandegrad",
+                       "vardetyp": "max", "enhet": "procent"}]
+            text = "Största byggnadsarea är 30 % av fastighetsarean."
+        return {"type": "Feature", "geometry": None, "properties": {
+            "feature:typ": "egenskapsbestämmelse", "objektidentitet": oid, "planbestammelsekatalogreferens": entry.id,
+            "bestammelseformulering": text or entry.formulering, "bestammelsegeometri": [polygon(coords)],
+            **({"bestammelsevarde": values} if values else {})}}
+
+    def two_uses(self, *extra):
+        housing = use_feature(SQUARE, ref=pick(self.catalog, "DP_KM_B2").id)
+        flooding = use_feature(self.RIGHT, ref=pick(self.catalog, "DP_AP_Skydd_Oversvamning").id)
+        plan = {**PLAN_FEATURE, "properties": {**PLAN_FEATURE["properties"],
+                                               "plangeometri": [polygon([[0, 0], [20, 0], [20, 10], [0, 10], [0, 0]])]}}
+        return self.controller.import_ngp({"type": "FeatureCollection", "features": [plan, housing, flooding, *extra]},
+                                          self.catalog)
+
+    def test_a_property_area_across_quarter_land_and_public_place_is_imported(self):
+        summary = self.two_uses(self.prop(self.ACROSS, None, "p-1"))
+        self.assertEqual((summary.provisions, summary.skipped, summary.kept), (3, 0, 0))
+
+    def test_a_provision_without_its_form_underneath_is_kept_as_it_stands(self):
+        from rita_detaljplan.controller import KEPT
+        summary = self.two_uses(self.prop(INSIDE_SQUARE, "DP_AP_Eg_Markreservat_Spartrafik_Spartrafik", "p-1"))
+        self.assertEqual((summary.provisions, summary.skipped, summary.kept), (3, 0, 1))
+        line = next(line for line in summary.report if line.outcome == KEPT)
+        self.assertIn("allmän plats", line.note)
+        self.assertTrue(any("allmän plats" in issue.text for issue in self.controller.validate(self.catalog)))
+
+    def test_a_provision_with_a_missing_value_is_kept_and_shown_by_the_check(self):
+        summary = self.two_uses(self.prop(INSIDE_SQUARE, AREA_PERCENT, "p-1"))
+        self.assertEqual((summary.provisions, summary.skipped, summary.kept), (3, 0, 1))
+        self.assertEqual(self.layers["bestammelse"].featureCount(), 3)
+
+    def test_the_same_provision_twice_on_the_same_land_is_read_once(self):
+        kod = None
+        summary = self.two_uses(self.prop(INSIDE_SQUARE, kod, "p-1"), self.prop(INSIDE_SQUARE, kod, "p-2"))
+        self.assertEqual((summary.provisions, summary.skipped), (3, 0))
+        self.assertTrue(any("två gånger" in w for w in summary.warnings), summary.warnings)
+
+    def test_an_empty_decision_before_the_real_one_is_passed_over(self):
+        plan = {**PLAN_FEATURE, "properties": {**PLAN_FEATURE["properties"], "beslutsinformation": [
+            {"foregaendePlansBeteckning": []}, {"diarienummerKommun": "KS 2024/1"}]}}
+        summary = self.controller.import_ngp({"type": "FeatureCollection", "features": [plan]}, self.catalog)
+        self.assertEqual(self.controller.decision_values()["diarienummerKommun"], "KS 2024/1")
+        self.assertFalse(any("beslut i leveransen" in w for w in summary.warnings), summary.warnings)
 
     def test_import_starts_an_edit_session_by_itself(self):
         for layer in self.layers.values():

@@ -94,6 +94,14 @@ påverkas inte av omräkningen.
 Bestämmelser som inte finns i den laddade planbestämmelsekatalogen kan inte läsas in. Ytan skapas ändå, men utan just
 den bestämmelsen, och meddelandefältet listar vad som hoppades över.
 
+**Planer från andra verktyg.** Importen är provad med 300 publicerade planer ur NGP, från alla kommuner som har planer
+där. En antagen plan följer inte alltid de regler pluginet har när du ritar själv. En egenskapsyta får därför gå över
+gränsen mellan kvartersmark och allmän plats, bara någon av användningarna under har bestämmelsens form. En bestämmelse
+som ändå inte följer reglerna, till exempel en bestämmelse för allmän plats på kvartersmark eller en där ett värde
+saknas, behålls som den står i filen. Den visas i importrapporten som *Behölls som den är* med skälet, och *Kontrollera
+planen* visar felet. Samma bestämmelse två gånger på samma mark läses in en gång, och ett tomt beslut i filen hoppas
+över. Filen får börja med en BOM.
+
 **Planer gjorda med en äldre katalog.** Pluginet har med hela katalogen, så en leverans med bestämmelser som sedan
 dess har upphört läses in, också de från före 2020-10-01. Vilket lager en bestämmelse hamnar i avgörs av ytan och typen
 i filen: användningsbestämmelser i användningsytor, egenskapsbestämmelser i egenskapsytor, egenskapslinjer eller
