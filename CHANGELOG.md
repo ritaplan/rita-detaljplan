@@ -2,6 +2,19 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Säkerhet
+
+- **Kontrollsumma och materiallista läggs automatiskt på varje release.** Det nya arbetsflödet `release-assets.yml`
+  kontrollerar att zip-filen på releasen har samma innehåll som taggen och lägger sedan dit `.zip.sha256` och
+  `.sbom.cdx.json`. Releasen 0.1.95 saknade dem (säkerhetsbeskrivningens fynd 13). Nytt skript: `tools/release_assets.py`.
+- Materiallistans kontrollsummor för datafilerna räknas på innehållet som det ligger i zip-filen, så att de stämmer även
+  när releasen byggs på Windows.
+- Säkerhetsbeskrivningen omfattar nu version 0.1.95.
+- Ändrade filer: `tools/build_sbom.py`, `tools/release_assets.py` (ny), `.github/workflows/release-assets.yml` (ny),
+  `tests/test_sbom.py`, säkerhetsbeskrivningen, Utveckling.
+
 ## [0.1.95] – kontroll mot Lantmäteriets JSON-schema
 
 - **Kontroll mot Lantmäteriets JSON-schema.** *Kontrollera planen* (och kontrollen när du sparar och i NGP-dialogen)

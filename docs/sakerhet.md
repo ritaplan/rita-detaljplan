@@ -4,12 +4,14 @@ Det här dokumentet är till för dig som ska bedöma om Rita Detaljplan kan anv
 kommuns IT-säkerhetsfunktion. Det beskriver vad pluginet gör, vilka data som rör sig vart, vad som är granskat och vad
 som inte är det. Rapportera säkerhetsbrister enligt [SECURITY.md](../SECURITY.md).
 
-**Omfattning:** version 0.1.92. Första genomgången gjordes för 0.1.44 (2026-10-02) och en ny för 0.1.75 (2026-11-03).
+**Omfattning:** version 0.1.95. Första genomgången gjordes för 0.1.44 (2026-10-02) och en ny för 0.1.75 (2026-11-03).
 Den 2026-11-25 gicks det igenom som tillkommit sedan dess: sökningarna nedan kördes om över hela koden, och koden för
 sökningen mot NGP, databashanteraren (import, export, kopiering, borttagning, skrivskydd och planmosaik), lagrens
 adresser och visningen av text ur databasen och filer lästes igenom. Genomgången hittade fynd 10–12, som är åtgärdade i
 0.1.92. Annat som tillkommit (bland annat topologipanelen, textverktyget och lutningspilen) har inte lästs särskilt, men
-omfattas av sökningarna.
+omfattas av sökningarna. Den 2026-12-21 lästes det som tillkommit i 0.1.93–0.1.95 igenom: importen av planer gjorda
+med äldre kataloger (`core/import_ngp.py`, `successor.py`, importrapporten), JSON-schemakontrollen och releaserna på
+GitHub. Inga nya fel i koden; fynd 13 gäller releasen 0.1.95.
 
 Webbsidan [ritaplan.xyz/tagga.html](https://ritaplan.xyz/tagga.html) ingår inte i pluginet och omfattas inte av det här
 dokumentet: den kör taggningsprogrammets kod i webbläsaren med Pyodide, som hämtas från cdn.jsdelivr.net (laddarfilen är
@@ -38,7 +40,7 @@ låst med en kontrollsumma, de övriga delarna inte), och skickar inga filer vid
 | Vilka beroenden finns? | Bara QGIS (med dess Python, Qt och GDAL). Se materiallistan (SBOM) som följer med varje release. |
 | Var lagras lösenord och nycklar? | I QGIS autentiseringsdatabas, aldrig av pluginet. Databaslösenord hanteras av QGIS egna anslutningar. |
 | Finns personuppgifter? | Inga i pluginet. Vid utcheckning och skrivskydd i PostGIS lagras användarnamn och datornamn i planens metadata (fynd 2). Planbeskrivningens text kan i sig innehålla personuppgifter, men den stannar på användarens dator. |
-| Hur kommer pluginet till användaren? | Som zip-fil från GitHub Releases eller via en pluginkälla som pekar på GitHub. Zip-filen byggs reproducerbart, och en kontrollsumma och en materiallista följer med varje release. |
+| Hur kommer pluginet till användaren? | Som zip-fil från GitHub Releases eller via en pluginkälla som pekar på GitHub. Zip-filens innehåll byggs reproducerbart, och en kontrollsumma och en materiallista följer med varje release (läggs dit automatiskt sedan fynd 13). |
 | Är koden granskad? | Av underhållaren med AI-stöd, och automatiskt med CodeQL. **Inte** av en oberoende part. Ingen certifiering finns. |
 | Vem svarar vid en sårbarhet? | Underhållaren, via GitHubs privata rapportering (se [SECURITY.md](../SECURITY.md)). Målet är ett första svar inom 14 dagar. Det är en enskild person på fritiden. |
 
@@ -51,7 +53,7 @@ låst med en kontrollsumma, de övriga delarna inte), och skickar inga filer vid
 | Nätverksmål | Boverket, Lantmäteriet (leverans, sökning och inloggning; verifiering och produktion) och adresser som användaren själv anger. Dessutom användarens egna databaser, via QGIS anslutningar |
 | Hemligheter | Sparas inte av pluginet, utan i QGIS autentiseringsdatabas |
 | Databasåtkomst | Via QGIS sparade anslutningar, med användarens egna databasrättigheter |
-| Öppna fynd | 6 informativa (fynd 2–5, 7 och 8). Åtgärdade: fynd 9 (medel) i 0.1.86, fynd 1, 6, 10 och 11 (låga) och fynd 12 (information) |
+| Öppna fynd | 6 informativa (fynd 2–5, 7 och 8). Åtgärdade: fynd 9 (medel) i 0.1.86, fynd 1, 6, 10 och 11 (låga) och fynd 12 och 13 (information) |
 | Distribution | Osignerade zip-filer med kontrollsumma och materiallista, och en pluginkälla som pekar på GitHub (se [Leveranskedja](#leveranskedja-och-distribution)) |
 
 ## Vad pluginet är och vilka rättigheter det har
@@ -170,10 +172,12 @@ Testerna kräver bara QGIS och Pythons `unittest`.
 ## Leveranskedja och distribution
 
 - Koden ligger öppet på GitHub under GPL-2.0-eller-senare. Commits och taggar är **inte signerade**.
-- Release-filen (`rita_detaljplan-<version>.zip`) byggs reproducerbart av `tools/build_zip.py` (samma innehåll ger samma
-  zip). Från och med 0.1.75 följer en **SHA-256-kontrollsumma** (`.zip.sha256`) och en **materiallista** (`.sbom.cdx.json`)
-  med varje release. Zip-filen är **inte signerad**. Du kan själv kontrollera den: kontrollera taggen i repot, kör
-  `python tools/build_zip.py` och jämför kontrollsumman med den som publicerats.
+- Release-filen (`rita_detaljplan-<version>.zip`) byggs reproducerbart av `tools/build_zip.py`: samma källkod ger samma
+  filer i zip-filen, med samma tider och rättigheter. Själva zip-filen kan ändå skilja några byte mellan datorer, eftersom
+  komprimeringen beror på zlib-versionen. Från och med 0.1.75 följer en **SHA-256-kontrollsumma** (`.zip.sha256`) och en
+  **materiallista** (`.sbom.cdx.json`) med varje release. Sedan fynd 13 läggs de dit av arbetsflödet `release-assets.yml`
+  på GitHub, som först kontrollerar att zip-filen på releasen har samma innehåll som taggen. Zip-filen är **inte
+  signerad**. Du kan själv kontrollera den, se [Så kan du verifiera uppgifterna](#så-kan-du-verifiera-uppgifterna).
 - Det finns automatiska kontroller på GitHub (`.github/workflows/`): CodeQL (statisk kodanalys, vid varje ändring och en
   gång i veckan), ruff (kodkontroll), en kontroll att zip-filen blir identisk vid två byggen och att koden inte fått nya
   beroenden, samt OpenSSF Scorecard. Dependabot håller de fastlåsta versionerna av dessa verktyg uppdaterade. Testsviten
@@ -294,6 +298,16 @@ Tecknen `$dp$` i ett skäl till skrivskydd eller i ett plan-id avslutade SQL-blo
 misslyckades med ett fel. Vid granskningen hittades inget sätt att få databasen att köra något annat den vägen.
 *Åtgärd:* citatet väljs så att det inte förekommer i innehållet.
 
+### 13. Release utan kontrollsumma och materiallista (information, rättad efter 0.1.95)
+
+Releasen 0.1.95 publicerades utan `.zip.sha256` och `.sbom.cdx.json`, trots att detta dokument och SECURITY.md lovar
+dem. Zip-filen har kontrollerats mot taggen (2026-12-21): innehållet är detsamma, fil för fil. Materiallistans
+kontrollsummor för datafilerna räknades dessutom på filen som den låg på disken, vilket inte stämmer med zip-filen om
+releasen byggs på Windows med CRLF-radslut (de publicerade materiallistorna har kontrollerats och påverkades inte).
+*Åtgärd:* arbetsflödet `.github/workflows/release-assets.yml` lägger kontrollsumman och materiallistan på varje ny
+release när den publiceras, efter att ha jämfört zip-filen med taggen, och kan köras för hand för en äldre tagg.
+Kontrollsummorna räknas på innehållet som det ligger i zip-filen. Test: `tests/test_sbom.py`.
+
 ## Det som inte omfattas
 
 - Ingen dynamisk analys, ingen fuzzning och inget penetrationstest. (Fynd 6 hittades genom att läsa koden och bekräftades
@@ -334,8 +348,14 @@ Get-FileHash rita_detaljplan-<version>.zip -Algorithm SHA256
 ```
 
 Värdet ska vara detsamma som i filen `rita_detaljplan-<version>.zip.sha256` på releasesidan. Vill du inte lita på att filen
-är oförändrad sedan den laddades upp, hämta taggen `v<version>` från repot, kör `python tools/build_zip.py` och jämför
-kontrollsumman: bygget är reproducerbart, så samma källkod ger exakt samma zip-fil.
+är oförändrad sedan den laddades upp, hämta taggen `v<version>` från repot och kör
+
+```
+python tools/release_assets.py --source . --zip rita_detaljplan-<version>.zip --ut kontroll
+```
+
+Skriptet bygger zip-filen ur taggen och jämför innehållet fil för fil (namn, CRC-32 och storlek); det stoppar om något
+skiljer. Kontrollsumman för hela zip-filen jämförs inte, eftersom komprimeringen kan skilja mellan datorer.
 
 Sökningar mot källkoden (kör i repots rot):
 
