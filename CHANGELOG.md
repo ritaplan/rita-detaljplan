@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet]
+## [0.1.96] – egenskapens text under användningens, kontrollsumma på releasen
 
 ### Ändrat
 
