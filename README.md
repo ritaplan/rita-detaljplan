@@ -89,6 +89,9 @@ Vill du köra direkt från källkoden, se [Utveckling](docs/utveckling.md).
 
 Fler detaljer, steg för steg: [Användarhandbok](docs/anvandning.md), även på [ritaplan.xyz/handbok-dp.html](https://ritaplan.xyz/handbok-dp.html).
 
+**Prova testkartan:** <https://ritaplan.xyz/planmosaik/> – detaljplaner ur PostGIS publicerade med Origo och GeoServer,
+med plankarta, bestämmelser och handlingar när du klickar i kartan. Samma planer i Hajk: <https://ritaplan.xyz/hajk/detaljplan/>.
+
 ## Dokumentation
 
 - [ritaplan.xyz](https://ritaplan.xyz): webbsidan om Rita-pluginen
