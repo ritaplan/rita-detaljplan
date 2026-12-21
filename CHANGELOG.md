@@ -4,6 +4,16 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+### Ändrat
+
+- **En ny egenskapsbestämmelses text hamnar söder om användningens text, inte ovanpå den.** När en egenskapsyta har
+  (nästan) samma form som användningsytan, t.ex. när den fylls ut med ett klick eller läggs på hela
+  användningsområdet, stod båda texterna mitt i ytan och egenskapens beteckning försvann under användningens. Nu flyttas
+  egenskapens text till platsen strax under användningens (och under andra egenskaper som redan står där), om den
+  platsen ligger i egenskapsytan. Läget sparas som en flyttad text och kan flyttas eller återställas med textverktyget.
+  Befintliga planer ändras inte.
+- Ändrade filer: `rita_detaljplan/controller.py`, `tests/test_controller.py`.
+
 ### Säkerhet
 
 - **Kontrollsumma och materiallista läggs automatiskt på varje release.** Det nya arbetsflödet `release-assets.yml`

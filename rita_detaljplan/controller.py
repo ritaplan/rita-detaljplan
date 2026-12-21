@@ -22,8 +22,8 @@ from qgis.core import (NULL, Qgis, QgsExpressionContext, QgsExpressionContextUti
                        QgsProviderRegistry, QgsRectangle, QgsVectorLayer, QgsVectorLayerUtils)
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
-from .core import (assignments, export_ngp, geopackage, model, requirements, rows, rules, settings, topology,
-                   validation, vertical)
+from .core import (assignments, export_ngp, geopackage, model, requirements, rows, rules, settings, symbology,
+                   topology, validation, vertical)
 from .core import catalog as cat
 from .core import bestammelse as bm
 from .core import import_ngp as import_ngp_module
@@ -1019,6 +1019,59 @@ class PlanController(QObject):
         return FillResult(True, f"Fyllde {rest.area():,.0f} m² med en ny egenskapsyta. Tilldela den en bestämmelse."
                           .replace(",", " "), fid)
 
+    # -- egenskapernas texter ---------------------------------------------------------
+    PROPERTY_TEXT_GAP_MM = 0.8  # luft mellan användningens text och egenskapens text under den (mm på papper)
+
+    @staticmethod
+    def _text_point(feature, part: QgsGeometry) -> QgsPointXY:
+        """Var ytans text står på delen ``part``: samma regel som etiketten (``symbology._TEXT_POINT``)."""
+        x, y = _clean(feature["label_x"]), _clean(feature["label_y"])
+        if x is not None and y is not None:
+            own = QgsGeometry.fromPointXY(QgsPointXY(float(x), float(y)))
+            if part.distance(own) <= feature.geometry().distance(own) + 0.001:
+                return own.asPoint()
+        centroid = part.centroid()
+        return (centroid if part.intersects(centroid) else part.pointOnSurface()).asPoint()
+
+    def _place_property_text(self, fid: int) -> None:
+        """En ny egenskapsytas text får inte hamna ovanpå användningens text. Det gör den annars när egenskapsytan har
+        (nästan) samma form som användningsytan, t.ex. när den fylls ut med ett klick eller läggs på hela
+        användningsområdet: båda texterna står då mitt i ytan. Egenskapens text flyttas i stället söder om
+        användningens (under den, och under andra egenskaper som redan står där), om den platsen ligger i egenskapsytan.
+        Läget sparas som ett flyttat textläge (``label_x``/``label_y``) och kan flyttas eller återställas som vanligt."""
+        layer, use_layer = self.layer("egenskap_yta"), self.layer(cat.USE_LAYER)
+        feature = layer.getFeature(fid) if layer is not None else None
+        if use_layer is None or feature is None or not feature.isValid() or feature.geometry().isEmpty():
+            return
+        if _clean(feature["label_x"]) is not None and _clean(feature["label_y"]) is not None:
+            return  # texten har redan ett eget läge
+        renderer = use_layer.renderer()
+        per_mm = ((renderer.referenceScale() if renderer is not None else 0) or settings.reference_scale()) / 1000.0
+        use_h, prop_h = symbology.USE_TEXT_MM * per_mm, symbology.PROPERTY_TEXT_MM * per_mm
+        gap = self.PROPERTY_TEXT_GAP_MM * per_mm
+        reach = 2.5 * use_h  # så långt åt sidan som texterna kan krocka (användningens beteckning är en–tre bokstäver)
+        others = [self._text_point(f, part) for f in layer.getFeatures() if f.id() != fid
+                  for part in f.geometry().asGeometryCollection()]
+        for part in feature.geometry().asGeometryCollection():
+            own = self._text_point(feature, part)
+            probe = QgsGeometry.fromPointXY(own)
+            for use in use_layer.getFeatures(probe.buffer(0.01, 2).boundingBox()):
+                use_part = next((p for p in use.geometry().asGeometryCollection() if p.intersects(probe)), None)
+                if use_part is None:
+                    continue
+                at = self._text_point(use, use_part)
+                if abs(own.x() - at.x()) > reach or abs(own.y() - at.y()) >= (use_h + prop_h) / 2 + gap:
+                    break  # egenskapens text står redan fri från användningens
+                target = QgsPointXY(at.x(), at.y() - (use_h + prop_h) / 2 - gap)
+                for _ in range(10):  # under de egenskaper som redan står söder om användningen
+                    if not any(abs(o.x() - target.x()) < reach and abs(o.y() - target.y()) < prop_h + gap / 2
+                               for o in others):
+                        break
+                    target = QgsPointXY(target.x(), target.y() - prop_h - gap)
+                if part.contains(QgsGeometry.fromPointXY(target)):
+                    self._modify(lambda: apply_attributes(layer, [fid], {"label_x": target.x(), "label_y": target.y()}))
+                return  # ytan har bara ett sparat textläge
+
     # -- nya objekt -------------------------------------------------------------------
     def _on_added(self, layer: QgsVectorLayer, fid: int):
         if self._busy or fid >= 0:  # sparade objekt (QGIS anropar även efter sparande) är inte nya
@@ -1121,6 +1174,8 @@ class PlanController(QObject):
                 self._handle_property(layer, feature)
                 if table == "egenskap_yta" and self.secondary_mode and layer.getFeature(fid).isValid():
                     self._modify(lambda: apply_attributes(layer, [fid], {"sekundar": 1}))
+                if table == "egenskap_yta" and not split:  # en delad yta behåller sin texts läge
+                    self._place_property_text(fid)
             if split and table in SPLIT_BELOW and layer.getFeature(fid).isValid():
                 counts = self._modify(lambda: self._split_below(table, layer.getFeature(fid).geometry()))
                 if counts:
@@ -1605,6 +1660,8 @@ class PlanController(QObject):
             raise assignments.AssignmentError(result.problems[0])
         geometry = result.geometry if result.changed and result.geometry is not None else feature.geometry()
         new_fid = self._modify(lambda: self._add_area(target, geometry))
+        if target == "egenskap_yta":
+            self._place_property_text(new_fid)
         try:
             self.add_bestammelse(target, new_fid, entry, values, motiv, formulation, label)
         except assignments.AssignmentError:
@@ -1646,6 +1703,7 @@ class PlanController(QObject):
         created = fid is None
         if created:
             fid = self._modify(lambda: self._add_area("egenskap_yta", use.geometry()))
+            self._place_property_text(fid)
         try:
             return self.add_bestammelse("egenskap_yta", fid, entry, values, motiv, formulation, label)
         except assignments.AssignmentError:
