@@ -1,4 +1,5 @@
 """Tolkningen av en leverans (import_ngp.parse), och att den kan skrivas till en ny plan (kräver QGIS för geometrin)."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -89,6 +90,41 @@ class ParseTests(unittest.TestCase):
             "bestammelseformulering": "Utfart", "bestammelsegeometri": [linestring(LINE)]}}
         plan = im.parse(collection(area_feature, line_feature))
         self.assertEqual({a.table for a in plan.areas}, {"egenskap_yta", "egenskap_linje"})
+
+    def line_provision(self, *lines):
+        return {"type": "Feature", "geometry": None, "properties": {
+            "feature:typ": "egenskapsbestämmelse", "planbestammelsekatalogreferens": "DP_KM_UTFART",
+            "bestammelseformulering": "Utfartsförbud", "bestammelsegeometri": [linestring(c) for c in lines]}}
+
+    def test_a_line_shorter_than_a_millimeter_is_dropped_but_the_rest_of_the_provision_is_kept(self):
+        """NGP har utfartsförbud med delar som bara är några tusendels millimeter långa. De blir en punkt när exporten
+        avrundar till millimeter, och en bestämmelse utan geometri går inte att leverera."""
+        tiny = [[141435.82121705913, 6568622.008482263], [141435.82121753102, 6568622.00848467]]
+        plan = im.parse(collection(self.line_provision(LINE, tiny)))
+        self.assertEqual(len(plan.areas), 1)
+        self.assertAlmostEqual(plan.areas[0].geometry.length(), 10.0)
+
+    def test_a_provision_with_only_lines_shorter_than_a_millimeter_is_skipped_with_a_warning(self):
+        tiny = [[141435.82121705913, 6568622.008482263], [141435.82121753102, 6568622.00848467]]
+        plan = im.parse(collection(self.line_provision(tiny)))
+        self.assertEqual(plan.areas, [])
+        self.assertTrue(any("mindre än en millimeter" in w for w in plan.warnings), plan.warnings)
+
+    def test_a_sliver_area_that_collapses_at_a_millimeter_is_dropped(self):
+        sliver = [[100, 100], [100.0004, 100], [100.0002, 100.0003], [100, 100]]
+        feature = use_feature(ref="DP_KM_E1")
+        feature["properties"]["feature:typ"] = "egenskapsbestämmelse"
+        feature["properties"]["bestammelsegeometri"].append(polygon(sliver))
+        plan = im.parse(collection(feature))
+        self.assertAlmostEqual(plan.areas[0].geometry.area(), 100.0)
+
+    def test_a_single_decision_document_outside_a_list_is_read(self):
+        plan_feature = json.loads(json.dumps(PLAN_FEATURE))
+        plan_feature["properties"]["beslutsinformation"] = [{
+            "beslutstyp": "antagande av ny detaljplan", "datumAntagande": "2008-03-01",
+            "beslutshandling": {"namn": "Plankarta", "referens": [{"identitet": "4f9f6968"}]}}]
+        plan = im.parse({"type": "FeatureCollection", "features": [plan_feature]})
+        self.assertEqual([d["roll"] for d in plan.documents], ["beslutshandling"])
 
     def test_a_secondary_property_boundary_is_detected(self):
         feature = use_feature(ref="DP_KM_E1")

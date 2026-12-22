@@ -2,6 +2,17 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Rättat
+
+- **Delar som är mindre än en millimeter läses inte in.** NGP har planer med utfartsförbud som bara är några tusendels
+  millimeter långa, och ytor som är smala som en spricka. Det är rester efter en digitalisering. De blev ingenting när
+  leveransen avrundade till millimeter, och en bestämmelse utan geometri gick inte igenom NGP:s schema. Nu hoppas sådana
+  delar över när planen läses in. Har en bestämmelse inga andra delar hoppas den över, och importrapporten säger varför.
+- **En plan där beslutshandlingen inte ligger i en lista** kraschade importen. Nu läses den.
+- Ändrade filer: `rita_detaljplan/core/import_ngp.py`, `tests/test_import_ngp.py`.
+
 ## [0.2.1] – användningar på olika höjd, byt till rätt variant
 
 ### Nytt
