@@ -19,7 +19,7 @@ from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsG
 
 from . import bestammelse as bm
 from . import catalog as cat
-from . import vertical
+from . import export_ngp, vertical
 
 USE_TYPE = "användningsbestämmelse"
 PROPERTY_TYPE = "egenskapsbestämmelse"
@@ -146,7 +146,16 @@ def _part(description: dict, target: Optional[int] = None, moved: Optional[set] 
         part.geometry = _reproject(part.geometry, source, target)
         if moved is not None:
             moved.add(source)
+    if part is not None and not export_ngp.geometry_parts(part.geometry):
+        return None  # mindre än en millimeter: blir ingenting när leveransen avrundar till millimeter (``_too_small``)
     return part
+
+
+def _too_small(descriptions: list[dict]) -> bool:
+    """Om bestämmelsens geometri går att läsa men bara har delar som är mindre än en millimeter: linjer på några
+    tusendels millimeter eller ytor som är smala som en spricka, rester efter en digitalisering. De blir en punkt eller
+    ingenting när en leverans avrundar till millimeter, och en bestämmelse utan geometri kan inte levereras."""
+    return any(_read_part(item) is not None for item in descriptions or [] if isinstance(item, dict))
 
 
 def _read_part(description: dict) -> Optional[_Part]:
@@ -344,7 +353,14 @@ def _documents(properties: dict) -> list[dict]:
     if description:
         documents.append({"roll": "planbeskrivning", **_document_reference(description)})
     for beslut in properties.get("beslutsinformation") or []:
-        for handling in beslut.get("beslutshandling") or []:
+        if not isinstance(beslut, dict):
+            continue
+        handlingar = beslut.get("beslutshandling") or []
+        if isinstance(handlingar, dict):  # en ensam handling, inte i en lista som schemat anger
+            handlingar = [handlingar]
+        for handling in handlingar:
+            if not isinstance(handling, dict):
+                continue
             reference = handling.get("dokument") or {}
             documents.append({"roll": "beslutshandling", "innehall": "; ".join(handling.get("innehall") or []) or None,
                               **_document_reference(reference)})
@@ -417,8 +433,12 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
         if table is None or geometry is None or geometry.isEmpty():
             kinds = ", ".join(sorted({str((d.get("geometri") or {}).get("typ") or "okänd") for d in descriptions
                                       if isinstance(d, dict)})) or "saknas"
-            plan.warnings.append(f"Bestämmelsen {_describe(properties)} har en geometri som pluginet inte kan läsa "
-                                 f"(typ: {kinds}) och hoppades över.")
+            if table is not None and _too_small(descriptions):
+                plan.warnings.append(f"Bestämmelsen {_describe(properties)} har bara delar som är mindre än en "
+                                     f"millimeter (rester efter en digitalisering) och hoppades över.")
+            else:
+                plan.warnings.append(f"Bestämmelsen {_describe(properties)} har en geometri som pluginet inte kan "
+                                     f"läsa (typ: {kinds}) och hoppades över.")
             continue
         if table in AREA_TABLES and kind != ADMIN_TYPE:  # administrativa bestämmelser har inga värden på marken
             placed.append(_Placed(properties, geometry, extent))

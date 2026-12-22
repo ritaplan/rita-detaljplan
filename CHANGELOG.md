@@ -2,6 +2,29 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Rättat
+
+- **Delar som är mindre än en millimeter läses inte in.** NGP har planer med utfartsförbud som bara är några tusendels
+  millimeter långa, och ytor som är smala som en spricka. Det är rester efter en digitalisering. De blev ingenting när
+  leveransen avrundade till millimeter, och en bestämmelse utan geometri gick inte igenom NGP:s schema. Nu hoppas sådana
+  delar över när planen läses in. Har en bestämmelse inga andra delar hoppas den över, och importrapporten säger varför.
+- **En plan där beslutshandlingen inte ligger i en lista** kraschade importen. Nu läses den.
+- **En plan utan beslut går igenom NGP:s schema.** NGP kräver minst en beslutsinformation, också i samråd och
+  granskning när inget beslut finns än. Exporten skrev en tom lista; nu skickas ett beslut utan datum, med
+  beslutshandlingarna och bestämmelserna, som planerna i NGP har. Vid laga kraft säger kontrollen fortfarande till.
+
+### Ändrat
+
+- **Äldre planer får varningar i stället för fel** för det som ofta saknas när en plan har digitaliserats i efterhand:
+  genomförandetid (fanns inte före 1987), diarienummer och när genomförandetiden startar. En plan räknas som äldre när
+  den påbörjades före 2022, eller, om datum påbörjat saknas som i de flesta äldre planer i NGP, när den antogs eller
+  vann laga kraft före 2022. Då krävs inte heller motiv. I ett slumpat urval av 1 000 planer ur NGP ökade planerna
+  utan fel i kontrollen från 482 till 874.
+- Ändrade filer: `rita_detaljplan/core/import_ngp.py`, `rita_detaljplan/core/export_ngp.py`,
+  `rita_detaljplan/core/validation.py`, testerna för import, export och kontroll.
+
 ## [0.2.1] – användningar på olika höjd, byt till rätt variant
 
 ### Nytt

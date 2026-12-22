@@ -476,12 +476,17 @@ class DecisionExportTests(ExportCase):
         problems = CHECKER.problems(self.export())
         self.assertTrue(any("referens" in p for p in problems), problems)
 
-    def test_a_plan_without_a_decision_fails_the_schema_check_on_the_missing_decision(self):
+    def test_a_plan_without_a_decision_is_delivered_with_an_empty_one(self):
+        """NGP kräver minst en beslutsinformation, också i samråd och granskning när inget beslut finns än. Planer i
+        NGP har då en utan beslut. Vid laga kraft säger kontrollen fortfarande att beslutet saknas."""
         self.controller.set_decision({name: None for name in BESLUT})
         layer = self.layers["beslutsinformation"]
         layer.deleteFeatures([f.id() for f in layer.getFeatures()])
+        (info,) = self.decision()
+        self.assertNotIn("datumAntagande", info)
+        self.assertEqual(info["beslutshandling"][0]["innehall"], ["plankarta"], "beslutshandlingen följer med")
         problems = CHECKER.problems(self.export())
-        self.assertTrue(any("beslutsinformation" in p for p in problems), problems)
+        self.assertFalse(any("beslutsinformation" in p for p in problems), problems)
 
 
 class DecisionStorageTests(ExportCase):
