@@ -37,6 +37,8 @@ NEAR_NEW = 0.5  # m (DP-Krav-0011): planer påbörjade efter 2021
 NEAR_OLD = 2.0  # m (DP-Krav-0012): planer påbörjade före 2022
 LAGA_KRAFT = "laga kraft"
 NEW_PLAN_FROM = date(2022, 1, 1)
+# uppgifter i beslutsinformationen som en äldre plan ofta saknar (före PBL 1987 fanns ingen genomförandetid): en varning
+OLD_PLAN_MAY_LACK = ("diarienummerKommun", "genomforandetidStartar")
 
 SCHEMA_FILE = "detaljplan-4.1.json"  # Lantmäteriets schema för leveransen, i data/schemas
 SCHEMA_CODE = "JSON-schema"
@@ -215,10 +217,27 @@ def plan_started(data: PlanData) -> Optional[date]:
     return min(dates) if dates else None
 
 
+def _dates(value) -> list[date]:
+    """Datumen i ett fält som kan vara ett datum eller en lista med datum (datumLagakraft i NGP:s format)."""
+    values = value if isinstance(value, (list, tuple)) else [value]
+    return [d for d in (_to_date(v) for v in values) if d]
+
+
+def plan_decided(data: PlanData) -> Optional[date]:
+    """Tidigaste datum för antagande eller laga kraft i beslutsinformationen, om något är angivet."""
+    dates = [d for b in data.beslut for name in ("datumAntagande", "datumLagakraft") for d in _dates(b.get(name))]
+    return min(dates) if dates else None
+
+
 def is_new_plan(data: PlanData) -> bool:
-    """Planer påbörjade efter 2021-12-31 (eller utan angivet startdatum) följer de skarpare reglerna."""
+    """Planer påbörjade efter 2021-12-31 följer de skarpare reglerna. Saknas datum påbörjat räknas planen som ny, utom
+    när den antogs eller vann laga kraft före 2022: då påbörjades den uppenbarligen före (en äldre plan som digitaliserats
+    i efterhand, där datum påbörjat sällan finns)."""
     started = plan_started(data)
-    return started is None or started >= NEW_PLAN_FROM
+    if started is not None:
+        return started >= NEW_PLAN_FROM
+    decided = plan_decided(data)
+    return decided is None or decided >= NEW_PLAN_FROM
 
 
 # -- kontroller -----------------------------------------------------------------------------
@@ -263,6 +282,9 @@ def check_implementation(data: PlanData) -> list[Issue]:
     months = [m for m in months if m > 0]
     table = "detaljplan"
     if not months:
+        if not is_new_plan(data):  # före PBL 1987 fanns ingen genomförandetid, och äldre planer saknar den ofta i datan
+            return [Issue(WARNING, "", "Genomförandetid saknas. Planen är äldre (påbörjad före 2022), och planer från "
+                          "före 1987 har ingen genomförandetid alls.", table, data.plan.fid)]
         return [Issue(ERROR, "", "Genomförandetid saknas: varje detaljplan ska ha en genomförandetid (anges i planens "
                       "uppgifter).", table, data.plan.fid)]
     if any(not 60 <= m <= 180 for m in months):
@@ -646,13 +668,19 @@ def check_laga_kraft(data: PlanData) -> list[Issue]:
             issues.append(Issue(ERROR, code, f"{row.get('bestammelsekod') or 'Bestämmelsen'} saknar "
                                 "kvalitetsbeskrivning (krävs vid laga kraft).",
                                 area.table if area else "bestammelse", area.fid if area else None))
+    new = is_new_plan(data)
     for beslut in data.beslut:
         for name, label in (("diarienummerKommun", "diarienummer"), ("beslutstyp", "beslutstyp"),
                             ("datumAntagande", "datum för antagande"), ("datumLagakraft", "datum för laga kraft"),
                             ("genomforandetidStartar", "när genomförandetiden startar")):
             if _blank(beslut.get(name)):
-                issues.append(Issue(ERROR, "DP-0017", f"Beslutsinformationen saknar {label} (krävs vid laga kraft).",
-                                    "beslutsinformation"))
+                if not new and name in OLD_PLAN_MAY_LACK:
+                    issues.append(Issue(WARNING, "DP-0017", f"Beslutsinformationen saknar {label}. Planen är äldre "
+                                        "(påbörjad före 2022), och uppgiften finns ofta inte för en plan som "
+                                        "digitaliserats i efterhand.", "beslutsinformation"))
+                else:
+                    issues.append(Issue(ERROR, "DP-0017", f"Beslutsinformationen saknar {label} (krävs vid laga "
+                                        "kraft).", "beslutsinformation"))
     if data.digitising:
         issues.append(Issue(INFO, "", "Digitaliseringsläget är på: motiv till planbestämmelserna krävs inte här. NGP kräver "
                             "ändå motiv för planer påbörjade efter 2021, så stäng av läget under Planens uppgifter "

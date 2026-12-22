@@ -259,6 +259,10 @@ def plan_feature(data: PlanData) -> dict:
     documents = data.dokument
     rule_ids = [row["objektidentitet"] for row in data.rows if row.get("objektidentitet")]
     decisions = [decision_info(b, documents, rule_ids if len(data.beslut) == 1 else []) for b in data.beslut]
+    if not decisions:
+        # NGP kräver minst en beslutsinformation, också för en plan som inte har beslutats än (samråd, granskning):
+        # då en utan beslut, med beslutshandlingarna och bestämmelserna
+        decisions = [decision_info({}, documents, rule_ids)]
     properties["beslutsinformation"] = [d for d in decisions]
     description = next((d for d in documents if d.get("roll") == "planbeskrivning"), None)
     if description is not None:

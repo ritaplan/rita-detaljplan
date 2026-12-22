@@ -449,6 +449,30 @@ class LagaKraftRules(unittest.TestCase):
         old = [{**self.complete["beslut"][0], "datumPaborjat": "2019-01-01"}]
         self.assertEqual(v.check_laga_kraft(plan_data(**{**self.complete, "rows": rows, "beslut": old})), [])
 
+    def test_an_old_plan_may_lack_the_diary_number_and_the_start_of_the_implementation_time(self):
+        """Äldre planer som digitaliserats i efterhand saknar ofta uppgifterna. NGP har tagit emot dem: en varning."""
+        for name in ("diarienummerKommun", "genomforandetidStartar"):
+            old = [{**self.complete["beslut"][0], "datumPaborjat": "1975-01-01", name: None}]
+            found = v.check_laga_kraft(plan_data(**{**self.complete, "beslut": old}))
+            self.assertEqual([(i.code, i.severity) for i in found], [("DP-0017", "varning")], name)
+
+    def test_an_old_plan_still_needs_its_decision_dates(self):
+        old = [{**self.complete["beslut"][0], "datumPaborjat": "1975-01-01", "beslutstyp": None}]
+        found = v.check_laga_kraft(plan_data(**{**self.complete, "beslut": old}))
+        self.assertEqual([(i.code, i.severity) for i in found], [("DP-0017", "fel")])
+
+    def test_a_plan_without_a_start_date_that_was_adopted_before_2022_is_old(self):
+        """I NGP saknar de flesta äldre planer datum påbörjat. Antogs eller vann planen laga kraft före 2022 påbörjades
+        den uppenbarligen före, och motiv krävs inte."""
+        rows = [form_row("anvandning_yta", "use1", motiv="")]
+        old = [{**self.complete["beslut"][0], "datumPaborjat": None, "datumAntagande": "1968-05-02",
+                "datumLagakraft": ["1968-06-01"]}]
+        data = plan_data(**{**self.complete, "rows": rows, "beslut": old})
+        self.assertFalse(v.is_new_plan(data))
+        self.assertEqual(v.check_laga_kraft(data), [])
+        self.assertTrue(v.is_new_plan(plan_data(beslut=[{"datumAntagande": "2023-03-01"}])))
+        self.assertTrue(v.is_new_plan(plan_data(beslut=[{}])), "utan datum räknas planen fortfarande som ny")
+
     def test_a_missing_quality_description_on_the_plan_is_reported(self):
         for missing in ("digitaliseringsniva", "anvandbarhet"):
             plan_attrs = {**self.complete["plan_attrs"], missing: None}
@@ -720,6 +744,12 @@ class ImplementationTime(unittest.TestCase):
             (issue,) = self.check(*missing)
             self.assertEqual(issue.severity, "fel")
             self.assertIn("Genomförandetid saknas", issue.text)
+
+    def test_an_old_plan_without_implementation_time_is_a_warning(self):
+        """Före PBL 1987 fanns ingen genomförandetid."""
+        (issue,) = v.check_implementation(plan_data(beslut=[{"datumPaborjat": "1975-01-01"}]))
+        self.assertEqual(issue.severity, "varning")
+        self.assertIn("Genomförandetid saknas", issue.text)
 
     def test_five_to_fifteen_years_is_fine(self):
         for months in (60, 120, 180):
