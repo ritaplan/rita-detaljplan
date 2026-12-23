@@ -292,6 +292,8 @@ class NgpDialog(QDialog):
         self.understand.setEnabled(self.choice() == UPLOAD)
 
     def _validate(self) -> None:
+        """Kontrollen är en panel intill kartan: dialogen stängs, så att det går att rätta avvikelserna."""
+        self.reject()
         if self._open_validation is not None:
             self._open_validation()
 

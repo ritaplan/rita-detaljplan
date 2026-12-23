@@ -9,17 +9,22 @@ Pluginet har två kontroller:
 
 ## Kontrollera planen
 
-1. Klicka på **Leverans och export** (brickan med en pil uppåt).
-2. Klicka på **Kontrollera planen…** i den blå rutan överst.
-3. Gå igenom listan. Avvikelserna är uppdelade i tre slag:
+Kontrollen ligger som en **panel i nederkant** av QGIS och kan vara öppen medan du redigerar.
+
+1. Klicka på **Kontrollera planen** i verktygsfältet. Knappen finns också i den blå rutan i *Leverans och export*, som då
+   stängs.
+2. Gå igenom listan. Avvikelserna är uppdelade i tre slag:
    - **Fel** – stoppar leveransen och måste rättas.
    - **Varningar** – bör ses över, men stoppar inte.
    - **Att fylla i** – uppgifter som saknas.
-4. **Dubbelklicka** på en rad för att markera ytan och zooma till den.
+3. Klicka på **Visa nästa** för att gå till nästa rad som finns i kartan. Ytan markeras och kartan zoomar dit. Rätta
+   felet och klicka igen. Du kan också **dubbelklicka** på en rad.
+4. Har planen ändrats står det på knappen **Kontrollera igen**. Klicka på den för att läsa om listan. Du står kvar på
+   samma ställe.
 
 Kontrollen körs också automatiskt när du avslutar redigeringen. Resultatet visas då i meddelandefältet.
 
-<!-- BILD: kontrollera-planen.png | Dialogen Kontrollera planen med fel, varningar och att fylla i -->
+<!-- BILD: kontrollera-planen.png | Panelen Kontrollera planen med fel, varningar och att fylla i -->
 
 ### Byt till rätt variant
 
@@ -55,6 +60,16 @@ Bland annat:
   rapportera det gärna.
 
 Alla regler finns i [Regler från Lantmäteriets vägledning](../ngp-regler.md).
+
+## Planens bestämmelser
+
+**Planens bestämmelser** listar alla bestämmelser i planen, i samma ordning som i teckenförklaringen, med antalet ytor,
+linjer och punkter som har dem. Det är bra vid granskning.
+
+- **Klicka på en rad**, till exempel *e1*, så markeras alla ytor som har bestämmelsen och kartan zoomar till dem.
+- Överst står det som **saknar bestämmelse**.
+- **Sök** på beteckning eller text i fältet överst.
+- Listan följer planen medan du redigerar.
 
 ## Topologikontroll
 

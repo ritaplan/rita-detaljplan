@@ -429,7 +429,7 @@ class DialogTests(TopologyCase):
         dialog.hide()
 
     def test_the_button_says_when_the_plan_has_changed_since_the_check(self):
-        from rita_detaljplan.gui.topology_panel import STALE_TEXT
+        from rita_detaljplan.gui.check_panel import STALE_TEXT
         dialog = TopologyPanel(lambda tol: [], lambda changes: (0, 0), controller=self.controller)
         self.addCleanup(dialog.deleteLater)
         dialog.resize(900, 230)
@@ -1155,7 +1155,7 @@ class ToolBarTests(TopologyCase):
         from rita_detaljplan.gui.plan_toolbar import PlanToolBar
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
         self.addCleanup(self.toolbar.deleteLater)
-        self.addCleanup(self.toolbar.close_topology_panel)  # panelen hör till huvudfönstret: städas som när pluginet stängs av
+        self.addCleanup(self.toolbar.close_panels)  # panelen hör till huvudfönstret: städas som när pluginet stängs av
 
     def save(self):
         self.assertEqual(self.controller.stop_editing(save=True), [])
@@ -1194,7 +1194,7 @@ class ToolBarTests(TopologyCase):
         panel, dock = self.toolbar._topology_panel, self.toolbar._topology_dock
         self.assertIsInstance(dock, QDockWidget)
         self.assertIs(dock.widget(), panel)
-        area, added = self.iface.addDockWidget.call_args.args
+        area, added = self.iface.addTabifiedDockWidget.call_args.args[:2]
         self.assertEqual(area, Qt.DockWidgetArea.BottomDockWidgetArea)
         self.assertIs(added, dock)
         panel.tolerance.setValue(TOL)
@@ -1210,7 +1210,7 @@ class ToolBarTests(TopologyCase):
         reload_.assert_called_once()
         switcher.assert_called_once()
         self.assertIs(self.toolbar._topology_panel, panel)
-        self.assertEqual(self.iface.addDockWidget.call_count, 1)
+        self.assertEqual(self.iface.addTabifiedDockWidget.call_count, 1)
 
     def test_the_panels_buttons_start_editing_when_needed(self):
         self.save()
@@ -1246,10 +1246,10 @@ class ToolBarTests(TopologyCase):
         dock.hide()
         pump()
         self.assertTrue(preview.is_empty(), "förhandsvisningen försvinner när panelen stängs")
-        self.toolbar.close_topology_panel()
+        self.toolbar.close_panels()
         self.iface.removeDockWidget.assert_called_once_with(dock)
         self.assertIsNone(self.toolbar._topology_panel)
-        self.toolbar.close_topology_panel()  # går att anropa igen
+        self.toolbar.close_panels()  # går att anropa igen
         self.assertEqual(self.iface.removeDockWidget.call_count, 1)
 
     def test_showing_a_suggestion_selects_and_zooms_to_the_area(self):

@@ -281,7 +281,7 @@ planen bredvid de andra. Bara en plan är **aktiv** åt gången, och pluginets v
 - Den aktiva planen visas i QGIS fönstertitel och i statusraden när fler än en plan är laddad.
 - Pennan frågar vilken plan du vill redigera.
 - **Rita Detaljplan → Byt aktiv plan…** byter aktiv plan utan att börja redigera.
-- Dialogerna *Planens uppgifter*, *Topologikontroll*, *Kontrollera planen* och *Leverans och export* har en rad
+- *Planens uppgifter*, *Topologikontroll*, *Kontrollera planen* och *Leverans och export* har en rad
   **Aktiv plan** där du kan byta plan direkt.
 - **Rita Detaljplan → Stäng aktiv plan** tar bort den aktiva planens lager ur projektet. Filen eller databasen rörs
   inte.

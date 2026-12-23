@@ -27,9 +27,17 @@
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
+ "gui/check_panel.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/delivery_dialog.py": {
   "fingerprint": "6e6f9f7aa0d9c3d5",
   "lines": 3
+ },
+ "gui/dock.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
  },
  "gui/import_dialog.py": {
   "fingerprint": "2563f543ba93f045",
@@ -40,6 +48,10 @@
   "lines": 0
  },
  "gui/messages.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/overview_panel.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },

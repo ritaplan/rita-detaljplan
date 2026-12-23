@@ -13,51 +13,25 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QBrush, QColor
-from qgis.PyQt.QtWidgets import (QCheckBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QListWidget,
-                                 QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+from qgis.PyQt.QtWidgets import (QCheckBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QListWidgetItem,
+                                 QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..controller import PlanController
 from ..core import topology, validation
 from ..core.topology import Change
 from ..core.validation import EMPTY_AREA_KIND, ERROR, WARNING, Issue
 from . import theme
+from .check_panel import AGAIN_TEXT, CompactList, Notice, set_stale
 from .plan_switcher import build_plan_switcher
-from .richtext import as_text, plain
-from .validation_dialog import COLORS, MARKS
+from .richtext import as_text
+from .validation_panel import COLORS, MARKS
 
 CHANGE_KIND, FINDING_KIND, HEADER_KIND = "change", "finding", "header"
 SECTION_TITLES = {topology.TIER_AUTO: "Rättas automatiskt (högst 1 cm, säkert)",
                   topology.TIER_REVIEW: "Förslag att granska (större än 1 cm)",
                   "beslut": "Kräver ditt beslut (görs inte automatiskt)"}
-STALE_TEXT = "Kontrollera igen (planen har ändrats)"
-LIST_HINT = QSize(320, 54)  # listans önskade storlek: låg, så att panelen öppnas tajt (man kan dra den högre)
-
-
-class _CompactList(QListWidget):
-    """En lista som inte ber om mer plats än den behöver för några rader: QListWidget vill annars vara nästan 200
-    bildpunkter hög, vilket gör panelen onödigt hög från början. Den växer ändå när panelen dras högre."""
-
-    def sizeHint(self) -> QSize:  # noqa: N802 - Qt-namn
-        return LIST_HINT
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(120, 40)
-
-
-class _Notice(QLabel):
-    """Resultatraden: syns bara när den har text, så att den inte tar plats i en tajt panel."""
-
-    def __init__(self):
-        super().__init__()
-        plain(self)
-        self.setWordWrap(True)
-        self.setVisible(False)
-
-    def setText(self, text: str) -> None:  # noqa: N802 - Qt-namn
-        super().setText(text)
-        self.setVisible(bool(text))
 
 
 class TopologyPanel(QWidget):
@@ -100,9 +74,9 @@ class TopologyPanel(QWidget):
         self.tolerance.setValue(topology.DEFAULT_TOLERANCE)
         self.tolerance.setToolTip("Största avstånd som räknas som ett glapp eller en avvikelse. Större avstånd ses "
                                   "som avsiktliga och lämnas orörda.")
-        self.btn_again = QPushButton("Kontrollera igen")
-        self.result = _Notice()
-        self.list = _CompactList()
+        self.btn_again = QPushButton(AGAIN_TEXT)
+        self.result = Notice()
+        self.list = CompactList()
         self.list.setWordWrap(True)
         self.btn_all = QPushButton("Markera alla")
         self.btn_none = QPushButton("Avmarkera alla")
@@ -193,13 +167,11 @@ class TopologyPanel(QWidget):
     def _mark_stale(self) -> None:
         """Planen har ändrats efter kontrollen (man ritar eller redigerar medan panelen är öppen)."""
         if not self._busy and self.isVisible():
-            self.btn_again.setText(STALE_TEXT)
-            self.btn_again.setStyleSheet("font-weight: bold; " + theme.text_style("warning"))
+            set_stale(self.btn_again, True)
 
     # -- listan ---------------------------------------------------------------------------
     def reload(self) -> None:
-        self.btn_again.setText("Kontrollera igen")
-        self.btn_again.setStyleSheet("")
+        set_stale(self.btn_again, False)
         self.changes = self._analyze(self.tolerance.value())
         self.findings = self._findings() if self._findings is not None else []
         by_area: dict[tuple, list[Change]] = {}

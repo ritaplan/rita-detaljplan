@@ -112,7 +112,9 @@ Pluginet har två verktygsfält. Knapparna visas som ikoner; håll muspekaren ö
 | Importera geometrier | Hämtar geometrier från ett annat lager eller en fil. | [Rita planen](rita-planen.md#importera-geometrier) |
 | Planbestämmelser / Kopiera bestämmelser | Ger ytorna bestämmelser. | [Bestämmelser](bestammelser.md) |
 | Planens uppgifter | Namn, syfte, status, beslut, handlingar och checklista. | [Planens uppgifter](planens-uppgifter.md) |
+| Kontrollera planen | Granskar planen mot Lantmäteriets regler, i en panel där du går från fel till fel. | [Kontrollera planen](kontrollera.md) |
 | Topologikontroll | Hittar och rättar små glapp och brytpunkter. | [Kontrollera planen](kontrollera.md) |
+| Planens bestämmelser | Listar bestämmelserna och visar var i kartan de finns. | [Kontrollera planen](kontrollera.md#planens-bestämmelser) |
 | Leverans och export | Leverera till NGP, spara som JSON eller skapa arkivpaket. | [Leverera](leverera.md) |
 | Tagga planbeskrivning | Taggar planbeskrivningen i Word. | [Tagga planbeskrivning](tagga-planbeskrivning.md) |
 | Databashanteraren | Öppnar, importerar och exporterar planer i en PostGIS-databas. | [Lagring](lagring.md#importera-och-exportera-planer) |

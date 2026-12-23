@@ -13,10 +13,11 @@ from plan_case import HAVE_QGIS, INSIDE, LEFT, PLAN, RIGHT, PlanCase, filled, pi
 
 if HAVE_QGIS:
     from qgis.core import QgsGeometry
+    from qgis.PyQt.QtWidgets import QMessageBox
     from rita_detaljplan.core import bestammelse as bm
     from rita_detaljplan.core import validation as v
     from rita_detaljplan.core.validation import Area, Issue, PlanData
-    from rita_detaljplan.gui.validation_dialog import ValidationDialog
+    from rita_detaljplan.gui.validation_panel import ValidationPanel
     from test_toolbar import GuiCase
 
 GOOD_PLAN = {"kommun": "Eskilstuna", "namn": "Kv Väktaren", "syfte": "Bostäder", "status": "påbörjad",
@@ -575,13 +576,13 @@ class DialogTests(GuiCase):
             self.calls.append(1)
             return list(issues)
 
-        dialog = ValidationDialog(run, self.shown.append, controller=controller)
+        dialog = ValidationPanel(run, self.shown.append, controller=controller)
         self.addCleanup(dialog.deleteLater)
         return dialog
 
     def test_no_plan_switcher_with_only_one_plan_loaded(self):
         dialog = self.make([], controller=self.controller)
-        self.assertEqual(dialog.layout().itemAt(0).widget(), dialog.summary, "ingen växlarrad när det bara finns en")
+        self.assertIs(dialog.layout().itemAt(0).layout(), dialog.top_row, "ingen växlarrad när det bara finns en")
 
     def test_switching_the_active_plan_reruns_the_check_for_the_new_one(self):
         from qgis.core import QgsProject
@@ -632,6 +633,24 @@ class DialogTests(GuiCase):
         dialog.show_selected()
         self.assertEqual(len(self.shown), 1)
 
+    def test_next_steps_through_what_is_in_the_map_and_starts_over(self):
+        dialog = self.make(self.ISSUES)
+        for _ in range(3):
+            dialog.btn_next.click()
+        self.assertEqual(self.shown, [self.ISSUES[0], self.ISSUES[1], self.ISSUES[0]])
+
+    def test_after_a_fixed_issue_the_next_one_takes_its_place(self):
+        issues = list(self.ISSUES)
+        dialog = self.make(issues)
+        dialog._run = lambda: issues
+        dialog.btn_next.click()
+        del issues[0]
+        dialog.reload()
+        self.assertEqual(dialog.selected_issue(), self.ISSUES[1])
+        dialog.btn_next.click()
+        self.assertEqual(self.shown[-1], self.ISSUES[1], "raden som ryckte fram hoppas inte över")
+        self.assertEqual(len(self.shown), 2)
+
     def test_check_again_runs_the_validation_again(self):
         dialog = self.make(self.ISSUES)
         self.assertEqual(len(self.calls), 1)
@@ -654,8 +673,8 @@ class ToolBarValidationTests(GuiCase):
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
         self.addCleanup(self.toolbar.deleteLater)
 
-    def test_the_validation_is_opened_from_the_ngp_dialog_not_from_the_toolbar(self):
-        self.assertFalse(hasattr(self.toolbar, "act_validate"))
+    def test_the_validation_is_opened_from_the_toolbar_and_the_ngp_dialog(self):
+        self.assertFalse(self.toolbar.act_validate.isEnabled(), "inget planområde än")
         self.toolbar.start()
         self.draw("detaljplan", PLAN)
         pump()
@@ -663,16 +682,37 @@ class ToolBarValidationTests(GuiCase):
             dialog_cls.return_value.exec.return_value = False
             self.toolbar.deliver()
         self.assertEqual(dialog_cls.call_args.args[4], self.toolbar.validate)
+        self.assertTrue(self.toolbar.act_validate.isEnabled())
 
-    def test_validate_opens_the_dialog_with_the_result_of_the_check(self):
+    def open_panel(self):
         self.toolbar.start()
         self.draw("detaljplan", PLAN)
+        pump(.1)
+        self.toolbar.act_validate.trigger()
+        self.addCleanup(self.toolbar.close_panels)
         pump()
-        with mock.patch("rita_detaljplan.gui.plan_toolbar.ValidationDialog") as dialog_cls:
-            self.toolbar.validate()
-        run = dialog_cls.call_args.args[0]
-        self.assertIn("DP-0002", [i.code for i in run()])
-        dialog_cls.return_value.exec.assert_called_once()
+        return self.toolbar._validation_panel
+
+    def test_validate_opens_a_panel_that_does_not_block_the_map(self):
+        panel = self.open_panel()
+        dock = self.toolbar._validation_dock
+        self.assertIs(dock.widget(), panel)
+        self.assertIs(self.iface.addTabifiedDockWidget.call_args.args[1], dock)
+        self.assertIn("DP-0002", [i.code for i in panel.issues])
+        self.toolbar.validate()
+        self.assertIs(self.toolbar._validation_panel, panel, "samma panel läses om")
+
+    def test_the_panel_says_when_the_plan_has_changed_and_is_read_again_when_it_is_saved(self):
+        panel = self.open_panel()
+        self.assertEqual(panel.btn_again.text(), "Kontrollera igen")
+        self.draw("anvandning_yta", LEFT)
+        pump()
+        self.assertIn("planen har ändrats", panel.btn_again.text())
+        with mock.patch.object(self.toolbar, "_ask_save", return_value=QMessageBox.StandardButton.Save):
+            self.toolbar.stop()
+        self.assertEqual(self.layers["anvandning_yta"].featureCount(), 1)
+        table = [i for i in panel.issues if i.table == "anvandning_yta"]
+        self.assertTrue(table and all(i.fid > 0 for i in table), "objektens nya id efter sparandet")
 
     def test_showing_an_issue_selects_activates_and_zooms(self):
         self.toolbar.start()

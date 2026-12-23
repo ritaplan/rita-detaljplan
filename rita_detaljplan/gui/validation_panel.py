@@ -1,24 +1,22 @@
-"""Dialogen "Kontrollera planen": avvikelser mot Lantmäteriets regler, med val att visa dem i kartan."""
+"""Panelen "Kontrollera planen": avvikelser mot Lantmäteriets regler, med val att visa dem i kartan och att byta en
+bestämmelse till rätt variant. Den ligger i nederkant av QGIS och kan vara öppen medan man rättar (se ``CheckPanel``)."""
 from __future__ import annotations
 
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget,
-                                 QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout)
+from qgis.PyQt.QtWidgets import QMessageBox, QPushButton, QWidget
 
 from ..controller import PlanController
 from ..core import validation
 from ..core.assignments import AssignmentError
 from ..core.validation import ERROR, INFO, WARNING, WRONG_FORM_KIND, Issue
 from ..core.variants import Swap
-from . import theme
+from .check_panel import CheckPanel
 from .plan_switcher import build_plan_switcher
 
 MARKS = {ERROR: "✘", WARNING: "▲", INFO: "•"}
 COLORS = {ERROR: "error", WARNING: "warning", INFO: "muted"}
-NOTE = ("Fel stoppar leveransen till NGP. Varningar ger en varning hos NGP eller bör ses över. "
-        "Dubbelklicka på en rad för att visa ytan i kartan.")
 MAX_LINES = 15  # så många bestämmelser räknas upp innan man byter alla
 
 
@@ -27,106 +25,73 @@ def _short(text: str) -> str:
     return text if len(text) <= 60 else text[:57].rstrip() + "…"
 
 
-class ValidationDialog(QDialog):
+class ValidationPanel(CheckPanel):
+    FILTERS = ((ERROR, "Fel"), (WARNING, "Varningar"), (INFO, "Att fylla i"))
+
     def __init__(self, run: Callable[[], list[Issue]], show: Callable[[Issue], None], parent=None, *,
                  controller: Optional[PlanController] = None, find_swaps: Optional[Callable[[], list[Swap]]] = None,
                  apply_swaps: Optional[Callable[[list[Swap]], tuple[int, list[str]]]] = None):
         """``find_swaps`` och ``apply_swaps``: bestämmelser för fel användningsform som har en exakt motsvarighet för rätt
         form, och det som byter dem (se ``core.variants``). Utan dem visas inte knapparna."""
-        super().__init__(parent)
-        self.setWindowTitle("Kontrollera planen")
-        self.setMinimumSize(560, 420)
-        self._run = run
-        self._show = show
+        super().__init__(run, show, parent)
         self._find_swaps, self._apply_swaps = find_swaps, apply_swaps
-        self.issues: list[Issue] = []
+        self._controller = controller
+        self._switcher: Optional[QWidget] = None
         self.swaps: dict[tuple, list[Swap]] = {}  # (tabell, yta) -> byten som går att göra
-        self._switcher = build_plan_switcher(controller, self.reload, self) if controller is not None else None
-
-        self.summary = QLabel()
-        self.summary.setStyleSheet("font-weight: bold;")
-        note = QLabel(NOTE)
-        note.setWordWrap(True)
-        theme.mute(note)
-        self.filters = {}
-        filter_row = QHBoxLayout()
-        for severity, label in ((ERROR, "Fel"), (WARNING, "Varningar"), (INFO, "Att fylla i")):
-            box = QCheckBox(label)
-            box.setChecked(True)
-            box.toggled.connect(self._fill)
-            self.filters[severity] = box
-            filter_row.addWidget(box)
-        filter_row.addStretch(1)
-        self.list = QListWidget()
-        self.list.setWordWrap(True)
-        self.list.itemDoubleClicked.connect(lambda *_: self.show_selected())
-        self.list.itemSelectionChanged.connect(self._update_buttons)
-        self.btn_show = QPushButton("Visa i kartan")
-        self.btn_show.clicked.connect(self.show_selected)
-        self.btn_again = QPushButton("Kontrollera igen")
-        self.btn_again.clicked.connect(self.reload)
+        self.filters[ERROR].setToolTip("Fel stoppar leveransen till NGP.")
+        self.filters[WARNING].setToolTip("Varningar ger en varning hos NGP eller bör ses över.")
         self.btn_swap = QPushButton("Byt till rätt variant")
         self.btn_swap.clicked.connect(self.swap_selected)
         self.btn_swap_all = QPushButton()
         self.btn_swap_all.clicked.connect(self.swap_all)
-        self.swap_note = QLabel()
-        self.swap_note.setWordWrap(True)
-        swap_row = QHBoxLayout()
-        swap_row.addWidget(self.btn_swap)
-        swap_row.addWidget(self.btn_swap_all)
-        swap_row.addWidget(self.swap_note, 1)
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.btn_show)
-        buttons.addWidget(self.btn_again)
-        buttons.addStretch(1)
-        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        close.button(QDialogButtonBox.StandardButton.Close).setText("Stäng")
-        close.rejected.connect(self.reject)
-        buttons.addWidget(close)
-
-        layout = QVBoxLayout(self)
-        if self._switcher is not None:
-            layout.addWidget(self._switcher)
-        layout.addWidget(self.summary)
-        layout.addWidget(note)
-        layout.addLayout(filter_row)
-        layout.addWidget(self.list, 1)
-        layout.addLayout(swap_row)
-        layout.addLayout(buttons)
+        self.column.insertWidget(2, self.btn_swap)
+        self.column.insertWidget(3, self.btn_swap_all)
+        self.rebuild_switcher()
+        if controller is not None:
+            controller.changed.connect(self.mark_stale)
         self.reload()
 
+    def rebuild_switcher(self) -> None:
+        """Raden för att byta aktiv plan (bara när fler än en plan är laddad). Byggs om varje gång panelen öppnas, eftersom
+        planer kan ha lagts till eller tagits bort sedan sist."""
+        if self._switcher is not None:
+            self.panel_layout.removeWidget(self._switcher)
+            self._switcher.deleteLater()
+            self._switcher = None
+        if self._controller is not None:
+            self._switcher = build_plan_switcher(self._controller, self.reload, self)
+            if self._switcher is not None:
+                self.panel_layout.insertWidget(0, self._switcher)
+
     def reload(self) -> None:
-        self.issues = self._run()
         self.swaps = {}
-        self.swap_note.clear()
+        super().reload()
         if self._find_swaps is not None and any(i.kind == WRONG_FORM_KIND for i in self.issues):
             for swap in self._find_swaps():
                 self.swaps.setdefault((swap.table, swap.fid), []).append(swap)
-        self._fill()
+            self._fill()
 
-    def _fill(self, *_) -> None:
-        self.list.clear()
-        self.summary.setText(validation.summary(self.issues))
-        for issue in self.issues:
-            if not self.filters[issue.severity].isChecked():
-                continue
-            code = f"[{issue.code}] " if issue.code else ""
-            item = QListWidgetItem(f"{MARKS[issue.severity]}  {issue.where}: {code}{issue.text}{self._swap_text(issue)}")
-            item.setForeground(theme.brush(COLORS[issue.severity]))
-            item.setData(Qt.ItemDataRole.UserRole, issue)
-            self.list.addItem(item)
-        self._update_buttons()
+    def summary_text(self) -> str:
+        return validation.summary(self.issues)
 
-    def selected_issue(self) -> Optional[Issue]:
-        item = self.list.currentItem()
-        return item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+    def severity(self, issue: Issue) -> str:
+        return issue.severity
+
+    def text(self, issue: Issue) -> str:
+        code = f"[{issue.code}] " if issue.code else ""
+        return f"{MARKS[issue.severity]}  {issue.where}: {code}{issue.text}{self._swap_text(issue)}"
+
+    def colour(self, issue: Issue) -> str:
+        return COLORS[issue.severity]
+
+    def locatable(self, issue: Issue) -> bool:
+        return issue.locatable
 
     def _update_buttons(self) -> None:
-        issue = self.selected_issue()
-        self.btn_show.setEnabled(issue is not None and issue.locatable)
+        super()._update_buttons()
         count = sum(len(found) for found in self.swaps.values())
         self.btn_swap.setVisible(count > 0)
-        self.btn_swap.setEnabled(bool(self._swaps_for(issue)))
+        self.btn_swap.setEnabled(bool(self._swaps_for(self.selected_issue())))
         self.btn_swap_all.setVisible(count > 1)
         self.btn_swap_all.setText(f"Byt alla ({count})…")
 
@@ -174,18 +139,16 @@ class ValidationDialog(QDialog):
     def _swap(self, found: list[Swap]) -> None:
         if not found or self._apply_swaps is None:
             return
+        self._busy = True
         try:
             done, problems = self._apply_swaps(found)
         except AssignmentError as exc:
-            self.swap_note.setText(str(exc))
+            self.result.setText(str(exc))
             return
+        finally:
+            self._busy = False
         self.reload()
         text = f"{done} {'bestämmelse bytt' if done == 1 else 'bestämmelser bytta'}. Avsluta redigeringen för att spara."
         if problems:
             text += f" {len(problems)} kunde inte bytas: {problems[0]}"
-        self.swap_note.setText(text)
-
-    def show_selected(self) -> None:
-        issue = self.selected_issue()
-        if issue is not None and issue.locatable:
-            self._show(issue)
+        self.result.setText(text)

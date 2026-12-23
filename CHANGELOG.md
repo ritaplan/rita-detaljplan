@@ -10,6 +10,14 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   Bestämmelsen kunde därför ligga kvar på ytan efter Ctrl+Z. De nya knapparna Ångra och Gör om i
   verktygsfältet tar tillbaka allt som hörde till åtgärden, i alla lager. Ctrl+Z och Ctrl+Skift+Z gör samma sak när ett av planens lager är valt.
   Det som är sparat går inte att ångra.
+- **Kontrollera planen är en panel med egen knapp.** Den låste tidigare kartan, så att den måste stängas för varje fel
+  man ville rätta. Nu ligger den i nederkant och kan vara öppen medan du redigerar. **Visa nästa** går till nästa fel i
+  kartan, och panelen säger till när planen har ändrats sedan kontrollen.
+- **Planens bestämmelser.** En ny panel listar alla bestämmelser i planen med antalet ytor. Klicka på en, till exempel
+  *e1*, så markeras alla ytor som har den och kartan zoomar dit. Överst står det som saknar bestämmelse.
+- Ändrade filer: `gui/validation_panel.py` (tidigare `validation_dialog.py`), `gui/topology_panel.py`,
+  `gui/plan_toolbar.py`, `gui/ngp_dialog.py`, `core/overview.py` (ny) samt `gui/dock.py`, `gui/check_panel.py` och
+  `gui/overview_panel.py` (nya, gemensamma för båda pluginen), tester och handboken.
 
 ### Rättat
 
