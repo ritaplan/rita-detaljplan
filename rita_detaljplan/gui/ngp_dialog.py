@@ -20,6 +20,7 @@ from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButton
 
 from ..controller import PlanController
 from ..core.ngp_client import NgpConfig
+from . import theme
 from .delivery_dialog import confirmation_text
 from .plan_switcher import build_plan_switcher
 from .richtext import esc, plain
@@ -28,7 +29,7 @@ ICONS = Path(__file__).resolve().parent.parent / "icons"
 UPLOAD, FILE, ARCHIVE = "upload", "file", "archive"
 GOOD, WARNING, ERROR = "good", "warning", "error"  # kontrollens resultat
 # tecken och färg för resultatet
-MARKS = {GOOD: ("✔", "#1b7f3b"), WARNING: ("▲", "#b06e00"), ERROR: ("✘", "#b3261e")}
+MARKS = {GOOD: ("✔", "good"), WARNING: ("▲", "warning"), ERROR: ("✘", "error")}
 # kontrollen är inte ett av alternativen och får inte se ut som ett valt kort (blå ram): en grå ruta med en bred kant i
 # resultatets färg (genomskinlig, så att den fungerar i ljust och mörkt tema)
 CHECK_BOX_STYLE = """
@@ -43,7 +44,6 @@ QFrame#choiceCard { border: 1px solid rgba(128, 128, 128, 100); border-radius: 6
 QFrame#choiceCard:hover { border-color: rgba(30, 110, 200, 170); }
 QFrame#choiceCard[chosen="true"] { border: 2px solid rgba(30, 110, 200, 220); background-color: rgba(30, 110, 200, 22); }
 QFrame#choiceCard[available="false"] { background-color: rgba(128, 128, 128, 18); }
-QLabel#muted { color: palette(placeholder-text); }
 """
 ICON_SIZE = 28
 
@@ -111,7 +111,7 @@ class ChoiceCard(QFrame):
 def _muted(text: str = "") -> QLabel:
     """Förklarande text i dämpad färg."""
     label = QLabel(text)
-    label.setObjectName("muted")
+    theme.mute(label)
     label.setWordWrap(True)
     font = label.font()
     font.setPointSizeF(max(font.pointSizeF() - 1, 7))  # något mindre än rubriken
@@ -159,7 +159,7 @@ class NgpDialog(QDialog):
         self.upload_info.setTextFormat(Qt.TextFormat.RichText)
         self.problems = plain(QLabel())
         self.problems.setWordWrap(True)
-        self.problems.setStyleSheet("color: #b3261e;")
+        self.problems.setStyleSheet(theme.text_style("error"))
         self.btn_settings = QPushButton("Inställningar…")
         self.btn_settings.clicked.connect(self._settings)
         self.understand = QCheckBox("Jag förstår att en godkänd plan publiceras i produktionsmiljön")
@@ -247,7 +247,7 @@ class NgpDialog(QDialog):
         result = ERROR if request.errors else WARNING if request.warnings else GOOD
         mark, colour = MARKS[result]
         self.check_mark.setText(mark)
-        self.check_mark.setStyleSheet(f"color: {colour}; font-size: 18px; font-weight: bold; min-width: 20px;")
+        self.check_mark.setStyleSheet(f"color: {theme.colour(colour)}; font-size: 18px; font-weight: bold; min-width: 20px;")
         self.check_box.setStyleSheet(CHECK_BOX_STYLE % CHECK_COLOURS[result])
         problems = self.upload_problems()
         can_upload = not problems

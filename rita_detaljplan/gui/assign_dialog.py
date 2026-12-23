@@ -29,6 +29,7 @@ from ..core import assignments
 from ..core import bestammelse as bm
 from ..core import catalog as cat
 from ..core import rows, settings
+from . import theme
 from .bestammelse_dialog import BestammelseDialog
 from .height_dialog import HeightDialog
 from .quality_panel import QualityDialog
@@ -36,7 +37,6 @@ from .regulates_dialog import RegulatesPlanDialog
 from .richtext import as_text, plain
 from .variable_form import VariableForm
 
-_ERROR_STYLE = "color: #b00020;"
 
 
 def entry_text(entry: cat.CatalogEntry) -> str:
@@ -166,10 +166,10 @@ class AssignDialog(QDialog):
         self.variables = VariableForm()
         self.filter_note = plain(QLabel())
         self.filter_note.setWordWrap(True)
-        self.filter_note.setEnabled(False)
+        theme.mute(self.filter_note)
         self.info = plain(QLabel())
         self.info.setWordWrap(True)
-        self.info.setEnabled(False)
+        theme.mute(self.info)
         self.btn_add = QPushButton("Lägg till")
         self.btn_add.setDefault(True)
         self.btn_details = QPushButton("Anpassa formulering…")
@@ -196,10 +196,10 @@ class AssignDialog(QDialog):
 
         self.problems = plain(QLabel())
         self.problems.setWordWrap(True)
-        self.problems.setStyleSheet(_ERROR_STYLE)
+        self.problems.setStyleSheet(theme.text_style("error"))
         self.notice = plain(QLabel())
         self.notice.setWordWrap(True)
-        self.notice.setEnabled(False)
+        theme.mute(self.notice)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.buttons.button(QDialogButtonBox.StandardButton.Close).setText("Klar")
         self.buttons.rejected.connect(self.accept)
@@ -391,7 +391,7 @@ class AssignDialog(QDialog):
         font.setItalic(level == 1)
         item.setFont(font)
         if level == 0:
-            item.setBackground(QBrush(QColor(225, 232, 240)))
+            item.setBackground(QBrush(QColor(90, 140, 200, 60)))  # genomskinlig: passar båda teman
         item.setData(text, Qt.ItemDataRole.ToolTipRole)
 
     def combo_index(self, entry: cat.CatalogEntry) -> int:

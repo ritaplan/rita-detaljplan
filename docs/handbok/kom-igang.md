@@ -107,6 +107,7 @@ Pluginet har två verktygsfält. Knapparna visas som ikoner; håll muspekaren ö
 | Ny detaljplan / Öppna | Skapar eller öppnar en plan. | [Lagring](lagring.md) |
 | **Pennan** – Börja rita planbestämmelser | Öppnar alla planlager för redigering. | [Rita planen](rita-planen.md) |
 | **Disketten** – Avsluta redigering | Avslutar och frågar om ändringarna ska sparas. | [Rita planen](rita-planen.md) |
+| **Ångra** / **Gör om** | Tar tillbaka det senaste du gjorde, i alla lager det ändrade. | [Rita planen](rita-planen.md#ångra) |
 | Ritknappar | Planområde, användning, egenskap, sekundär egenskap, egenskapslinje, egenskapspunkt och hjälplager. | [Rita planen](rita-planen.md) |
 | Importera geometrier | Hämtar geometrier från ett annat lager eller en fil. | [Rita planen](rita-planen.md#importera-geometrier) |
 | Planbestämmelser / Kopiera bestämmelser | Ger ytorna bestämmelser. | [Bestämmelser](bestammelser.md) |

@@ -18,9 +18,11 @@ from qgis.PyQt.QtWidgets import (
 
 from ..controller import PlanController
 from ..core import codelists as cl
+from . import theme
 
-_MISSING = "#b00020"
-_STAR = f" <span style='color:{_MISSING}'>*</span>"
+
+def _star() -> str:
+    return f" <span style='color:{theme.colour('error')}'>*</span>"
 
 
 def _combo(values: tuple[str, ...]) -> QComboBox:
@@ -47,17 +49,17 @@ class QualityPanel(QWidget):
         self.beskrivning_anvandbarhet.setPlaceholderText("Fritext, t.ex. varför tillförlitligheten är låg")
 
         form = QFormLayout()
-        form.addRow("Digitaliseringsnivå" + _STAR, self.digitaliseringsniva)
+        form.addRow("Digitaliseringsnivå" + _star(), self.digitaliseringsniva)
         form.addRow("Beskrivning av nivå", self.beskrivning_niva)
         form.addRow("", self.korrigerade_granser)
         form.addRow("", self.kontrollerat)
-        form.addRow("Användbarhet" + _STAR, self.anvandbarhet)
+        form.addRow("Användbarhet" + _star(), self.anvandbarhet)
         form.addRow("Beskrivning av användbarhet", self.beskrivning_anvandbarhet)
-        hint = QLabel(f"Fält markerade med <span style='color:{_MISSING}'>*</span> krävs vid laga kraft "
+        hint = QLabel(f"Fält markerade med <span style='color:{theme.colour('error')}'>*</span> krävs vid laga kraft "
                       "(kvalitetsbeskrivning och användbarhet enligt Nationell informationsspecifikation "
                       "Detaljplan 4.1).")
         hint.setWordWrap(True)
-        hint.setEnabled(False)
+        theme.mute(hint)
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(hint)

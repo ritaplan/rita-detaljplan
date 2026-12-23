@@ -22,13 +22,14 @@ from qgis.PyQt.QtGui import QCursor
 from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QDockWidget, QFileDialog, QMenu, QMessageBox, QToolBar, QToolButton,
                                  QWidget)
 
-from ..controller import (HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, PLAN_LAYER, Candidate,
+from ..controller import (EDIT_TABLES, HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, PLAN_LAYER, Candidate,
                           PlanController)
 from ..core import catalog as cat
 from ..core import checkout as co
 from ..core import export_ngp, kommuner, settings, validation
 from ..core import ngp_client as ngp
-from ..core.project import collapse_plan_group, find_plan_group, plan_groups
+from ..core.undo import UndoHistory
+from ..core.project import collapse_plan_group, find_plan_group, plan_groups, table_of
 from .assign_dialog import AssignDialog
 from .assign_tool import AssignTool
 from .copy_tool import CopyTool
@@ -42,6 +43,7 @@ from .messages import push
 from .select_tool import SelectTool
 from .topology_panel import TopologyPanel
 from .topology_preview import TopologyPreview
+from .undo_actions import UndoActions
 from .validation_dialog import ValidationDialog
 
 ICONS = Path(__file__).resolve().parent.parent / "icons"
@@ -186,6 +188,13 @@ class PlanToolBar(QToolBar):
         self.act_stop.setToolTip(STOP_TIP)
         self.addAction(self.act_start)
         self.addAction(self.act_stop)
+        # reglerna reagerar inte på det som ångras: planen ska bli precis som den var
+        self.history = UndoHistory(around=controller.unruled, parent=self)
+        self.undo_actions = UndoActions(iface, self.history, self._plan_key, self._report, self)
+        self.act_undo, self.act_redo = self.undo_actions.act_undo, self.undo_actions.act_redo
+        self.addAction(self.act_undo)
+        self.addAction(self.act_redo)
+        self.history.changed.connect(self.refresh)
         self.act_info = QAction(icon("info.svg"), "Planens uppgifter", self)
         self.act_info.setToolTip(INFO_TIP)
         self.addAction(self.act_info)
@@ -390,6 +399,24 @@ class PlanToolBar(QToolBar):
 
         self.refresh()
 
+    # -- ångra -------------------------------------------------------------------------
+    def _plan_key(self) -> Optional[str]:
+        """Den aktiva planens nyckel i historiken: planområdets lager."""
+        layer = self.controller.layer(PLAN_LAYER)
+        return layer.id() if layer is not None else None
+
+    def _watch_layers(self) -> None:
+        """Historiken följer lagren i alla laddade planer, så att den finns kvar när man byter aktiv plan."""
+        plans = {}
+        for group in plan_groups(self.controller.project):
+            layers = [node.layer() for node in group.findLayers()
+                      if node.layer() is not None and table_of(node.layer()) in EDIT_TABLES]
+            key = next((layer.id() for layer in layers if table_of(layer) == PLAN_LAYER), None)
+            if key is not None:
+                plans[key] = layers
+        self.history.watch(plans)
+        self.undo_actions.refresh()
+
     # -- meddelanden ------------------------------------------------------------------
     def _report(self, text: str, warning: bool = False):
         push(self.iface.messageBar(), "Rita Detaljplan", text,
@@ -404,7 +431,8 @@ class PlanToolBar(QToolBar):
         """Verktygsradens egna åtgärder med det namn de visas under i QGIS kortkommandodialog."""
         named = [("Ny detaljplan", self.act_new), ("Öppna detaljplan", self.act_open),
                  ("Checka ut / checka in", self.act_checkout), ("Börja rita planbestämmelser", self.act_start),
-                 ("Avsluta redigering", self.act_stop), ("Planens uppgifter", self.act_info),
+                 ("Avsluta redigering", self.act_stop), ("Ångra", self.act_undo), ("Gör om", self.act_redo),
+                 ("Planens uppgifter", self.act_info),
                  ("Topologikontroll", self.act_topology), ("Leverans och export", self.act_deliver),
                  ("Tagga planbeskrivning", self.act_planbeskrivning), ("Markera", self.act_select),
                  ("Avmarkera alla", self.act_deselect), ("Text", self.act_label), ("Dölj texter", self.act_hide_labels)]
@@ -467,6 +495,7 @@ class PlanToolBar(QToolBar):
             return
         self._refresh_pending = False
         self._refresh_icon_size()
+        self._watch_layers()
         has_plan = self.has_plan()
         where = co.state(self.controller.project) if has_plan else co.FILE
         if where == co.DATABASE:

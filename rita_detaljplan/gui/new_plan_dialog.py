@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
 
 from ..core import catalog as cat
 from ..core import geopackage, storage
+from . import theme
 from .kommun_combo import KommunCombo
 
 
@@ -86,7 +87,7 @@ class NewPlanDialog(QDialog):
         self._plan_edited = False
         self.postgis_note = QLabel()
         self.postgis_note.setWordWrap(True)
-        self.postgis_note.setEnabled(False)
+        theme.mute(self.postgis_note)
         names = sorted(storage.postgis_connections())
         for name in names:
             self.connection.addItem(name, name)

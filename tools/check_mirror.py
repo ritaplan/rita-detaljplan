@@ -26,6 +26,7 @@ BASELINE = Path(__file__).resolve().parent / "mirror_baseline.json"
 # filer som finns i båda pluginen med nästan samma innehåll, relativt pluginmappen
 MIRRORED = (
     "core/archive.py", "core/ngp_client.py", "core/kommuner.py", "core/importer.py", "core/schemakontroll.py",
+    "core/undo.py", "gui/theme.py", "gui/undo_actions.py",
     "gui/messages.py", "gui/kommun_combo.py", "gui/delivery_dialog.py", "gui/about_dialog.py",
     "gui/settings_dialog.py", "gui/import_dialog.py",
 )

@@ -33,6 +33,7 @@ from ..controller import PlanController
 from ..core import codelists as cl
 from ..core import requirements, settings
 from ..core.project import restyle
+from . import theme
 from .decision_dialog import DecisionPanel
 from .kommun_combo import KommunCombo
 from .motive_tab import MotiveTab
@@ -43,17 +44,15 @@ from .richtext import esc
 
 SYFTE_MAX = 4000  # fältlängd enligt specifikationen
 _REQUIRED = {key for key, _ in requirements.REQUIRED_PLAN_FIELDS} | {"genomforandetid", "datumPaborjat"}
-_OK, _MISSING = "#1b7f3b", "#b00020"
-_REQUIRED_BG = "#fff3cd"  # gult: rutan är obligatorisk och tom
 
 
 def _label(text: str, key: str) -> str:
-    return f"{text} <span style='color:{_MISSING}'>*</span>" if key in _REQUIRED else text
+    return f"{text} <span style='color:{theme.colour('error')}'>*</span>" if key in _REQUIRED else text
 
 
 def mark_required(widget, missing: bool) -> None:
     """Gul bakgrund på en ruta som är obligatorisk och just nu tom."""
-    widget.setStyleSheet(f"background-color: {_REQUIRED_BG};" if missing else "")
+    widget.setStyleSheet(theme.required_style() if missing else "")
 
 
 class PlanInfoDialog(QDialog):
@@ -72,7 +71,7 @@ class PlanInfoDialog(QDialog):
         self.syfte.setPlaceholderText("Vad detaljplanen ska möjliggöra och hur den förhåller sig till platsen")
         self.syfte.setFixedHeight(3 * self.syfte.fontMetrics().lineSpacing() + 14)  # tre rader; längre text rullas
         self.syfte_count = QLabel()
-        self.syfte_count.setEnabled(False)
+        theme.mute(self.syfte_count)
         self.status = QComboBox()
         self.status.addItems(cl.PLANSTATUS)
         self.typ = QComboBox()
@@ -101,11 +100,11 @@ class PlanInfoDialog(QDialog):
             self.scale.addItem(settings.scale_text(value), value)
         self.set_scale(settings.reference_scale())
         self.scale_error = QLabel()
-        self.scale_error.setStyleSheet(f"color: {_MISSING};")
+        self.scale_error.setStyleSheet(theme.text_style("error"))
         scale_note = QLabel("Linjer och texter ritas så att de ser rätt ut när plankartan skrivs ut i den här skalan, "
                             "oavsett hur mycket du zoomar. Standard är 1:1000. Gäller alla planer.")
         scale_note.setWordWrap(True)
-        scale_note.setEnabled(False)
+        theme.mute(scale_note)
         note_font = scale_note.font()
         note_font.setPointSizeF(max(note_font.pointSizeF() - 1.0, 7.0))
         scale_note.setFont(note_font)
@@ -143,7 +142,7 @@ class PlanInfoDialog(QDialog):
         box_layout = QVBoxLayout(box)
         box_layout.addLayout(columns)
         note = QLabel("<i>Du kan spara när som helst och fylla i resten senare. Fälten markerade med "
-                      f"<span style='color:{_MISSING}'>*</span> är obligatoriska för leverans och gula tills "
+                      f"<span style='color:{theme.colour('error')}'>*</span> är obligatoriska för leverans och gula tills "
                       "de är ifyllda.</i>")
         note.setWordWrap(True)
 
@@ -246,11 +245,11 @@ class PlanInfoDialog(QDialog):
     def _refresh(self, *_):
         length = len(self.syfte.toPlainText())
         self.syfte_count.setText(f"{length} av {SYFTE_MAX} tecken")
-        self.syfte_count.setStyleSheet(f"color: {_MISSING};" if length > SYFTE_MAX else "")
+        self.syfte_count.setStyleSheet(theme.text_style("error") if length > SYFTE_MAX else "")
         lines = []
         by_field = {}
         for req in self.checklist_items():
-            mark, colour = ("✔", _OK) if req.ok else ("✘", _MISSING)
+            mark, colour = ("✔", theme.colour("good")) if req.ok else ("✘", theme.colour("error"))
             lines.append(f"<span style='color:{colour}'><b>{mark}</b></span> {esc(req.text)}")
             if req.field:
                 by_field[req.field] = req.ok

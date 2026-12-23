@@ -13,9 +13,9 @@ from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButton
 
 from ..core import ngp_client as ngp
 from ..core import settings
+from . import theme
 from .richtext import esc
 
-GREEN, RED, GREY = "#1b7f3b", "#b3261e", "#7a7a7a"
 ORDER = ("prod", "ver")  # flikarna för leverans, i den ordning de visas
 NOT_CHECKED = "Inte kontrollerad."
 
@@ -57,7 +57,7 @@ class _Tab(QWidget):
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.note.setEnabled(False)
+        theme.mute(self.note)
         layout = QVBoxLayout(self)
         layout.addWidget(self.note)
         layout.addLayout(self.form)
@@ -73,9 +73,9 @@ class _Tab(QWidget):
     def show_health(self, health: Optional["ngp.Health"]) -> None:
         self.health = health
         if health is None:
-            self.status.setText(f"<span style='color:{GREY}'>● {NOT_CHECKED}</span>")
+            self.status.setText(f"<span style='color:{theme.colour('muted')}'>● {NOT_CHECKED}</span>")
         else:
-            colour = GREEN if health.ok else RED
+            colour = theme.colour("good" if health.ok else "error")
             self.status.setText(f"<span style='color:{colour}'>● {esc(health.text)}</span>")
 
 
@@ -185,7 +185,7 @@ class SettingsDialog(QDialog):
             self.delivery[key].base.textChanged.connect(self._show_search_address)
         self._show_search_address()
         for index in range(self.tabs.count()):
-            self.tabs.setTabIcon(index, _dot(GREY))
+            self.tabs.setTabIcon(index, _dot(theme.colour("muted")))
 
     # -- vad som är valt -------------------------------------------------------------------------
     def delivery_config(self, environment: str) -> "ngp.NgpConfig":
@@ -206,7 +206,7 @@ class SettingsDialog(QDialog):
     # -- kontroll av anslutningarna ------------------------------------------------------------------
     def _checked(self, tab: _Tab, index: int, health: "ngp.Health") -> "ngp.Health":
         tab.show_health(health)
-        self.tabs.setTabIcon(index, _dot(GREEN if health.ok else RED))
+        self.tabs.setTabIcon(index, _dot(theme.colour("good" if health.ok else "error")))
         return health
 
     def check_delivery(self, environment: str) -> "ngp.Health":

@@ -4,7 +4,6 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget,
                                  QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout)
 
@@ -13,10 +12,11 @@ from ..core import validation
 from ..core.assignments import AssignmentError
 from ..core.validation import ERROR, INFO, WARNING, WRONG_FORM_KIND, Issue
 from ..core.variants import Swap
+from . import theme
 from .plan_switcher import build_plan_switcher
 
 MARKS = {ERROR: "✘", WARNING: "▲", INFO: "•"}
-COLORS = {ERROR: QColor(179, 38, 30), WARNING: QColor(176, 110, 0), INFO: QColor(90, 90, 90)}
+COLORS = {ERROR: "error", WARNING: "warning", INFO: "muted"}
 NOTE = ("Fel stoppar leveransen till NGP. Varningar ger en varning hos NGP eller bör ses över. "
         "Dubbelklicka på en rad för att visa ytan i kartan.")
 MAX_LINES = 15  # så många bestämmelser räknas upp innan man byter alla
@@ -47,7 +47,7 @@ class ValidationDialog(QDialog):
         self.summary.setStyleSheet("font-weight: bold;")
         note = QLabel(NOTE)
         note.setWordWrap(True)
-        note.setEnabled(False)
+        theme.mute(note)
         self.filters = {}
         filter_row = QHBoxLayout()
         for severity, label in ((ERROR, "Fel"), (WARNING, "Varningar"), (INFO, "Att fylla i")):
@@ -112,7 +112,7 @@ class ValidationDialog(QDialog):
                 continue
             code = f"[{issue.code}] " if issue.code else ""
             item = QListWidgetItem(f"{MARKS[issue.severity]}  {issue.where}: {code}{issue.text}{self._swap_text(issue)}")
-            item.setForeground(QBrush(COLORS[issue.severity]))
+            item.setForeground(theme.brush(COLORS[issue.severity]))
             item.setData(Qt.ItemDataRole.UserRole, issue)
             self.list.addItem(item)
         self._update_buttons()

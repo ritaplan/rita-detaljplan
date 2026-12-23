@@ -22,6 +22,7 @@ from ..controller import PlanController
 from ..core import topology, validation
 from ..core.topology import Change
 from ..core.validation import EMPTY_AREA_KIND, ERROR, WARNING, Issue
+from . import theme
 from .plan_switcher import build_plan_switcher
 from .richtext import as_text, plain
 from .validation_dialog import COLORS, MARKS
@@ -193,7 +194,7 @@ class TopologyPanel(QWidget):
         """Planen har ändrats efter kontrollen (man ritar eller redigerar medan panelen är öppen)."""
         if not self._busy and self.isVisible():
             self.btn_again.setText(STALE_TEXT)
-            self.btn_again.setStyleSheet("font-weight: bold; color: #8a5a00;")
+            self.btn_again.setStyleSheet("font-weight: bold; " + theme.text_style("warning"))
 
     # -- listan ---------------------------------------------------------------------------
     def reload(self) -> None:
@@ -245,7 +246,7 @@ class TopologyPanel(QWidget):
         font = item.font()
         font.setBold(True)
         item.setFont(font)
-        item.setBackground(QBrush(QColor(0, 0, 0, 18)))
+        item.setBackground(QBrush(QColor(128, 128, 128, 40)))
         item.setData(Qt.ItemDataRole.UserRole, (HEADER_KIND, key))
         self.list.addItem(item)
 
@@ -258,7 +259,7 @@ class TopologyPanel(QWidget):
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         # det säkra rättas utan vidare; det större ska granskas först och är därför inte ikryssat från början
         item.setCheckState(Qt.CheckState.Checked if tier == topology.TIER_AUTO else Qt.CheckState.Unchecked)
-        item.setForeground(QBrush(COLORS[WARNING]))
+        item.setForeground(theme.brush(COLORS[WARNING]))
         item.setData(Qt.ItemDataRole.UserRole, (CHANGE_KIND, index))
         item.setToolTip(as_text("\n".join(self._detail(c) for c in group)))
         self.list.addItem(item)
@@ -276,7 +277,7 @@ class TopologyPanel(QWidget):
         code = f"[{issue.code}] " if issue.code else ""
         name = self._name(issue.table, issue.fid) if issue.locatable and issue.table != "detaljplan" else ""
         item = QListWidgetItem(f"{MARKS[issue.severity]}  {issue.where}{f' ({name})' if name else ''}: {code}{issue.text}")
-        item.setForeground(QBrush(COLORS[issue.severity]))
+        item.setForeground(theme.brush(COLORS[issue.severity]))
         item.setData(Qt.ItemDataRole.UserRole, (FINDING_KIND, issue))
         self.list.addItem(item)
 
