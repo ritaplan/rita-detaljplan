@@ -22,6 +22,7 @@ from . import theme
 from .richtext import plain
 
 WIDTH, HEIGHT, MARGIN = 340, 340, 14
+TOP, BOTTOM = 60, 62  # plats för QGIS meddelanderad ovanför panelen och verktygsraden i nederkant under den
 LAMP, SCROLL_WIDTH = 8, 8
 PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslaget
 CLOCK = Qt.ItemDataRole.UserRole
@@ -542,8 +543,8 @@ class AssistantPanel(QFrame):
             self.layout().activate()
             size = self.layout().sizeHint()
         width = min(size.width(), max(self._canvas.width() - 2 * MARGIN, 0))
-        height = min(size.height(), max(self._canvas.height() - 2 * MARGIN, 0))
-        self.setGeometry(self._canvas.width() - width - MARGIN, MARGIN, width, height)
+        height = min(size.height(), max(self._canvas.height() - TOP - BOTTOM, 0))
+        self.setGeometry(self._canvas.width() - width - MARGIN, TOP, width, height)
         self.raise_()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt-namn

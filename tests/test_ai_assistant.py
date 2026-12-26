@@ -22,6 +22,7 @@ from plan_case import INSIDE, LEFT, PLAN, RIGHT, pump  # noqa: E402
 from test_toolbar import GuiCase  # noqa: E402
 
 from qgis.core import QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsPointXY, QgsVectorLayer  # noqa: E402
+from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
@@ -579,6 +580,7 @@ class ServerTests(AiCase):
 
     def test_the_connection_stays_open_when_the_panel_is_minimized(self):
         self.canvas.resize(900, 600)
+        self.panel.reposition()  # kartduken visas inte i testet och säger därför inte till själv
         full = self.panel.height()
         self.panel.minimize_button.click()
         self.assertLess(self.panel.height(), full / 3)
@@ -591,6 +593,14 @@ class ServerTests(AiCase):
         QTest.mouseClick(self.panel.stars, Qt.MouseButton.LeftButton)
         self.assertEqual(self.panel.height(), full)
         self.assertIn("Läste planen", rows(self.panel))
+
+    def test_the_message_bar_has_room_above_the_panel(self):
+        bar = QgsMessageBar()
+        bar.pushWarning("Rita Detaljplan", "Ett meddelande från QGIS")
+        for minimized in (False, True):
+            self.panel.minimize(minimized)
+            self.assertGreaterEqual(self.panel.geometry().top(), bar.sizeHint().height())
+        bar.deleteLater()
 
     def test_the_map_cursor_is_not_used_over_the_panel(self):
         self.canvas.setCursor(Qt.CursorShape.OpenHandCursor)

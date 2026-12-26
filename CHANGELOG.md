@@ -10,6 +10,11 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Felet "list.remove(x): x not in list" kunde komma om en ändring var markerad i listan när planen sparades eller ändringen av
     annat skäl inte längre gick att ångra. Planen påverkades inte.
 
+### Ändrat
+
+- **AI-assistentens panel ligger lite längre ned**
+  - QGIS meddelanden överst i kartan skymmer den inte längre.
+
 ## [0.2.8] – AI-assistenten kan använda nästan hela pluginet utan mus
 
 ### Nytt
