@@ -1001,10 +1001,12 @@ class PlanToolBar(QToolBar):
         """Öppnar eller stänger AI-assistentens panel, och med den kopplingen till Claude-appen."""
         if self.assistant is None:
             self.assistant = AssistantPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider),
-                                            self.history, self._plan_key, self.undo_actions.undo)
+                                            self.history, self._plan_key, self.undo_actions.undo, self.undo_actions.redo)
             self.assistant.connected.connect(self._ai_changed)
         if self.assistant.isHidden():
             self.assistant.start()
+        elif self.assistant.minimized:
+            self.assistant.minimize(False)
         else:
             self.assistant.stop()
 

@@ -22,6 +22,7 @@ from test_toolbar import GuiCase  # noqa: E402
 
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
+from qgis.PyQt.QtTest import QTest  # noqa: E402
 from rita_detaljplan.core import claude_app  # noqa: E402
 from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E402
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
@@ -134,6 +135,10 @@ class ToolTests(AiCase):
         self.assertIn("Användning", self.run_tool("kontrollera"))
 
 
+def rows(panel):
+    return "\n".join(panel.log.item(i).text() for i in range(panel.log.count()))
+
+
 NODE = shutil.which("node")
 
 
@@ -141,7 +146,8 @@ class InstallTests(AiCase):
     """Knappen Installera: filen hamnar i Hämtade filer och stegen för hand står alltid i panelen."""
 
     def test_install_leaves_the_file_and_the_steps(self):
-        panel = AssistantPanel(self.canvas, self.tools, self.toolbar.history, self.toolbar._plan_key, lambda: False, "x")
+        panel = AssistantPanel(self.canvas, self.tools, self.toolbar.history, self.toolbar._plan_key, lambda: False,
+                               lambda: False, "x")
         self.addCleanup(panel.deleteLater)
         self.addCleanup(panel.close_down)
         for found in (True, False):
@@ -153,7 +159,7 @@ class InstallTests(AiCase):
                 bundle = Path(tmp) / "rita-detaljplan.mcpb"
                 self.assertTrue(bundle.is_file())
                 opened.assert_called_once_with(bundle)
-                text = panel.log.toPlainText()
+                text = rows(panel)
                 self.assertEqual("hittades inte" in text, not found)
                 self.assertIn("Hämtade filer", text)
 
@@ -165,7 +171,7 @@ class ServerTests(AiCase):
         super().setUp()
         self.channel = f"rita-test-{uuid.uuid4().hex[:12]}"
         self.panel = AssistantPanel(self.canvas, self.tools, self.toolbar.history, self.toolbar._plan_key,
-                                    self.toolbar.undo_actions.undo, self.channel)
+                                    self.toolbar.undo_actions.undo, self.toolbar.undo_actions.redo, self.channel)
         self.addCleanup(self.panel.deleteLater)
         self.addCleanup(self.panel.close_down)
         self.panel.start()
@@ -192,30 +198,88 @@ class ServerTests(AiCase):
     def half(self):
         return self.call("rita", sort="anvandning", koordinater=[[0, 0], [40, 0], [40, 100], [0, 100]])
 
-    def test_what_claude_did_is_shown_and_undone_as_a_whole(self):
+    def changes(self):
+        return [change.item for change in self.panel._changes]
+
+    def areas(self):
+        return sorted(round(f.geometry().area()) for f in self.features("anvandning_yta"))
+
+    def two_changes(self):
         self.draw("detaljplan", PLAN)
         self.settle()
         self.assertFalse(self.half()["error"])
         self.assertFalse(self.call("fyll_resten", sort="anvandning", x=70, y=50)["error"])
-        self.assertEqual(sorted(round(f.geometry().area()) for f in self.features("anvandning_yta")), [4000, 6000])
-        self.assertIn("Claude är ansluten", self.panel.status.text())
-        self.assertIn("Fyllde resten", self.panel.log.toPlainText())
-        self.assertEqual(self.panel.undo_button.text(), "Ångra 2 ändringar")
-        self.panel.undo_round()
-        self.settle()
-        self.assertEqual(self.features("anvandning_yta"), [])
-        self.assertEqual(len(self.features("detaljplan")), 1, "det som fanns före finns kvar")
-        self.assertFalse(self.panel.undo_button.isEnabled())
+        self.assertEqual(self.areas(), [4000, 6000])
 
-    def test_the_users_own_step_is_never_undone_by_the_panel(self):
-        self.draw("detaljplan", PLAN)
+    def test_a_marked_change_is_undone_with_the_later_ones_and_redone(self):
+        self.two_changes()
+        self.assertIn("Claude är ansluten", self.panel.status.text())
+        own, first, second = self.changes()
+        self.assertEqual(own.text(), "Du ändrade planområde")
+        self.assertIn("Ritade", first.text())
+        self.assertEqual(second.text(), "Fyllde resten med användningsområde, 6\u00a0000\u00a0m²")
+        self.assertTrue(second.font().bold())
+        first.setSelected(True)
+        self.assertIn("2 ändringar", self.panel.undo_button.toolTip())
+        self.assertFalse(self.panel.redo_button.isEnabled())
+        self.assertNotEqual(second.background().style(), Qt.BrushStyle.NoBrush, "den senare följer med")
+        self.assertEqual(own.background().style(), Qt.BrushStyle.NoBrush)
+        self.panel.undo_button.click()
         self.settle()
-        self.half()
+        self.assertEqual(self.areas(), [])
+        self.assertEqual(len(self.features("detaljplan")), 1, "det som fanns före finns kvar")
+        self.assertEqual([i.font().strikeOut() for i in self.changes()], [False, True, True])
+
+        second.setSelected(True)
+        self.assertFalse(self.panel.undo_button.isEnabled())
+        self.panel.redo_button.click()
+        self.settle()
+        self.assertEqual(self.areas(), [4000, 6000])
+        self.assertEqual([i.font().strikeOut() for i in self.changes()], [False, False, False])
+        self.assertEqual(self.changes(), [own, first, second], "inga nya rader för det som görs om")
+
+    def test_one_change_at_a_time_when_nothing_is_marked(self):
+        self.two_changes()
+        self.panel.undo_button.click()
+        self.settle()
+        self.assertEqual(self.areas(), [4000])
+        self.toolbar.act_undo.trigger()  # knappen i verktygsfältet och listan följs åt
+        self.settle()
+        self.assertEqual([i.font().strikeOut() for i in self.changes()], [False, True, True])
+        self.panel.redo_button.click()
+        self.settle()
+        self.assertEqual(self.areas(), [4000])
+
+    def test_a_new_change_replaces_the_undone_and_saved_ones_stay_as_text(self):
+        self.two_changes()
+        self.panel.undo_button.click()
+        self.settle()
         self.draw("anvandning_yta", RIGHT)
         self.settle()
+        self.assertNotIn("Fyllde resten", rows(self.panel))
+        self.assertFalse(self.panel.redo_button.isEnabled())
+        self.assertIn("Du ändrade", self.changes()[-1].text())
+        item = self.changes()[1]
+        for layer in self.layers.values():
+            layer.rollBack()
+        self.settle()
+        self.panel._refresh()
+        self.assertEqual(self.changes(), [])
+        self.assertIn("Ritade", rows(self.panel))
+        self.assertFalse(item.flags() & Qt.ItemFlag.ItemIsSelectable)
         self.assertFalse(self.panel.undo_button.isEnabled())
-        self.call("fyll_resten", sort="anvandning", x=45, y=50)
-        self.assertEqual(self.panel.undo_button.text(), "Ångra 1 ändring")
+
+    def test_the_list_says_which_provision_and_reading_is_less_prominent(self):
+        self.two_changes()
+        fid = next(f.id() for f in self.features("anvandning_yta") if round(f.geometry().area()) == 4000)
+        reference = f"anvandning_yta:{fid}"
+        found = self.call("sok_bestammelse", text="bostäder", yta=reference)["text"].split(" | ")[0]
+        self.assertFalse(self.panel.log.item(self.panel.log.count() - 1).font().bold())
+        self.assertIn("Sökte i katalogen: bostäder", rows(self.panel))
+        self.assertFalse(self.call("tilldela", yta=reference, bestammelse=found)["error"])
+        self.assertRegex(self.changes()[-1].text(), r"^Tilldelade B\S* \(Bostäder\) på användningsområde, 4\s000\sm²$")
+        self.call("tilldela", yta=reference, bestammelse="påhittad")
+        self.assertTrue(rows(self.panel).endswith("Tilldelade en bestämmelse: gick inte"))
 
     def test_a_failure_is_an_answer(self):
         answer = self.half()
@@ -258,7 +322,7 @@ class ServerTests(AiCase):
         sockets[1].abort()
         self.settle()
         self.assertNotIn(green, self.panel.lamp.styleSheet())
-        self.assertNotIn(OTHER_VERSION, self.panel.log.toPlainText())
+        self.assertNotIn(OTHER_VERSION, rows(self.panel))
 
     def test_the_buttons_for_connecting_are_there_until_claude_is(self):
         connect, install = self.panel.connect_button, self.panel.install_button
@@ -269,13 +333,13 @@ class ServerTests(AiCase):
         self.assertEqual(shown(), (True, True))
         with mock.patch.object(claude_app, "start", return_value=False):
             self.panel.connect_up()
-        self.assertIn("hittades inte", self.panel.log.toPlainText())
+        self.assertIn("hittades inte", rows(self.panel))
         with mock.patch.object(claude_app, "start", return_value=True):
             self.panel.connect_up()
             self.assertFalse(connect.isEnabled())
             self.panel._patience.timeout.emit()
             self.assertTrue(connect.isEnabled())
-            self.assertIn("svarade inte", self.panel.log.toPlainText())
+            self.assertIn("svarade inte", rows(self.panel))
             self.panel.connect_up()
         self.panel.server.present.emit("Claude", False)
         self.assertEqual(shown(), (False, False))
@@ -285,6 +349,18 @@ class ServerTests(AiCase):
         self.panel.server.present.emit("", False)
         self.assertEqual(shown(), (True, True))
         self.assertTrue(connect.isEnabled())
+
+    def test_the_connection_stays_open_when_the_panel_is_minimized(self):
+        self.canvas.resize(900, 600)
+        full = self.panel.height()
+        self.panel.minimize_button.click()
+        self.assertLess(self.panel.height(), full / 3)
+        self.assertFalse(self.panel.log.isVisibleTo(self.panel))
+        self.assertFalse(self.call("las_planen")["error"])
+        self.assertIn("Claude är ansluten", self.panel.status.text())
+        QTest.mouseClick(self.panel, Qt.MouseButton.LeftButton)
+        self.assertEqual(self.panel.height(), full)
+        self.assertIn("Läste planen", rows(self.panel))
 
     def test_the_map_cursor_is_not_used_over_the_panel(self):
         self.canvas.setCursor(Qt.CursorShape.OpenHandCursor)
@@ -298,7 +374,7 @@ class ServerTests(AiCase):
     def test_an_old_extension_is_pointed_out_once(self):
         for _ in range(2):
             self.send(b'{"build": "0", "tool": "las_planen"}\n')
-        self.assertEqual(self.panel.log.toPlainText().count(OTHER_VERSION), 1)
+        self.assertEqual(rows(self.panel).count(OTHER_VERSION), 1)
 
 
 class ClaudeAppTests(unittest.TestCase):
@@ -363,6 +439,9 @@ class BundleTests(AiCase):
         with mock.patch("rita_detaljplan.core.mcp_server.channel_name", return_value=f"rita-{uuid.uuid4().hex[:12]}"):
             self.toolbar.toggle_assistant()
         self.assertTrue(self.toolbar.assistant.server.listening)
+        self.toolbar.assistant.minimize(True)
+        self.toolbar.toggle_assistant()
+        self.assertFalse(self.toolbar.assistant.minimized, "knappen tar fram en minimerad panel, den stänger den inte")
         off = self.toolbar.act_ai.icon().cacheKey()
         self.toolbar.assistant.server.present.emit("Claude", False)
         self.assertNotEqual(self.toolbar.act_ai.icon().cacheKey(), off)

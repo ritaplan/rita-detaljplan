@@ -130,6 +130,15 @@ def _check_input(name: str, data: object) -> dict:
     return data
 
 
+def _size(geometry: QgsGeometry) -> str:
+    """Storleken så som en människa läser den: ", 3 241 m²"."""
+    kind = rules.geometry_kind(geometry)
+    if kind not in ("yta", "linje"):
+        return ""
+    number = f"{geometry.area() if kind == 'yta' else geometry.length():,.0f}".replace(",", "\u00a0")
+    return f", {number}\u00a0{'m²' if kind == 'yta' else 'm'}"
+
+
 class PlanTools:
     """Kör verktygen mot planen. ``start`` gör ändringen och ger tillbaka en funktion som beskriver resultatet. Den ska
     anropas först när händelseslingan gått några varv: det är då reglerna har klippt och rättat det som ritades."""
@@ -139,6 +148,7 @@ class PlanTools:
         self._catalog = catalog_provider
         self._own: set[str] = set()  # objektidentitet för det assistenten själv ritat
         self._notes: list[str] = []
+        self.did = ""  # det senaste verktyget i ord, för användaren. Tom när det inte gick
 
     def catalog(self) -> cat.Catalog:
         return self.controller.versioned(self._catalog())
@@ -158,6 +168,7 @@ class PlanTools:
             c._error, c._warn, c._open_form = before
 
     def start(self, name: str, data: object) -> Callable[[], str]:
+        self.did = ""
         checked = _check_input(name, data)
         try:
             return getattr(self, f"_{name}")(**({"del_": checked.pop("del")} if "del" in checked else {}), **checked)
@@ -177,20 +188,21 @@ class PlanTools:
         if not self.controller.editing:
             raise ToolError("Planen är inte öppen för redigering. Be användaren klicka på pennan (Börja rita planbestämmelser).")
 
-    def _add(self, table: str, geometry: QgsGeometry) -> Callable[[], str]:
+    def _add(self, table: str, geometry: QgsGeometry, detail: str = "") -> Callable[[], str]:
         ok, reason = self.controller.can_draw(table)
         if not ok:
             raise ToolError(reason)
         fid = self.controller._add_area(table, geometry)
         feature = self.controller.layer(table).getFeature(fid)
         self._own.add(str(feature["objektidentitet"]))
-        return lambda: self._result(table, fid)
+        return lambda: self._result(table, fid, f"Ritade {TITLES[table].lower()}{detail}")
 
-    def _result(self, table: str, fid: int) -> str:
+    def _result(self, table: str, fid: int, did: str) -> str:
         feature = self.controller.layer(table).getFeature(fid)
         notes = " ".join(self._notes)
         if not feature.isValid():
             raise ToolError(notes or "Reglerna godtog inte ytan.")
+        self.did = did + _size(feature.geometry())
         return f"Ritad: {self._describe(table, feature)}" + (f"\nAtt tänka på: {notes}" if notes else "")
 
     @staticmethod
@@ -214,6 +226,12 @@ class PlanTools:
             text += " | " + ("; ".join(f"{r.get('beteckning') or '(ingen beteckning)'}: {rows.display_text_with_units(r)}"
                                        for r in own) or "saknar bestämmelse")
         return f"{text} | {self._coordinates(geometry)}"
+
+    def own_change(self, layer_ids) -> str:
+        """Vad användaren själv ändrade, efter lagren som ändrades."""
+        tables = [t for t in (PLAN_LAYER, cat.USE_LAYER, *cat.PROPERTY_LAYERS, *HELPER_TABLES)
+                  if self.controller.layer(t) is not None and self.controller.layer(t).id() in layer_ids]
+        return "Du ändrade " + (", ".join(TITLES[t].lower() for t in tables) or "bestämmelser eller uppgifter")
 
     # -- verktygen ----------------------------------------------------------------------------
     def _las_planen(self) -> Callable[[], str]:
@@ -244,6 +262,7 @@ class PlanTools:
         hits = [e for e in self.catalog().search(text) if e.id in allowed]
         if not hits:
             return lambda: "Inga träffar som får ligga på ytan. Pröva ett annat eller kortare ord."
+        self.did = f"Sökte i katalogen: {text[:60]}"
         lines = [self._entry(e) for e in hits[:MAX_HITS]]
         if len(hits) > MAX_HITS:
             lines.append(f"({len(hits) - MAX_HITS} träffar till: sök med fler ord)")
@@ -288,7 +307,9 @@ class PlanTools:
         inner = outer.buffer(-float(avstand), 8, Qgis.EndCapStyle.Flat, Qgis.JoinStyle.Miter, 5.0)
         if inner.isEmpty():
             raise ToolError("Ytan är för smal: inget blir kvar innanför avståndet.")
-        return self._add("egenskap_yta", inner if del_ == "inre" else outer.difference(inner))
+        distance = f"{avstand:g}".replace(".", ",") + "\u00a0m"
+        return self._add("egenskap_yta", inner if del_ == "inre" else outer.difference(inner),
+                         f" innanför {distance} från gränsen" if del_ == "inre" else f" {distance} längs gränsen")
 
     def _fyll_resten(self, sort: str, x: float, y: float) -> Callable[[], str]:
         self._editing()
@@ -298,7 +319,7 @@ class PlanTools:
             raise ToolError(result.message)
         table = DRAWABLE[sort]
         self._own.add(str(self.controller.layer(table).getFeature(result.fid)["objektidentitet"]))
-        return lambda: self._result(table, result.fid)
+        return lambda: self._result(table, result.fid, f"Fyllde resten med {TITLES[table].lower()}")
 
     def _tilldela(self, yta: str, bestammelse: str, varden: Optional[list] = None, vardetyp: Optional[str] = None,
                   enhet: Optional[str] = None) -> Callable[[], str]:
@@ -317,8 +338,17 @@ class PlanTools:
         values = [bm.VariableValue(d.variable, value, d.vardetyp or vardetyp, d.enhet or enhet)
                   if d.variable.datatype == "decimaltal" else bm.VariableValue(d.variable, value)
                   for d, value in zip(defaults, given)]
-        self.controller.add_bestammelse(table, feature.id(), entry, values)
-        return lambda: self._result(table, feature.id()).replace("Ritad:", "Tilldelad:", 1)
+        added = self.controller.add_bestammelse(table, feature.id(), entry, values)
+
+        def finish() -> str:
+            # beteckningen (e1, h1 …) kan ha numrerats om när bestämmelsen lades till
+            row = next((r for r in self.controller.rows_of(table, feature.id()) if r["_fid"] == added.get("_fid")), added)
+            label, text = _clean(row.get("beteckning")), rows.display_text_with_units(row).rstrip(".")
+            name = f"{label} ({text})" if label else f"\"{text}\""
+            return self._result(table, feature.id(), f"Tilldelade {name} på {TITLES[table].lower()}"
+                                ).replace("Ritad:", "Tilldelad:", 1)
+
+        return finish
 
     def _ta_bort(self, yta: str) -> Callable[[], str]:
         self._editing()
@@ -326,10 +356,13 @@ class PlanTools:
         if str(_clean(feature["objektidentitet"])) not in self._own:
             raise ToolError("Den ytan har användaren ritat. Be användaren ta bort den själv.")
         self.controller.layer(table).deleteFeature(feature.id())
+        self.did = f"Tog bort {TITLES[table].lower()}{_size(feature.geometry())}"
         return lambda: " ".join(["Borttagen.", *self._notes])
 
     def _kontrollera(self) -> Callable[[], str]:
         issues = self.controller.validate(self._catalog())
+        errors = sum(i.severity == validation.ERROR for i in issues)
+        self.did = f"Kontrollerade planen: {errors} fel, {len(issues) - errors} varningar" if issues else "Kontrollerade planen: inga fel"
         if not issues:
             return lambda: "Inget avviker."
         names = {validation.ERROR: "Fel", validation.WARNING: "Varning"}

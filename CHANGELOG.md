@@ -8,8 +8,10 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 - **AI-assistent: be Claude rita i planen**
   - Du skriver i Claude-appen på datorn, med ditt vanliga Claude-konto, och ytorna och bestämmelserna läggs i planen i QGIS.
-  - Panelen **AI-assistent** på kartan öppnar kopplingen, visar vad som görs och kan ångra hela omgången. Stjärnorna på
-    knappen och en punkt i panelen blir gröna när Claude är ansluten.
+  - Panelen **AI-assistent** på kartan öppnar kopplingen, visar vad som görs och vilken bestämmelse det gäller. Markera en
+    ändring i listan för att ångra eller göra om den och dem som hör ihop med den. Stjärnorna på
+    knappen och en punkt i panelen blir gröna när Claude är ansluten. Panelen går att minimera utan att kopplingen
+    stängs.
   - **Installera** lägger till Rita Detaljplan i Claude-appen, en gång. **Koppla upp** startar appen när den inte är igång. Knapparna
     försvinner när Claude är ansluten.
   - Samma regler gäller som när du ritar själv. Claude kan inte spara, leverera eller ta bort det du ritat.
