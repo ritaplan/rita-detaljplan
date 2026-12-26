@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable, Hashable, Optional
 
 from qgis.core import QgsApplication
-from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
@@ -25,6 +25,8 @@ WIDTH, HEIGHT, MARGIN = 340, 340, 14
 LAMP, SCROLL_WIDTH = 8, 8
 PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslaget
 CLOCK = Qt.ItemDataRole.UserRole
+BOXED = Qt.ItemDataRole.UserRole + 1  # raden ritas som en inforuta, med kant och ett i
+BOX_INSET, INFO_SIZE = 4, 16
 GREY = "#f5f5f5"  # samma ljusgrå som verktygsfältet i nederkant
 OPACITY = 0.85  # kartan skymtar igenom, men texten går att läsa
 STYLE = """
@@ -50,6 +52,8 @@ HELP = ("Skriv i Claude eller ChatGPT vad som ska ritas, till exempel \"Läs pla
         "ansluter appen själv när den är igång och panelen är öppen.")
 PRIVACY = ("Planens ytor och bestämmelser, även hjälplagren, skickas till Anthropic (Claude) eller OpenAI (ChatGPT) när appen "
            "läser planen.")
+DISCLAIMER = ("AI kan göra fel, även när svaret låter säkert. Du ansvarar för planen: gå igenom allt AI:n gjort innan planen "
+              "används eller levereras. AI-assistenten används på egen risk.")
 OTHER_VERSION = "Kopplingen i AI-appen behöver uppdateras. Klicka på Installera (kugghjulet)."
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
@@ -64,6 +68,9 @@ ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i kataloge
             "planens_uppgifter": "Planens uppgifter", "ratta_granser": "Rättade gränser", "markera": "Markerade",
             "angra": "Ångrade", "gor_om": "Gjorde om", "borja_rita": "Började rita", "spara": "Sparade planen",
             "las_lager": "Läste ett lager", "visa_lager": "Tände eller släckte ett lager", "oppna_fonster": "Öppnade ett fönster",
+            "las_fonster": "Läste ett fönster", "styr_fonster": "Styrde ett fönster", "las_meddelanden": "Läste meddelanden",
+            "byt_plan": "Bytte plan", "skapa_plankarta": "Skapade en plankarta", "teckenforklaring": "Skapade en teckenförklaring",
+            "exportera_pdf": "Exporterade en PDF",
             "kontrollera": "Kontrollerade planen"}
 
 CHANGE_TIP = "Klicka för att markera. Ändringar som bygger på varandra markeras tillsammans."
@@ -89,13 +96,16 @@ class RowDelegate(QStyledItemDelegate):
         width = option.widget.width() - SCROLL_WIDTH if option.widget is not None else WIDTH
         font = index.data(Qt.ItemDataRole.FontRole) or option.font
         left = PAD + (TIME_WIDTH if index.data(CLOCK) else 0)
-        room = QRect(0, 0, max(width - left - PAD, 40), 10000)
+        inset = BOX_INSET if index.data(BOXED) else 0
+        if inset:
+            left += INFO_SIZE + PAD
+        room = QRect(0, 0, max(width - left - PAD - inset, 40), 10000)
         text = QFontMetrics(font).boundingRect(room, Qt.TextFlag.TextWordWrap, index.data())
-        return font, QRect(left, PAD // 2 + 1, room.width(), text.height())
+        return font, QRect(left, PAD // 2 + 1 + inset, room.width(), text.height())
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802 - Qt-namn
         _font, area = self._layout(option, index)
-        return QSize(area.right() + PAD, area.height() + PAD + 2)
+        return QSize(area.right() + PAD, area.height() + 2 * area.top())
 
     def paint(self, painter, option, index) -> None:
         font, area = self._layout(option, index)
@@ -111,6 +121,8 @@ class RowDelegate(QStyledItemDelegate):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(fill)
         painter.drawRoundedRect(option.rect.adjusted(1, 1, -1, -1), 6, 6)
+        if index.data(BOXED):
+            self._paint_box(painter, option, area)
         clock = index.data(CLOCK)
         if clock:
             small = _smaller(option.font)
@@ -124,6 +136,25 @@ class RowDelegate(QStyledItemDelegate):
                        else option.palette.color(QPalette.ColorRole.Text))
         painter.drawText(area, Qt.TextFlag.TextWordWrap, index.data())
         painter.restore()
+
+    @staticmethod
+    def _paint_box(painter, option, area: QRect) -> None:
+        edge = QColor(theme.colour("link"))
+        fill = QColor(edge)
+        fill.setAlpha(28)
+        painter.setPen(edge)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(option.rect.adjusted(1, 1, -1, -1), 6, 6)
+        mark = QRect(option.rect.left() + PAD, area.top(), INFO_SIZE, INFO_SIZE)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(edge)
+        painter.drawEllipse(mark)
+        font = QFont(option.font)
+        font.setBold(True)
+        font.setPixelSize(INFO_SIZE - 5)
+        painter.setFont(font)
+        painter.setPen(QColor("black" if theme.is_dark() else "white"))
+        painter.drawText(mark, Qt.AlignmentFlag.AlignCenter, "i")
 
 
 def _smaller(font: QFont) -> QFont:
@@ -220,6 +251,8 @@ class AssistantPanel(QFrame):
         layout.addWidget(self.body, 1)
         self._hidden_when_small = (title, self.lamp, self.status, self.minimize_button, self.close_button, self.body)
         self.minimize(False)
+        self._note(DISCLAIMER, "")
+        self.log.item(0).setData(BOXED, True)
         self._note(HELP)
         self._note(PRIVACY)
 
@@ -279,6 +312,7 @@ class AssistantPanel(QFrame):
         self._refresh()  # planen kan ha sparats eller bytts medan panelen var stängd
         self.show()
         self.reposition()
+        QTimer.singleShot(0, self.log.scrollToTop)  # ansvarstexten ligger överst; raderna får sin höjd först när panelen syns
 
     def stop(self) -> None:
         self.server.close()
@@ -484,7 +518,8 @@ class AssistantPanel(QFrame):
     def _note(self, text: str, kind: str = "muted", clock: str = "") -> None:
         item = QListWidgetItem(text)
         item.setFlags(Qt.ItemFlag.ItemIsEnabled)
-        item.setForeground(theme.brush(kind))
+        if kind:
+            item.setForeground(theme.brush(kind))
         item.setFont(_smaller(self.log.font()))
         item.setData(CLOCK, clock)
         self._add(item)

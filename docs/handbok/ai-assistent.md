@@ -70,19 +70,36 @@ AI:n har verktyg för det mesta som finns i Rita Detaljplan. Samma regler gälle
 - **Kartan i QGIS:** markera och zooma, tända och släcka lager, och läsa andra vektorlager vid planen, till exempel
   fastighetsgränser.
 - **Planen:** ångra och göra om, rätta gränser, kontrollera, fylla i namn, beteckning, syfte, status och typ, och spara.
-- **Fönster:** öppna Ny detaljplan, Databashanteraren, Planens uppgifter, Leverans och export med flera. Du fyller i och
-  bekräftar själv.
+- **Fönster:** öppna Rita Detaljplans fönster, läsa dem, byta flik, fylla i fält, välja i listor och trycka på knappar. Du ser
+  allt hända på skärmen. Det gäller också Databashanteraren och Tagga planbeskrivning.
+- **Filer:** öppna en plan, importera en leverans, spara en leveransfil och skapa ett arkivpaket. Skriv var filen ligger eller ska
+  sparas, med hela sökvägen. AI:n skriver aldrig över en fil som redan finns.
+- **Plankartan:** skapa exempellayouten och teckenförklaringen, och exportera till PDF.
+- **Meddelanden:** läsa pluginets senaste meddelanden och se vad som pågår i bakgrunden.
+
+**Det här gör du alltid själv.** AI:n kommer inte åt de knapparna:
+
+- leverera till Lantmäteriet
+- ta bort planer ur databasen, och bryta lås eller skrivskydd
+- kasta ändringar som inte är sparade
+- ändra anslutningen till NGP
+- skriva lösenord. AI:n kan inte heller läsa dem.
+- svara i QGIS egna fönster och i andra tilläggs fönster
 
 Några saker att tänka på:
 
+- **AI kan göra fel.** Den kan missförstå, rita på fel ställe, välja fel bestämmelse eller hitta på uppgifter, även när svaret
+  låter säkert. Kontrollen i Rita Detaljplan hittar inte alla sådana fel. Du ansvarar för planen: gå igenom allt AI:n gjort innan
+  planen används, beslutas eller levereras. AI-assistenten används på egen risk. En påminnelse om det ligger
+  överst i panelen varje gång du öppnar den.
 - AI:n ska bara ta bort och spara när du bett om det. Det mesta går att ångra, men inte det som är sparat.
-- Leveransen till Lantmäteriet gör du själv.
+- Medan ett fönster väntar på svar är planen låst, precis som när du arbetar själv. AI:n får då göra klart fönstret först.
 - Claude kan be om att få **ta över datorn**, alltså använda mus och tangentbord. Det ska bara behövas när inget verktyg klarar
   uppgiften. Säg nej om du är osäker, och be AI:n använda verktygen i Rita Detaljplan.
-- Kontrollera alltid det som ritats. AI:n kan missförstå eller välja fel bestämmelse.
 
 ## Vad som skickas
 
 När AI:n läser planen skickas dess ytor, koordinater och bestämmelser till Anthropic (Claude) eller OpenAI (ChatGPT), även
 hjälplagren. Ber du AI:n läsa ett annat lager i QGIS skickas lagrets objekt vid planen, med alla uppgifter. AI:n ser också namnen
-på projektets lager. Tänk på det om lagren innehåller personuppgifter. Apparna når planen bara medan panelen är öppen. Stäng den när du är klar.
+på projektets lager. När AI:n läser ett fönster skickas det som står i det, till exempel vem som har en plan utcheckad i
+databasen. Tänk på det om något av det är personuppgifter. Apparna når planen bara medan panelen är öppen. Stäng den när du är klar.

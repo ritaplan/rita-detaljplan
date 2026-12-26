@@ -88,6 +88,7 @@ class FilesPage(QWidget):
         self.map_frame = frame("chosen", box("h", box("v", self.map_name, self.map_path, spacing=2), None,
                                              map_button, margins=(12, 10, 12, 10)))
         self.plan_combo = QComboBox()
+        self.plan_combo.setAccessibleName("Plan")
         self.plan_combo.activated.connect(self._plan_chosen)
         self.plan_row = QWidget()
         self.plan_row.setLayout(box("h", label("Plan:", "muted"), self.plan_combo, None))
@@ -362,6 +363,7 @@ class TagPage(QWidget):
             filters.addWidget(b, number // 2, number % 2)
         filters.setColumnStretch(2, 1)
         self.outline = QListWidget()
+        self.outline.setAccessibleName("Avsnitt")
         self.outline.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.outline.itemClicked.connect(lambda item: self.select(item.data(Qt.ItemDataRole.UserRole), scroll=True))
         self.summary = label("", "hint", wrap=True)
@@ -390,6 +392,8 @@ class TagPage(QWidget):
         self.why = label("", wrap=True)
         why_frame = frame("why", box("v", label("VARFÖR", "eyebrow"), self.why, spacing=4, margins=(12, 10, 12, 10)))
         self.tema, self.grupp, self.undergrupp = QComboBox(), QComboBox(), QComboBox()
+        for combo, title in ((self.tema, "Tema"), (self.grupp, "Grupp"), (self.undergrupp, "Undergrupp")):
+            combo.setAccessibleName(title)
         for combo in (self.grupp, self.undergrupp):
             combo.setEditable(True)
             combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
@@ -1045,6 +1049,7 @@ class ExportPage(QWidget):
         left.setLayout(box("v", label("Kontroll", "h2"), self.check_summary, checks, 8, export_panel, None,
                            spacing=8, margins=(20, 20, 10, 20)))
         self.xml = QPlainTextEdit()
+        self.xml.setAccessibleName("XML")
         self.xml.setObjectName("xml")
         self.xml.setReadOnly(True)
         self.xml.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)

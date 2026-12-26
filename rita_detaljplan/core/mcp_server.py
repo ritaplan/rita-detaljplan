@@ -16,7 +16,6 @@ from typing import Callable
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QDir, QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtNetwork import QLocalServer, QLocalSocket
-from qgis.PyQt.QtWidgets import QApplication
 
 from .ai_tools import PlanTools, ToolError
 from .mcp_bundle import fingerprint
@@ -24,7 +23,6 @@ from .mcp_bundle import fingerprint
 CLAUDE, CHATGPT = "Claude", "ChatGPT"
 SETTLE_MS = 30  # reglerna rättar det som ritats i nästa varv av händelseslingan
 MAX_REQUEST = 1_000_000  # byte
-DIALOG_OPEN = "En dialogruta är öppen i QGIS. Be användaren stänga den och försök sedan igen."
 
 
 def channel_name() -> str:
@@ -155,8 +153,6 @@ class ToolServer(QObject):
                 return f"Oväntat fel i pluginet: {exc}", True
 
         def start() -> str:
-            if QApplication.activeModalWidget() is not None:
-                raise ToolError(DIALOG_OPEN)
             started["finish"] = self._tools.start(tool, data)
             return ""
 

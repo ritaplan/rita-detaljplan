@@ -12,6 +12,7 @@ from ..controller import PlanController
 from ..core import checkout as co
 from ..core.storage import PostgisError
 from .richtext import plain
+from .window_driver import ours
 
 CHECK_IN, DISCARD, CANCEL = "in", "discard", "cancel"
 
@@ -34,7 +35,7 @@ class CheckoutActions:
 
     # -- frågor (byts ut i tester) -----------------------------------------------------------------
     def _ask_yes_no(self, title: str, text: str, yes: str = "Ja", no: str = "Avbryt") -> bool:
-        box = plain(QMessageBox(self.parent))
+        box = ours(plain(QMessageBox(self.parent)))
         box.setWindowTitle(title)
         box.setText(text)
         yes_button = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
@@ -45,7 +46,7 @@ class CheckoutActions:
     def _ask_break_lock(self, lock: Optional[co.Lock]) -> bool:
         """Planen är utcheckad av någon annan. Returnerar True om låset ska brytas."""
         who = lock.describe() if lock is not None else "någon annan"
-        box = plain(QMessageBox(self.parent))
+        box = ours(plain(QMessageBox(self.parent)))
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("Planen är utcheckad")
         box.setText(f"Planen är utcheckad av {who}.")
@@ -61,7 +62,7 @@ class CheckoutActions:
                                               "checkats in går inte att lämna in efteråt.", "Bryt låset")
 
     def _ask_check_in(self) -> str:
-        box = QMessageBox(self.parent)
+        box = ours(QMessageBox(self.parent))
         box.setWindowTitle("Checka in planen")
         box.setText("Vad vill du göra med den utcheckade planen?")
         box.setInformativeText("Checka in skriver planen till databasen och släpper låset. Kasta utcheckningen släpper "

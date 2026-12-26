@@ -14,7 +14,7 @@ from qgis.PyQt.QtCore import QModelIndex, QRectF, QSize, QSortFilterProxyModel, 
 from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap, QStandardItem, QStandardItemModel
 from qgis.core import QgsApplication, QgsTask
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                                 QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
+                                 QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
                                  QMessageBox, QTableView, QToolButton, QVBoxLayout)
 
 from .. import json_transfer
@@ -24,8 +24,10 @@ from ..core import ngp_match
 from ..core.plan_overview import PlanRow
 from . import theme
 from .copy_plan_dialog import CopyPlanDialog
+from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .import_plan_dialog import JSON, ImportPlanDialog
 from .richtext import as_text, plain
+from .window_driver import users_choice
 
 ICONS = Path(__file__).resolve().parent.parent / "icons"
 ALL = ""  # filtervärde för "alla"
@@ -274,6 +276,14 @@ class DatabaseManagerDialog(QDialog):
         self.hint.setWordWrap(True)
 
         # öppna: knapparna längst ned, med utcheckning som det vanliga valet
+        self.connection.setAccessibleName("Databas")
+        self.filter_schema.setAccessibleName("Filtrera på schema")
+        self.filter_text.setAccessibleName("Filtrera på text")
+        self.filter_status.setAccessibleName("Filtrera på planstatus")
+        self.filter_typ.setAccessibleName("Filtrera på plantyp")
+        self.filter_lock.setAccessibleName("Filtrera på utcheckning")
+        self.filter_protect.setAccessibleName("Filtrera på skrivskydd")
+        self.table.setAccessibleName("Planer")
         self.buttons = QDialogButtonBox()
         self.open_checkout = self.buttons.addButton("Checka ut och öppna", QDialogButtonBox.ButtonRole.AcceptRole)
         self.open_checkout.setIcon(icon("checkout.svg"))
@@ -319,6 +329,7 @@ class DatabaseManagerDialog(QDialog):
                                       "Tar bort utcheckningen av de valda planerna. Den som hade planen utcheckad kan då inte "
                                       "längre checka in sina ändringar.")
         self.refresh = self._tool("", "refresh.svg", "Läser om listan över planer.")
+        users_choice(self.delete_plans, self.unprotect_plans, self.break_locks)
         self.open_checkout.clicked.connect(lambda: self._accept_with(True))
         self.open_mosaic.clicked.connect(self._request_mosaic)
         self.import_plan.clicked.connect(self._import_plan)

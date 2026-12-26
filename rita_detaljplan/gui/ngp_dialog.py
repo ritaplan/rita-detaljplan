@@ -25,6 +25,7 @@ from .check_shield import shield_icon
 from .delivery_dialog import confirmation_text
 from .plan_switcher import build_plan_switcher
 from .richtext import esc, plain
+from .window_driver import USER_ONLY
 
 ICONS = Path(__file__).resolve().parent.parent / "icons"
 UPLOAD, FILE, ARCHIVE = "upload", "file", "archive"
@@ -291,6 +292,8 @@ class NgpDialog(QDialog):
             ok.setIcon(QIcon(str(ICONS / "file_json.svg")))
             ok.setEnabled(True)
         self.understand.setEnabled(self.choice() == UPLOAD)
+        ok.setProperty(USER_ONLY, self.choice() == UPLOAD)  # AI-assistenten levererar aldrig
+        self.understand.setProperty(USER_ONLY, True)
 
     def _validate(self) -> None:
         """Kontrollen är en panel intill kartan: dialogen stängs, så att det går att rätta avvikelserna."""

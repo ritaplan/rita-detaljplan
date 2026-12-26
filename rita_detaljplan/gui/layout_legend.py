@@ -12,15 +12,17 @@ from typing import Callable
 
 from qgis.core import Qgis, QgsSettings
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction, QFileDialog, QMainWindow, QMessageBox, QToolBar
+from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMessageBox, QToolBar
 
 from ..controller import PlanController
 from ..core import catalog as cat
 from ..core import layout_export
 from ..core import legend_layout as ll
+from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .legend_settings_dialog import LegendSettingsDialog
-from .messages import push
+from .notices import push
 from .richtext import plain
+from .window_driver import ours
 
 ICONS = Path(__file__).resolve().parent.parent / "icons"
 TITLE = "Rita Detaljplan"
@@ -163,8 +165,8 @@ class LayoutLegendTool:
         """Visar kontrollens fynd i klartext (en ruta, eftersom det kan vara flera rader)."""
         icon = QMessageBox.Icon.Critical if not report.ok else (QMessageBox.Icon.Warning if any(
             f.level == "varning" for f in report.findings) else QMessageBox.Icon.Information)
-        plain(QMessageBox(icon, TITLE, report.text(), QMessageBox.StandardButton.Ok,
-                          designer.window() if hasattr(designer, "window") else None)).exec()
+        ours(plain(QMessageBox(icon, TITLE, report.text(), QMessageBox.StandardButton.Ok,
+                          designer.window() if hasattr(designer, "window") else None))).exec()
 
     def export_pdf(self, designer):
         """Exporterar layouten som PDF (vektor, utan georeferens) och kontrollerar filen. Returnerar kontrollen, eller None

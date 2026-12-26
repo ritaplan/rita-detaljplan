@@ -20,7 +20,7 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QIcon
 from qgis.PyQt.QtGui import QCursor
-from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QFileDialog, QMenu, QMessageBox, QToolBar, QToolButton, QWidget)
+from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QMenu, QMessageBox, QToolBar, QToolButton, QWidget)
 
 from ..controller import (EDIT_TABLES, HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, PLAN_LAYER, Candidate,
                           PlanController)
@@ -31,6 +31,7 @@ from ..core import ngp_client as ngp
 from ..core.ai_tools import PlanTools
 from ..core.undo import UndoHistory
 from ..core.project import collapse_plan_group, find_plan_group, plan_groups, table_of
+from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .assign_dialog import AssignDialog
 from .assign_tool import AssignTool
 from .assistant_host import AssistantHost
@@ -44,7 +45,7 @@ from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
 from .ngp_dialog import ARCHIVE, FILE, NgpDialog, NgpRequest
 from .label_tool import LabelTool
-from .messages import push
+from .notices import push
 from .plan_check_panel import PlanCheckPanel
 from .select_tool import SelectTool
 from .topology_panel import TopologyPanel
@@ -177,6 +178,7 @@ class PlanToolBar(QToolBar):
         self._issue_timer.setInterval(ISSUE_MARK_MS)
         self._issue_timer.timeout.connect(self._clear_issue_mark)
         self._topology_preview = TopologyPreview(iface.mapCanvas())  # förslagen i topologikontrollen, före och efter
+        self.commands: dict[str, Callable] = {}  # menyns kommandon, för AI-assistenten (se DetaljplanPlugin.initGui)
         self.check_panel = self.check_dock = None  # panelen i nederkant, skapas första gången den öppnas
         self.assistant: Optional[AssistantPanel] = None  # AI-assistenten, skapas första gången den öppnas
 
@@ -703,8 +705,11 @@ class PlanToolBar(QToolBar):
         return self.checkout.check_out()
 
     def start(self):
-        if not self._choose_plan_to_edit():
-            return
+        if self._choose_plan_to_edit():
+            self.start_active()
+
+    def start_active(self):
+        """Börjar redigera den aktiva planen."""
         if co.state(self.controller.project) == co.DATABASE and not self.checkout.check_out():
             return  # en plan i en databas redigeras bara i en utcheckad lokal kopia
         if not self.controller.start_editing():

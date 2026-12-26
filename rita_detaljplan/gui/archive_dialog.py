@@ -9,11 +9,12 @@ from typing import Callable, Optional
 
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QGroupBox, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout, QLabel,
                                  QLineEdit, QListWidget, QPushButton, QVBoxLayout)
 
 from ..controller import PlanController
 from ..core import archive, export_ngp, geopackage, kommuner
+from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .about_dialog import metadata
 from .richtext import plain
 
@@ -166,6 +167,9 @@ class ArchiveDialog(QDialog):
 
         self.hint = plain(QLabel(""))
         self.hint.setWordWrap(True)
+        self.folder.setAccessibleName("Mapp")
+        self.list.setAccessibleName("Handlingar")
+        self.performer.setAccessibleName("Utförare")
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.ok.setText("Skapa paket")

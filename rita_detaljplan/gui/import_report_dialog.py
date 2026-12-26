@@ -5,9 +5,10 @@ import csv
 from pathlib import Path
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
                                  QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
+from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from ..controller import ADMINISTRATIVE, FOLDED, KEPT, SKIPPED, TRANSLATED, TITLES, UNCHANGED, ImportSummary
 from . import theme
 
@@ -80,6 +81,8 @@ class ImportReportDialog(QDialog):
         self.btn_copy.clicked.connect(self.copy)
         self.btn_save = QPushButton("Spara som CSV…")
         self.btn_save.clicked.connect(self.save)
+        self.table.setAccessibleName("Bestämmelser")
+        self.warnings.setAccessibleName("Att kontrollera")
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.button(QDialogButtonBox.StandardButton.Close).setText("Stäng")
         close.rejected.connect(self.reject)
