@@ -28,11 +28,13 @@ from ..core import catalog as cat
 from ..core import checkout as co
 from ..core import export_ngp, kommuner, settings, validation
 from ..core import ngp_client as ngp
+from ..core.ai_tools import PlanTools
 from ..core.undo import UndoHistory
 from ..core.project import collapse_plan_group, find_plan_group, plan_groups, table_of
 from .assign_dialog import AssignDialog
 from .assign_tool import AssignTool
 from .copy_tool import CopyTool
+from .chat_panel import ChatPanel
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
 from .delivery_dialog import DeliveryDialog
@@ -104,6 +106,8 @@ START_TIP = "Börja rita planbestämmelser: alla planlager öppnas för redigeri
 STOP_TIP = "Avsluta redigeringen och spara (eller kasta) ändringarna."
 COPY_TIP = ("Kopiera bestämmelser: klicka på en egenskapsyta (eller egenskapslinje) och sedan på ytan som ska få samma "
             "bestämmelser. Verktyget ligger kvar så att du kan kopiera till flera ytor; högerklick eller Esc väljer en ny källa.")
+AI_TIP = ("AI-assistent (prototyp): öppnar en chattruta där du beskriver vad som ska ritas. Kräver en egen API-nyckel hos "
+          "Anthropic. Planens innehåll skickas dit när du ställer en fråga.")
 ASSIGN_TIP = "Planbestämmelser: klicka på en yta för att tilldela den en eller flera bestämmelser."
 HIDE_LABELS_TIP = ("Dölj texterna: stänger tillfälligt av beteckningarna på kartan (E1, e2 …) så att de inte ligger i "
                    "vägen när du ritar. Klicka igen för att visa dem.")
@@ -167,6 +171,7 @@ class PlanToolBar(QToolBar):
         self._issue_band.setWidth(2)
         self._topology_preview = TopologyPreview(iface.mapCanvas())  # förslagen i topologikontrollen, före och efter
         self.check_panel = self.check_dock = None  # panelen i nederkant, skapas första gången den öppnas
+        self.chat: Optional[ChatPanel] = None  # AI-assistenten, skapas första gången den öppnas
 
 
         # ny plan och öppna finns alltid tillgängliga; resten hör till en öppen plan
@@ -291,6 +296,9 @@ class PlanToolBar(QToolBar):
         self.act_copy.setCheckable(True)
         self.act_copy.setToolTip(COPY_TIP)
         self.addAction(self.act_copy)
+        self.act_ai = QAction(icon("ai.svg"), "AI-assistent", self)
+        self.act_ai.setToolTip(AI_TIP)
+        self.addAction(self.act_ai)
 
         self.assign_tool = AssignTool(iface.mapCanvas(), controller, self.open_assign_dialog, self._report,
                                       on_done=self._deactivate_assign)
@@ -316,6 +324,7 @@ class PlanToolBar(QToolBar):
             lambda on: setattr(self.controller, "secondary_mode", bool(on)))  # nya egenskapsytor blir sekundära
         self.act_assign.triggered.connect(self.toggle_assign)
         self.act_copy.triggered.connect(self.toggle_copy)
+        self.act_ai.triggered.connect(lambda _checked=False: self.toggle_chat())
         self.act_fill_use.triggered.connect(self.toggle_fill_use)
         self.act_select.triggered.connect(self.toggle_select)
         self.act_deselect.triggered.connect(lambda _checked=False: self.controller.clear_selection())
@@ -448,7 +457,7 @@ class PlanToolBar(QToolBar):
         named += [(name, self.draw_actions[table]) for table, name in SHORTCUT_DRAW_NAMES.items()]
         named += [("Fyll användning", self.act_fill_use), ("Fyll egenskap", self.act_fill_property),
                   ("Importera geometrier", self.act_import), ("Planbestämmelser", self.act_assign),
-                  ("Kopiera bestämmelser", self.act_copy)]
+                  ("Kopiera bestämmelser", self.act_copy), ("AI-assistent", self.act_ai)]
         return named
 
     def register_shortcuts(self, manager=None) -> list[QAction]:
@@ -609,6 +618,8 @@ class PlanToolBar(QToolBar):
         self.act_assign.setToolTip(assign_reason)
         self._release_if_unusable(self.act_assign, assign_ok)
         copy_ok = assign_ok and has_use  # att kopiera bestämmelser kräver färdiga planobjekt, inte bara hjälpobjekt
+        self.act_ai.setEnabled(has_plan)
+        self.act_ai.setToolTip(AI_TIP if has_plan else NO_PLAN)
         self.act_copy.setEnabled(copy_ok)
         self.act_copy.setToolTip(COPY_TIP if copy_ok else (assign_reason if not assign_ok else
                                                            "Rita planområdet och användningsytor först."))
@@ -981,6 +992,23 @@ class PlanToolBar(QToolBar):
         self.check_dock = add_panel(self.iface, "Kontrollera planen", "RitaDetaljplanKontroll", self.check_panel)
         self.check_dock.dockLocationChanged.connect(self.check_panel.docked_at)
         self.check_dock.visibilityChanged.connect(lambda visible: None if visible else self._topology_preview.clear())
+
+    def toggle_chat(self) -> None:
+        """Öppnar eller stänger AI-assistentens chattruta. Samtalet finns kvar tills pluginet stängs av."""
+        if self.chat is None:
+            self.chat = ChatPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider), self.history,
+                                  self._plan_key, self.undo_actions.undo)
+        self.chat.setVisible(self.chat.isHidden())
+        if not self.chat.isHidden():
+            self.chat.reposition()
+            self.chat.input.setFocus()
+
+    def close_chat(self) -> None:
+        """Tar bort chattrutan när pluginet stängs av (den hör till kartduken, inte till verktygsfältet)."""
+        if self.chat is not None:
+            self.chat.close_down()
+            sip.delete(self.chat)
+            self.chat = None
 
     def close_panel(self) -> None:
         """Tar bort panelen när pluginet stängs av (den hör till huvudfönstret, inte till verktygsfältet)."""

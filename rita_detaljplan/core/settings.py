@@ -16,6 +16,7 @@ MIN_SCALE, MAX_SCALE = 100, 50000
 
 KEY_NGP = "detaljplan_ngp/ngp/"
 KEY_SHOW_INTERPRETATION = "detaljplan_ngp/show_interpretation"
+KEY_AI_AUTHCFG = "detaljplan_ngp/ai/authcfg"
 
 
 def show_interpretation() -> bool:
@@ -104,6 +105,15 @@ def auth_configs() -> list[tuple[str, str]]:
         return sorted(((cid, cfg.name()) for cid, cfg in configs.items()), key=lambda item: item[1].lower())
     except Exception:  # noqa: BLE001 - t.ex. låst databas eller saknad huvudlösenordsfråga
         return []
+
+
+def ai_authcfg() -> str:
+    """Autentiseringskonfigurationen som har API-nyckeln till AI-assistenten. Själva nyckeln sparas aldrig av pluginet."""
+    return str(QgsSettings().value(KEY_AI_AUTHCFG, "") or "")
+
+
+def set_ai_authcfg(authcfg: str) -> None:
+    QgsSettings().setValue(KEY_AI_AUTHCFG, authcfg)
 
 
 def scale_text(scale: int) -> str:
