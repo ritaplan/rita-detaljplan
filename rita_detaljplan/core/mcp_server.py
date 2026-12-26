@@ -1,25 +1,27 @@
-"""Kanalen som Claude-appens tillägg (``mcp/index.js``) når planen genom.
+"""Kanalen som bryggorna i Claude-appen (``mcp/index.js``) och ChatGPT-appen (``mcp/bridge.py``) når planen genom.
 
 En lokal kanal (``QLocalServer``: named pipe i Windows, annars en socketfil) och inte en nätverksport: den går bara att nå
 från den egna datorn och av samma användare, och en webbsida kan inte ansluta till den. Den finns bara medan panelen är
 öppen. En anslutning är antingen ett verktygsanrop, en rad JSON in och en rad ut, eller en hälsning (``hello``) som hålls öppen
-så länge Claude-appen är igång. Anropen körs ett i taget."""
+så länge appen är igång. Anropen körs ett i taget."""
 from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from collections import deque
 from pathlib import Path
 from typing import Callable
 
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QDir, QObject, QTimer, pyqtSignal
 from qgis.PyQt.QtNetwork import QLocalServer, QLocalSocket
 from qgis.PyQt.QtWidgets import QApplication
 
 from .ai_tools import PlanTools, ToolError
 from .mcp_bundle import fingerprint
 
+CLAUDE, CHATGPT = "Claude", "ChatGPT"
 SETTLE_MS = 30  # reglerna rättar det som ritats i nästa varv av händelseslingan
 MAX_REQUEST = 1_000_000  # byte
 DIALOG_OPEN = "En dialogruta är öppen i QGIS. Be användaren stänga den och försök sedan igen."
@@ -32,11 +34,20 @@ def channel_name() -> str:
 
 def _client(request: dict) -> str:
     name = str(request.get("client") or "AI-appen")[:60]
-    return "Claude" if "claude" in name.lower() else name
+    for word, app in (("claude", CLAUDE), ("codex", CHATGPT), ("chatgpt", CHATGPT), ("openai", CHATGPT)):
+        if word in name.lower():
+            return app
+    return name
+
+
+def address(name: str = "") -> str:
+    """Kanalens adress för ett program utanför QGIS, så som ``QLocalServer`` lägger den."""
+    name = name or channel_name()
+    return rf"\\.\pipe\{name}" if sys.platform == "win32" else f"{QDir.tempPath()}/{name}"
 
 
 class ToolServer(QObject):
-    present = pyqtSignal(str, bool)  # appens namn när den är igång, annars tomt, och om tillägget har en annan version
+    present = pyqtSignal(str, bool)  # apparna som är igång, "Claude, ChatGPT", och om något tillägg har en annan version
     starting = pyqtSignal()  # strax innan ett verktyg körs
     done = pyqtSignal(str, str, bool, bool)  # appens namn, verktyget, om det misslyckades, om tillägget har en annan version
 
@@ -49,7 +60,11 @@ class ToolServer(QObject):
         self._waiting: deque = deque()
         self._running = False
         self._present: dict = {}  # öppna hälsningar: appens namn och om tillägget har en annan version
-        self._build = fingerprint()
+        self._builds = {fingerprint("index.js"), fingerprint("bridge.py")}
+
+    @property
+    def address(self) -> str:
+        return address(self._name)
 
     @property
     def listening(self) -> bool:
@@ -105,14 +120,18 @@ class ToolServer(QObject):
         self._next()
 
     def _greet(self, socket: QLocalSocket, request: dict) -> None:
-        self._present[socket] = (_client(request), request.get("build") != self._build)
+        self._present[socket] = (_client(request), request.get("build") not in self._builds)
         socket.disconnected.connect(lambda: self._left(socket))
-        self.present.emit(*self._present[socket])
+        self._tell_present()
+
+    def _tell_present(self) -> None:
+        clients = dict.fromkeys(client for client, _ in self._present.values())  # utan dubbletter, i ordning
+        self.present.emit(", ".join(clients), any(other for _, other in self._present.values()))
 
     def _left(self, socket: QLocalSocket) -> None:
         if sip.isdeleted(self) or self._present.pop(socket, None) is None:
             return
-        self.present.emit(*(next(reversed(self._present.values())) if self._present else ("", False)))
+        self._tell_present()
 
     def _next(self) -> None:
         if self._running or not self._waiting:
@@ -157,7 +176,7 @@ class ToolServer(QObject):
             if socket.state() == QLocalSocket.LocalSocketState.ConnectedState:
                 socket.write((json.dumps({"text": text, "error": failed}, ensure_ascii=False) + "\n").encode("utf-8"))
                 socket.flush()
-            self.done.emit(_client(request), tool, failed, request.get("build") != self._build)
+            self.done.emit(_client(request), tool, failed, request.get("build") not in self._builds)
             self._next()
 
         QTimer.singleShot(SETTLE_MS, settle)

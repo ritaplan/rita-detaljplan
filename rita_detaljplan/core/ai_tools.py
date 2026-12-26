@@ -5,7 +5,7 @@ genom ``PlanController``: samma regler gäller som när man ritar för hand (anv
 måste ligga på en användning, bestämmelsen måste finnas i Boverkets katalog och passa ytan). Inget sparas: ändringarna
 ligger i redigeringen och kan ångras.
 
-Claude-appen når verktygen genom MCP, se ``core.mcp_server`` och ``mcp/index.js``."""
+Claude och ChatGPT når verktygen genom MCP, se ``core.mcp_server`` och bryggorna i ``mcp/``."""
 from __future__ import annotations
 
 from contextlib import contextmanager

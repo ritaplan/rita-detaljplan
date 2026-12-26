@@ -106,9 +106,9 @@ START_TIP = "Börja rita planbestämmelser: alla planlager öppnas för redigeri
 STOP_TIP = "Avsluta redigeringen och spara (eller kasta) ändringarna."
 COPY_TIP = ("Kopiera bestämmelser: klicka på en egenskapsyta (eller egenskapslinje) och sedan på ytan som ska få samma "
             "bestämmelser. Verktyget ligger kvar så att du kan kopiera till flera ytor; högerklick eller Esc väljer en ny källa.")
-AI_ON_TIP = "AI-assistent: Claude är ansluten. Klicka för att stänga panelen och kopplingen."
-AI_TIP = ("AI-assistent: låter Claude-appen läsa och rita i planen. Öppnar en panel som visar vad som görs. Claude når planen "
-          "bara medan panelen är öppen.")
+AI_ON_TIP = "AI-assistent: ansluten. Klicka för att stänga panelen och kopplingen."
+AI_TIP = ("AI-assistent: låter Claude eller ChatGPT läsa och rita i planen. Öppnar en panel som visar vad som görs. Planen går att "
+          "nå bara medan panelen är öppen.")
 ASSIGN_TIP = "Planbestämmelser: klicka på en yta för att tilldela den en eller flera bestämmelser."
 HIDE_LABELS_TIP = ("Dölj texterna: stänger tillfälligt av beteckningarna på kartan (E1, e2 …) så att de inte ligger i "
                    "vägen när du ritar. Klicka igen för att visa dem.")
@@ -998,7 +998,7 @@ class PlanToolBar(QToolBar):
         self.check_dock.visibilityChanged.connect(lambda visible: None if visible else self._topology_preview.clear())
 
     def toggle_assistant(self) -> None:
-        """Öppnar eller stänger AI-assistentens panel, och med den kopplingen till Claude-appen."""
+        """Öppnar eller stänger AI-assistentens panel, och med den kopplingen till AI-apparna."""
         if self.assistant is None:
             self.assistant = AssistantPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider),
                                             self.history, self._plan_key, self.undo_actions.undo, self.undo_actions.redo)

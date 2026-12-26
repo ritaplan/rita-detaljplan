@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import unittest
 import uuid
 import zipfile
@@ -23,7 +24,7 @@ from test_toolbar import GuiCase  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from rita_detaljplan.core import claude_app  # noqa: E402
+from rita_detaljplan.core import chatgpt_app, claude_app  # noqa: E402
 from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E402
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
 from rita_detaljplan.core.mcp_server import ToolServer  # noqa: E402
@@ -155,7 +156,7 @@ class InstallTests(AiCase):
                     mock.patch("rita_detaljplan.gui.assistant_panel.QStandardPaths.writableLocation", return_value=tmp), \
                     mock.patch.object(claude_app, "open_bundle", return_value=found) as opened:
                 panel.log.clear()
-                panel.install()
+                panel.install("Claude")
                 bundle = Path(tmp) / "rita-detaljplan.mcpb"
                 self.assertTrue(bundle.is_file())
                 opened.assert_called_once_with(bundle)
@@ -213,7 +214,7 @@ class ServerTests(AiCase):
 
     def test_a_marked_change_is_undone_with_the_later_ones_and_redone(self):
         self.two_changes()
-        self.assertEqual(self.panel.status.text(), "Ansluten")
+        self.assertEqual(self.panel.status.text(), "Claude")
         own, first, second = self.changes()
         self.assertEqual(own.text(), "Du ändrade planområde")
         self.assertIn("Ritade", first.text())
@@ -314,7 +315,7 @@ class ServerTests(AiCase):
             sockets[-1].write(json.dumps({"build": fingerprint(), "client": name, "hello": True}).encode() + b"\n")
         self.settle()
         self.assertIn(green, self.panel.lamp.styleSheet())
-        self.assertEqual((self.panel.status.text(), self.panel.status.toolTip()), ("Ansluten", "Claude är ansluten."))
+        self.assertEqual((self.panel.status.text(), self.panel.status.toolTip()), ("Claude", "Claude är ansluten."))
         self.assertFalse(self.call("las_planen")["error"], "hälsningen är inte i vägen för anropen")
         sockets[0].abort()
         self.settle()
@@ -324,33 +325,31 @@ class ServerTests(AiCase):
         self.assertNotIn(green, self.panel.lamp.styleSheet())
         self.assertNotIn(OTHER_VERSION, rows(self.panel))
 
-    def test_the_buttons_for_connecting_are_always_there(self):
-        connect, install = self.panel.connect_button, self.panel.install_button
-
-        def shown():
-            self.assertTrue(connect.isVisibleTo(self.panel) and install.isVisibleTo(self.panel))
-            return connect.isEnabled(), install.isEnabled()
-
-        self.assertEqual(shown(), (True, True))
+    def test_the_user_chooses_which_app_to_connect(self):
+        connect = self.panel.connect_button.menu()
+        self.assertEqual([a.text() for a in connect.actions()], ["Claude", "ChatGPT"])
+        claude, chatgpt = connect.actions()
         with mock.patch.object(claude_app, "start", return_value=False):
-            self.panel.connect_up()
-        self.assertIn("hittades inte", rows(self.panel))
-        with mock.patch.object(claude_app, "start", return_value=True):
-            self.panel.connect_up()
-            self.assertFalse(connect.isEnabled())
+            claude.trigger()
+        self.assertIn("Claude-appen hittades inte", rows(self.panel))
+        with mock.patch.object(chatgpt_app, "start", return_value=True):
+            chatgpt.trigger()
+            self.assertEqual(self.panel.status.text(), "Kopplar upp …")
             self.panel._patience.timeout.emit()
-            self.assertTrue(connect.isEnabled())
-            self.assertIn("svarade inte", rows(self.panel))
-            self.panel.connect_up()
-        self.panel.server.present.emit("Claude", False)
-        self.assertEqual(shown(), (False, True))
+            self.assertEqual(self.panel.status.text(), "Inte ansluten")
+            self.assertIn("ChatGPT svarade inte", rows(self.panel))
+            self.panel.server.present.emit("Claude", False)
+            chatgpt.trigger()
+            self.assertEqual(self.panel.status.text(), "Claude", "den andra appen är kvar")
+            self.assertTrue(self.panel._patience.isActive())
+        self.panel.server.present.emit("Claude, ChatGPT", False)
         self.assertFalse(self.panel._patience.isActive())
-        self.panel.server.present.emit("Claude", True)
-        self.assertEqual(shown(), (False, True))
+        self.assertEqual(self.panel.status.text(), "Claude och ChatGPT")
+        self.assertFalse(claude.isEnabled() or chatgpt.isEnabled())
+        self.panel.server.present.emit("ChatGPT", True)
+        self.assertTrue(claude.isEnabled())
         self.assertIn(OTHER_VERSION, rows(self.panel))
-        self.panel.server.present.emit("", False)
-        self.assertEqual(shown(), (True, True))
-        self.assertTrue(connect.isEnabled())
+        self.assertTrue(self.panel.connect_button.isVisibleTo(self.panel) and self.panel.install_button.isVisibleTo(self.panel))
 
     def test_the_connection_stays_open_when_the_panel_is_minimized(self):
         self.canvas.resize(900, 600)
@@ -359,8 +358,11 @@ class ServerTests(AiCase):
         self.assertLess(self.panel.height(), full / 3)
         self.assertFalse(self.panel.log.isVisibleTo(self.panel))
         self.assertFalse(self.call("las_planen")["error"])
-        self.assertEqual(self.panel.status.text(), "Ansluten")
-        QTest.mouseClick(self.panel, Qt.MouseButton.LeftButton)
+        self.assertEqual(self.panel.status.text(), "Claude")
+        self.assertLess(self.panel.width(), 50)
+        self.assertFalse(self.panel.status.isVisibleTo(self.panel) or self.panel.close_button.isVisibleTo(self.panel))
+        self.assertIn("Claude är ansluten", self.panel.stars.toolTip())
+        QTest.mouseClick(self.panel.stars, Qt.MouseButton.LeftButton)
         self.assertEqual(self.panel.height(), full)
         self.assertIn("Läste planen", rows(self.panel))
 
@@ -377,6 +379,70 @@ class ServerTests(AiCase):
         for _ in range(2):
             self.send(b'{"build": "0", "tool": "las_planen"}\n')
         self.assertEqual(rows(self.panel).count(OTHER_VERSION), 1)
+
+
+class ChatGptAppTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.config = self.folder / "codex" / "config.toml"
+        patch = mock.patch.dict(os.environ, CODEX_HOME=str(self.config.parent))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def install(self):
+        chatgpt_app.install(self.folder / "brygga", "kanalen")
+        return tomllib.loads(self.config.read_text(encoding="utf-8"))
+
+    def test_a_first_installation_points_to_files_that_exist(self):
+        self.assertFalse(chatgpt_app.needs_update())
+        entry = self.install()["mcp_servers"]["rita-detaljplan"]
+        self.assertTrue(Path(entry["command"]).is_file())
+        self.assertTrue(Path(entry["args"][1]).is_file())
+        self.assertEqual(entry["args"][2], "kanalen")
+        self.assertFalse(chatgpt_app.needs_update())
+        listing = self.folder / "brygga" / "tools.json"
+        listing.write_text('{"build": "0"}', encoding="utf-8")
+        self.assertTrue(chatgpt_app.needs_update())
+        listing.unlink()
+        self.assertTrue(chatgpt_app.needs_update())
+
+    def test_the_rest_of_the_file_is_untouched_and_the_original_kept(self):
+        original = """# min fil
+model = "x"
+[mcp_servers."rita-detaljplan"]  # den gamla
+command = "borta"
+args = [
+  "a",
+]
+enabled = false
+[mcp_servers.rita-detaljplan.tools.rita]
+approval_mode = "prompt"
+[mcp_servers.annan]
+command = "b"
+"""
+        self.config.parent.mkdir()
+        self.config.write_text(original, encoding="utf-8")
+        got = self.install()
+        self.assertIn("# min fil", self.config.read_text(encoding="utf-8"))
+        self.assertEqual(got["mcp_servers"]["annan"], {"command": "b"})
+        ours = got["mcp_servers"]["rita-detaljplan"]
+        self.assertEqual((ours["enabled"], ours["tools"]), (False, {"rita": {"approval_mode": "prompt"}}))
+        self.assertNotEqual(ours["command"], "borta")
+        self.assertEqual(self.config.with_name(chatgpt_app.BACKUP).read_text(encoding="utf-8"), original)
+        first = self.config.read_bytes()
+        self.install()
+        self.assertEqual(self.config.read_bytes(), first, "en andra installation ändrar inget")
+
+    def test_a_file_that_cannot_be_changed_safely_is_left_alone(self):
+        self.config.parent.mkdir()
+        for original in ("trasig = ", 'mcp_servers = {annan = {command = "b"}}\n',
+                         'mcp_servers.rita-detaljplan.command = "x"\n', 'text = """\n[mcp_servers.rita-detaljplan]\na\n"""\n'):
+            self.config.write_text(original, encoding="utf-8")
+            with self.assertRaises(chatgpt_app.ConfigError, msg=original):
+                self.install()
+            self.assertEqual(self.config.read_text(encoding="utf-8"), original)
 
 
 class ClaudeAppTests(unittest.TestCase):
@@ -456,15 +522,24 @@ class BundleTests(AiCase):
         self.assertTrue(actions[actions.index(self.toolbar.act_ai) - 1].isSeparator())
 
     @unittest.skipUnless(NODE, "Node behövs (följer med Claude-appen)")
-    def test_the_bridge_reaches_the_plan(self):
-        self.draw("detaljplan", PLAN)
+    def test_the_bridge_for_claude_reaches_the_plan(self):
         with zipfile.ZipFile(build(self.dir)) as bundle:
             bundle.extractall(self.dir / "mcpb")
+        self.reaches_the_plan([NODE, str(self.dir / "mcpb" / "index.js")])
+
+    def test_the_bridge_for_chatgpt_reaches_the_plan(self):
+        with mock.patch.dict(os.environ, CODEX_HOME=str(self.dir)):
+            config = chatgpt_app.install(self.dir / "brygga", ToolServer(self.tools).address)
+        entry = tomllib.loads(config.read_text(encoding="utf-8"))["mcp_servers"]["rita-detaljplan"]
+        self.reaches_the_plan([entry["command"], *entry["args"]])
+
+    def reaches_the_plan(self, command):
+        self.draw("detaljplan", PLAN)
         server = ToolServer(self.tools)
         self.addCleanup(server.close)
 
         def ask(*messages):
-            process = subprocess.Popen([NODE, str(self.dir / "mcpb" / "index.js")], stdin=subprocess.PIPE,
+            process = subprocess.Popen(command, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE)
             answers = []
             reader = threading.Thread(target=lambda: answers.extend(process.stdout.readline() for m in messages if "id" in m))

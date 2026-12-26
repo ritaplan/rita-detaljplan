@@ -6,15 +6,14 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Nytt
 
-- **AI-assistent: be Claude rita i planen**
-  - Du skriver i Claude-appen på datorn, med ditt vanliga Claude-konto, och ytorna och bestämmelserna läggs i planen i QGIS.
-  - Panelen **AI-assistent** på kartan öppnar kopplingen, visar vad som görs och vilken bestämmelse det gäller. Markera en
-    ändring i listan för att ångra eller göra om den och dem som hör ihop med den. Stjärnorna på
-    knappen och en punkt i panelen blir gröna när Claude är ansluten. Panelen går att minimera utan att kopplingen
-    stängs.
-  - **Installera** lägger till Rita Detaljplan i Claude-appen, en gång. **Koppla upp** startar appen när den inte är igång.
-  - Samma regler gäller som när du ritar själv. Claude kan inte spara, leverera eller ta bort det du ritat.
-  - Planens innehåll skickas till Anthropic när Claude läser planen, och bara medan panelen är öppen.
+- **AI-assistent: be Claude eller ChatGPT rita i planen**
+  - Du skriver i appen på datorn, med ditt vanliga konto, och ytorna och bestämmelserna läggs i planen i QGIS.
+  - Panelen **AI-assistent** på kartan öppnar kopplingen och visar vad som görs och vilken bestämmelse det gäller. Markera en
+    ändring i listan för att ångra eller göra om den och dem som hör ihop med den.
+  - Stjärnorna blir gröna när en app är ansluten. Panelen går att minimera utan att kopplingen stängs.
+  - **Installera** lägger till Rita Detaljplan i Claude eller ChatGPT, en gång. **Koppla upp** startar appen.
+  - Samma regler gäller som när du ritar själv. AI:n kan inte spara, leverera eller ta bort det du ritat.
+  - Planens innehåll skickas till Anthropic eller OpenAI när AI:n läser planen, och bara medan panelen är öppen.
 
 ## [0.2.3] – ångra hela åtgärden, en panel för kontrollerna
 

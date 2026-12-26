@@ -21,11 +21,16 @@ def plugin_version() -> str:
     raise ValueError("Versionen saknas i metadata.txt.")
 
 
-def fingerprint() -> str:
+def fingerprint(script: str = "index.js") -> str:
     """Ändras bara när tillägget gör det, så att användaren inte behöver installera om det för varje ny version av pluginet."""
     content = json.dumps([INSTRUCTIONS, TOOLS], ensure_ascii=False).encode("utf-8")
-    script = (PLUGIN / "mcp" / "index.js").read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha256(content + script).hexdigest()[:12]
+    code = (PLUGIN / "mcp" / script).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(content + code).hexdigest()[:12]
+
+
+def listing(script: str = "index.js") -> dict:
+    """Det bryggan behöver veta om verktygen, i filen ``tools.json`` bredvid den."""
+    return {"version": plugin_version(), "build": fingerprint(script), "instructions": INSTRUCTIONS, "tools": TOOLS}
 
 
 def manifest() -> dict:
@@ -46,10 +51,9 @@ def manifest() -> dict:
 def build(folder: Path) -> Path:
     """Skriver tillägget i mappen och returnerar filen."""
     target = Path(folder) / FILE_NAME
-    listing = {"version": plugin_version(), "build": fingerprint(), "instructions": INSTRUCTIONS, "tools": TOOLS}
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("manifest.json", json.dumps(manifest(), ensure_ascii=False, indent=2))
-        bundle.writestr("tools.json", json.dumps(listing, ensure_ascii=False, indent=2))
+        bundle.writestr("tools.json", json.dumps(listing(), ensure_ascii=False, indent=2))
         for name in ("index.js", "icon.png"):
             bundle.write(PLUGIN / "mcp" / name, name)
     return target

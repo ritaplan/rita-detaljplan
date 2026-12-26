@@ -1,5 +1,5 @@
-"""AI-assistenten: en liten panel som flyter ovanpå kartan. Samtalet förs i Claude-appen; panelen öppnar kopplingen dit, visar
-vad som görs i planen och kan ångra och göra om det. Claude når planen bara medan panelen är öppen."""
+"""AI-assistenten: en liten panel som flyter ovanpå kartan. Samtalet förs i Claude eller ChatGPT; panelen öppnar kopplingen, visar
+vad som görs i planen och kan ångra och göra om det. Apparna når planen bara medan panelen är öppen."""
 from __future__ import annotations
 
 import sys
@@ -8,14 +8,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Hashable, Optional
 
+from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QStyle,
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
-from ..core import claude_app, mcp_bundle
+from ..core import chatgpt_app, claude_app, mcp_bundle
 from ..core.ai_tools import PlanTools
-from ..core.mcp_server import ToolServer
+from ..core.mcp_server import CHATGPT, CLAUDE, ToolServer
 from ..core.undo import Step, UndoHistory
 from . import theme
 from .richtext import plain
@@ -29,6 +30,7 @@ STYLE = """
 #DetaljplanAssistantPanel { background-color: BACKGROUND; border: 1px solid rgba(128, 128, 128, 110); border-radius: 10px; }
 #DetaljplanAssistantPanel QListWidget { border: none; background: transparent; }
 #DetaljplanAssistantPanel QToolButton { border: none; border-radius: 6px; padding: 4px; }
+#DetaljplanAssistantPanel QToolButton::menu-indicator { image: none; }
 #DetaljplanAssistantPanel QToolButton:hover { background-color: rgba(128, 128, 128, 50); }
 #DetaljplanAssistantPanel QToolButton:pressed { background-color: rgba(128, 128, 128, 90); }
 #DetaljplanAssistantPanel QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
@@ -38,21 +40,25 @@ STYLE = """
 #AssistantLine { background-color: rgba(128, 128, 128, 70); }
 """
 ICONS = Path(__file__).resolve().parent.parent / "icons"
-CONNECTED = "Ansluten"
 WAITING = "Inte ansluten"
 CONNECTING = "Kopplar upp …"
-CONNECT_TIP = "Koppla upp: startar Claude-appen. Den ansluter sedan själv om tillägget är installerat."
-CONNECT_MS = 20000  # så länge får Claude-appen på sig att starta
-NO_ANSWER = ("Claude svarade inte. Är tillägget installerat? Klicka annars på Installera (pilen). Är det redan gjort: avsluta "
-             "Claude-appen helt och klicka på Koppla upp (kontakten) igen.")
-NOT_FOUND = "Claude-appen hittades inte. Finns den inte på datorn hämtar du den från claude.com/download."
-HELP = ("Skriv i Claude-appen vad som ska ritas, till exempel \"Läs planen i QGIS och lägg prickmark 4,5 meter från gränsen på den "
-        "markerade ytan\". Klicka först på pennan. Första gången: klicka på Installera (pilen). Sedan "
-        "räcker det med Koppla upp (kontakten).")
-PRIVACY = "Planens ytor och bestämmelser, även hjälplagren, skickas till Claude när Claude läser planen."
-OTHER_VERSION = "Tillägget i Claude behöver uppdateras. Klicka på Installera (pilen)."
+CONNECT_MS = 20000  # så länge får appen på sig att starta
+CONNECT_TIP = "Koppla upp: startar Claude eller ChatGPT. Appen ansluter sedan själv om tillägget är installerat."
+INSTALL_TIP = "Installera kopplingen i Claude eller ChatGPT. Behövs en gång för varje app, och igen när panelen ber om det."
+NO_ANSWER = ("{app} svarade inte. Är kopplingen installerad? Klicka annars på Installera (pilen). Är det redan gjort: avsluta "
+             "{app}-appen helt och klicka på Koppla upp (kontakten) igen.")
+NOT_FOUND = "{app}-appen hittades inte. Finns den inte på datorn hämtar du den från {link}."
+LINKS = {CLAUDE: "claude.com/download", CHATGPT: "chatgpt.com/download"}
+HELP = ("Skriv i Claude eller ChatGPT vad som ska ritas, till exempel \"Läs planen i QGIS och lägg prickmark 4,5 meter från "
+        "gränsen på den markerade ytan\". Klicka först på pennan. Första gången: klicka på Installera (pilen). Sedan räcker det "
+        "med Koppla upp (kontakten).")
+PRIVACY = ("Planens ytor och bestämmelser, även hjälplagren, skickas till Anthropic (Claude) eller OpenAI (ChatGPT) när appen "
+           "läser planen.")
+OTHER_VERSION = "Kopplingen i AI-appen behöver uppdateras. Klicka på Installera (pilen)."
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
+CHATGPT_DONE = ("Rita Detaljplan är inlagt i ChatGPT-appens inställningar. Avsluta ChatGPT helt om den är igång och klicka på "
+                "Koppla upp (kontakten). Skriv sedan i en Codex-chatt på den här datorn: vanliga chattar når kanske inte QGIS.")
 ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i katalogen", "rita": "Ritade",
             "rita_indragen": "Ritade med avstånd till gränsen", "fyll_resten": "Fyllde resten",
             "tilldela": "Tilldelade en bestämmelse", "ta_bort": "Tog bort en egen yta", "kontrollera": "Kontrollerade planen"}
@@ -60,7 +66,7 @@ ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i kataloge
 CHANGE_TIP = "Klicka för att markera. Ändringar som bygger på varandra markeras tillsammans."
 UNDO_TIP = "Ångra den senaste ändringen. Markera en ändring i listan för att ångra den och de som gjorts efter den."
 REDO_TIP = "Gör om det som ångrades senast. Markera en överstruken ändring i listan för att göra om allt till och med den."
-TELL_CLAUDE = "Claude ser inte att du ångrat eller gjort om. Säg till Claude att läsa planen igen."
+TELL_APP = "AI:n ser inte att du ångrat eller gjort om. Be den läsa planen igen."
 
 
 @dataclass(eq=False)
@@ -131,7 +137,7 @@ def _place(steps: list, step: Step) -> int:
 
 
 class AssistantPanel(QFrame):
-    connected = pyqtSignal(bool)  # Claude är ansluten: knappen i verktygsfältet byter färg
+    connected = pyqtSignal(bool)  # en app är ansluten: knappen i verktygsfältet byter färg
 
     def __init__(self, canvas, tools: PlanTools, history: UndoHistory, plan_key: Callable[[], Optional[str]],
                  undo: Callable[[], bool], redo: Callable[[], bool], channel: str = ""):
@@ -140,8 +146,10 @@ class AssistantPanel(QFrame):
         self._tools = tools
         self._changes: list[Change] = []
         self._seen: list[Step] = []  # steg som redan står i listan, eller som gjordes innan panelen fanns
-        self._calling = False  # ett verktyg körs: ändringarna är Claudes
+        self._calling = False  # ett verktyg körs: ändringarna är AI:ns
         self._told = False
+        self._apps: list[str] = []  # apparna som är anslutna
+        self._expected = ""  # appen som håller på att startas
         self._warned = False
         self.setObjectName("DetaljplanAssistantPanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -150,11 +158,14 @@ class AssistantPanel(QFrame):
         self.close_button = QToolButton()
         self.close_button.setText("✕")
         self.close_button.setAutoRaise(True)
-        self.close_button.setToolTip("Stäng panelen och kopplingen till Claude.")
+        self.close_button.setToolTip("Stäng panelen och kopplingen.")
         self.close_button.clicked.connect(lambda _checked=False: self.stop())
         self.minimize_button = QToolButton()
-        self.minimize_button.clicked.connect(lambda _checked=False: self.minimize(not self.minimized))
-        self.stars = QLabel()  # samma stjärnor som knappen i verktygsfältet, gröna när Claude är ansluten
+        self.minimize_button.setText("–")
+        self.minimize_button.setAccessibleName("Minimera")
+        self.minimize_button.setToolTip("Minimera panelen till bara stjärnorna. Kopplingen är fortfarande öppen.")
+        self.minimize_button.clicked.connect(lambda _checked=False: self.minimize(True))
+        self.stars = QLabel()  # samma stjärnor som knappen i verktygsfältet, gröna när en app är ansluten
         title = QLabel("AI-assistent")
         font = title.font()
         font.setBold(True)
@@ -162,13 +173,13 @@ class AssistantPanel(QFrame):
             font.setPointSizeF(font.pointSizeF() * 1.15)
         title.setFont(font)
         self.status = plain(QLabel())
-        self.lamp = QLabel()  # en rund punkt, grön när Claude är ansluten; texten bredvid säger samma sak
+        self.lamp = QLabel()  # en rund punkt, grön när en app är ansluten; texten bredvid säger vilken
         self.lamp.setFixedSize(LAMP, LAMP)
         top = QHBoxLayout()
         top.setSpacing(6)
         top.addWidget(self.stars)
         top.addWidget(title)
-        top.addSpacing(6)
+        title.setContentsMargins(0, 0, 6, 0)
         top.addWidget(self.lamp)
         top.addWidget(self.status, 1)
         top.addWidget(self.minimize_button)
@@ -182,10 +193,8 @@ class AssistantPanel(QFrame):
         self.log.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.log.viewport().setCursor(Qt.CursorShape.ArrowCursor)
         self.log.itemSelectionChanged.connect(self._refresh)
-        self.connect_button = self._button("connect.svg", "Koppla upp", self.connect_up)
-        self.install_button = self._button("install.svg", "Installera", self.install)
-        self.install_button.setToolTip("Installera tillägget i Claude-appen. Filen läggs i Hämtade filer. Behövs en gång, och igen "
-                                       "när panelen ber om det.")
+        self.connect_button = self._app_button("connect.svg", "Koppla upp", CONNECT_TIP, self.connect_up)
+        self.install_button = self._app_button("install.svg", "Installera", INSTALL_TIP, self.install)
         self.undo_button = self._button("undo.svg", "Ångra", self.undo)
         self.redo_button = self._button("redo.svg", "Gör om", self.redo)
         bottom = QHBoxLayout()
@@ -195,7 +204,6 @@ class AssistantPanel(QFrame):
         bottom.addWidget(self.undo_button)
         bottom.addWidget(self.redo_button)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 10, 10, 8)
         layout.setSpacing(8)
         layout.addLayout(top)
         self.body = QWidget()  # allt som göms när panelen minimeras
@@ -207,7 +215,7 @@ class AssistantPanel(QFrame):
         inner.addWidget(self._line())
         inner.addLayout(bottom)
         layout.addWidget(self.body, 1)
-        self.minimized = False
+        self._hidden_when_small = (title, self.lamp, self.status, self.minimize_button, self.close_button, self.body)
         self.minimize(False)
         self._patience = QTimer(self)
         self._patience.setSingleShot(True)
@@ -235,45 +243,60 @@ class AssistantPanel(QFrame):
         return line
 
     def minimize(self, small: bool) -> None:
-        """Gömmer allt utom rubriken, eller tar fram det igen. Kopplingen till Claude är öppen hela tiden."""
+        """Gömmer allt utom stjärnorna, eller tar fram det igen. Kopplingen är öppen hela tiden."""
         self.minimized = small
-        self.body.setVisible(not small)
-        self.minimize_button.setText("▢" if small else "–")
-        name = "Visa hela panelen" if small else "Minimera"
-        self.minimize_button.setAccessibleName(name)
-        self.minimize_button.setToolTip(f"{name}." if small else "Minimera panelen. Claude är fortfarande ansluten.")
+        for widget in self._hidden_when_small:
+            widget.setVisible(not small)
+        self.layout().setContentsMargins(*((8, 8, 8, 8) if small else (12, 10, 10, 8)))
+        self._show_tip()
         self.reposition()
 
-    def _button(self, icon: str, name: str, action: Callable[[], None]) -> QToolButton:
+    def _app_button(self, icon: str, name: str, tip: str, action: Callable[[str], None]) -> QToolButton:
+        """En knapp som frågar vilken app det gäller."""
+        button = self._button(icon, name)
+        button.setToolTip(tip)
+        menu = QMenu(button)
+        for app in (CLAUDE, CHATGPT):
+            menu.addAction(app).triggered.connect(lambda _checked=False, a=app: action(a))
+        button.setMenu(menu)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        return button
+
+    def _button(self, icon: str, name: str, action: Optional[Callable[[], None]] = None) -> QToolButton:
         button = QToolButton()
         button.setIcon(QIcon(str(ICONS / icon)))
         button.setIconSize(QSize(22, 22))
         button.setAccessibleName(name)
-        button.clicked.connect(lambda _checked=False: action())
+        if action is not None:
+            button.clicked.connect(lambda _checked=False: action())
         return button
 
     # -- kopplingen ---------------------------------------------------------------------------
     def start(self) -> None:
         self._set_background()  # temat kan ha bytts
-        self._set_status(WAITING, "muted")
-        self._open()
+        self._show_apps([])
+        if self._open() and chatgpt_app.needs_update():
+            self._warn_version()
         self._refresh()  # planen kan ha sparats eller bytts medan panelen var stängd
         self.show()
         self.reposition()
 
     def stop(self) -> None:
         self.server.close()
-        self._set_status(WAITING, "muted")
+        self._patience.stop()
+        self._show_apps([])
         self.hide()
 
-    def connect_up(self) -> None:
+    def connect_up(self, app: str) -> None:
         if not self._open():
             return
-        if not claude_app.start():
-            self._note(NOT_FOUND, "warning")
-        else:
+        if not (claude_app if app == CLAUDE else chatgpt_app).start():
+            self._note(NOT_FOUND.format(app=app, link=LINKS[app]), "warning")
+            return
+        self._expected = app
+        self._patience.start()
+        if not self._apps:
             self._set_status(CONNECTING, "muted")
-            self._patience.start()
 
     def _open(self) -> bool:
         problem = self.server.open()
@@ -283,10 +306,21 @@ class AssistantPanel(QFrame):
         return not problem
 
     def _no_answer(self) -> None:
-        self._set_status(WAITING, "muted")
-        self._note(NO_ANSWER, "warning")
+        self._show_apps(self._apps)
+        self._note(NO_ANSWER.format(app=self._expected), "warning")
 
-    def install(self) -> None:
+    def install(self, app: str) -> None:
+        if app == CLAUDE:
+            self._install_claude()
+            return
+        try:
+            chatgpt_app.install(Path(QgsApplication.qgisSettingsDirPath()) / "rita_detaljplan_ai", self.server.address)
+        except chatgpt_app.ConfigError as exc:
+            self._note(str(exc), "error")
+        else:
+            self._note(CHATGPT_DONE)
+
+    def _install_claude(self) -> None:
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
         try:
             Path(folder).mkdir(parents=True, exist_ok=True)
@@ -301,18 +335,29 @@ class AssistantPanel(QFrame):
         if opened:
             self._note("Claude-appen öppnas. Frågar den om Rita Detaljplan ska installeras: svara ja.")
         else:
-            self._note(NOT_FOUND, "warning")
+            self._note(NOT_FOUND.format(app=CLAUDE, link=LINKS[CLAUDE]), "warning")
         self._note(MANUAL.format(name=bundle.name))
 
-    def _show_presence(self, client: str, other_version: bool) -> None:
-        self._check_version(other_version)
-        if client:
-            self._set_status(CONNECTED, "good", f"{client} är ansluten.")
+    def _show_presence(self, clients: str, other_version: bool) -> None:
+        if other_version:
+            self._warn_version()
+        self._show_apps(clients.split(", ") if clients else [])
+
+    def _show_apps(self, apps: list[str]) -> None:
+        self._apps = apps
+        if self._expected in apps:
+            self._patience.stop()
+        if apps:
+            names = " och ".join(apps)
+            self._set_status(names, "good", f"{names} är {'anslutna' if len(apps) > 1 else 'ansluten'}.")
         else:
             self._set_status(WAITING, "muted")
+        for action, app in zip(self.connect_button.menu().actions(), (CLAUDE, CHATGPT)):
+            action.setEnabled(app not in apps)
+            action.setText(f"{app} (ansluten)" if app in apps else app)
 
-    def _check_version(self, other_version: bool) -> None:
-        if other_version and not self._warned:
+    def _warn_version(self) -> None:
+        if not self._warned:
             self._warned = True
             self._note(OTHER_VERSION, "warning")
 
@@ -324,8 +369,10 @@ class AssistantPanel(QFrame):
         self._history.flush()
         self._calling = False
         clock = time.strftime("%H:%M")
-        self._check_version(other_version)
-        self._set_status(CONNECTED, "good", f"{client} är ansluten.")
+        if other_version:
+            self._warn_version()
+        if client not in self._apps:  # ett äldre tillägg, som inte hälsar
+            self._show_apps([*self._apps, client])
         text = ACTIVITY.get(tool, "Okänt verktyg") + ": gick inte" if failed else self._tools.did or ACTIVITY.get(tool, "")
         if not self._add_new_changes(text):
             self._note(text, "warning" if failed else "muted", clock)
@@ -432,10 +479,15 @@ class AssistantPanel(QFrame):
             moved += 1
         if moved and not self._told:
             self._told = True
-            self._note(TELL_CLAUDE)
+            self._note(TELL_APP)
         self._refresh()
 
     # -- rutan --------------------------------------------------------------------------------
+    def _show_tip(self) -> None:
+        """Minimerad visar panelen bara stjärnorna: då säger tipset vad färgen betyder."""
+        state = self.status.toolTip() or f"{self.status.text()}."
+        self.stars.setToolTip(f"{state} Klicka för att visa panelen." if self.minimized else "")
+
     def _set_background(self) -> None:
         colour = QGuiApplication.palette().color(QPalette.ColorRole.Base)
         rgba = f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {round(OPACITY * 255)})"
@@ -448,12 +500,7 @@ class AssistantPanel(QFrame):
         self.lamp.setStyleSheet(f"background-color: {theme.colour(kind)}; border-radius: {LAMP // 2}px;")
         connected = kind == "good"
         self.stars.setPixmap(QIcon(str(ICONS / ("ai-on.svg" if connected else "ai.svg"))).pixmap(QSize(22, 22)))
-        if text != CONNECTING:
-            self._patience.stop()
-        self.connect_button.setEnabled(text == WAITING)
-        self.connect_button.setToolTip("Claude är redan ansluten." if connected else CONNECT_TIP)
-        if self.minimized:
-            self.reposition()  # texten kan ha blivit längre
+        self._show_tip()
         self.connected.emit(connected)
 
     def _note(self, text: str, kind: str = "muted", clock: str = "") -> None:
@@ -470,7 +517,7 @@ class AssistantPanel(QFrame):
 
     def reposition(self) -> None:
         size = QSize(WIDTH, HEIGHT)
-        if self.minimized:  # bara rubriken med stjärnorna och läget
+        if self.minimized:  # bara stjärnorna
             self.layout().activate()
             size = self.layout().sizeHint()
         width = min(size.width(), max(self._canvas.width() - 2 * MARGIN, 0))
