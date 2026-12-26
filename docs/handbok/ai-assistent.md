@@ -9,7 +9,7 @@ app du vill koppla ihop med. Det går att ha båda.
 ## Installera i Claude
 
 1. Installera Claude-appen från [claude.com/download](https://claude.com/download) och logga in.
-2. Klicka på **Installera** (pilen) i panelen och välj Claude. Appen frågar om tillägget Rita Detaljplan ska installeras: svara ja.
+2. Klicka på **Installera** (kugghjulet) i panelen och välj Claude. Appen frågar om tillägget Rita Detaljplan ska installeras: svara ja.
 
 Pluginet lägger tillägget, `rita-detaljplan.mcpb`, i Hämtade filer. Kommer ingen fråga installerar du det för hand: öppna
 **Inställningar → Tillägg** (*Settings → Extensions*) i Claude-appen och dra dit filen, eller välj **Avancerade inställningar →
@@ -19,7 +19,7 @@ Installera tillägg** (*Advanced settings → Install Extension*).
 
 1. Installera den nya ChatGPT-appen från [chatgpt.com/download](https://chatgpt.com/download), logga in och starta den en gång. Den
    äldre appen *ChatGPT Classic* går inte att använda.
-2. Klicka på **Installera** (pilen) i panelen och välj ChatGPT. Pluginet skriver in Rita Detaljplan i appens inställningsfil,
+2. Klicka på **Installera** (kugghjulet) i panelen och välj ChatGPT. Pluginet skriver in Rita Detaljplan i appens inställningsfil,
    `.codex/config.toml` i din hemmapp. Resten av filen ändras inte, och originalet sparas bredvid.
 3. Avsluta ChatGPT-appen helt och klicka på **Koppla upp**.
 4. Skriv i en **Codex**-chatt på den egna datorn. Vanliga chattar, webben och mobilen når kanske inte QGIS.

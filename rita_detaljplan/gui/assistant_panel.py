@@ -46,16 +46,16 @@ CONNECTING = "Kopplar upp …"
 CONNECT_MS = 20000  # så länge får appen på sig att starta
 CONNECT_TIP = "Koppla upp: startar Claude eller ChatGPT. Appen ansluter sedan själv om tillägget är installerat."
 INSTALL_TIP = "Installera kopplingen i Claude eller ChatGPT. Behövs en gång för varje app, och igen när panelen ber om det."
-NO_ANSWER = ("{app} svarade inte. Är kopplingen installerad? Klicka annars på Installera (pilen). Är det redan gjort: avsluta "
+NO_ANSWER = ("{app} svarade inte. Är kopplingen installerad? Klicka annars på Installera (kugghjulet). Är det redan gjort: avsluta "
              "{app}-appen helt och klicka på Koppla upp (kontakten) igen.")
 NOT_FOUND = "{app}-appen hittades inte. Finns den inte på datorn hämtar du den från {link}."
 LINKS = {CLAUDE: "claude.com/download", CHATGPT: "chatgpt.com/download"}
 HELP = ("Skriv i Claude eller ChatGPT vad som ska ritas, till exempel \"Läs planen i QGIS och lägg prickmark 4,5 meter från "
-        "gränsen på den markerade ytan\". Klicka först på pennan. Första gången: klicka på Installera (pilen). Sedan räcker det "
+        "gränsen på den markerade ytan\". Klicka först på pennan. Första gången: klicka på Installera (kugghjulet). Sedan räcker det "
         "med Koppla upp (kontakten).")
 PRIVACY = ("Planens ytor och bestämmelser, även hjälplagren, skickas till Anthropic (Claude) eller OpenAI (ChatGPT) när appen "
            "läser planen.")
-OTHER_VERSION = "Kopplingen i AI-appen behöver uppdateras. Klicka på Installera (pilen)."
+OTHER_VERSION = "Kopplingen i AI-appen behöver uppdateras. Klicka på Installera (kugghjulet)."
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
 CHATGPT_DONE = ("Rita Detaljplan är inlagt i ChatGPT-appens inställningar. Avsluta ChatGPT helt om den är igång och klicka på "
