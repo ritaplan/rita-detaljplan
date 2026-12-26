@@ -33,6 +33,7 @@ from ..core.undo import UndoHistory
 from ..core.project import collapse_plan_group, find_plan_group, plan_groups, table_of
 from .assign_dialog import AssignDialog
 from .assign_tool import AssignTool
+from .assistant_host import AssistantHost
 from .assistant_panel import AssistantPanel
 from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
@@ -1005,7 +1006,7 @@ class PlanToolBar(QToolBar):
     def toggle_assistant(self) -> None:
         """Öppnar eller stänger AI-assistentens panel, och med den kopplingen till AI-apparna."""
         if self.assistant is None:
-            self.assistant = AssistantPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider),
+            self.assistant = AssistantPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider, AssistantHost(self)),
                                             self.history, self._plan_key, self.undo_actions.undo, self.undo_actions.redo)
             self.assistant.connected.connect(self._ai_changed)
         if self.assistant.isHidden():

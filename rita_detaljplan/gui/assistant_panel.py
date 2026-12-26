@@ -57,7 +57,14 @@ CHATGPT_DONE = ("Rita Detaljplan är inlagt i ChatGPT-appens inställningar. Avs
                 "den igen. Skriv sedan i en Codex-chatt på den här datorn: vanliga chattar når kanske inte QGIS.")
 ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i katalogen", "rita": "Ritade",
             "rita_indragen": "Ritade med avstånd till gränsen", "fyll_resten": "Fyllde resten",
-            "tilldela": "Tilldelade en bestämmelse", "ta_bort": "Tog bort en egen yta", "kontrollera": "Kontrollerade planen"}
+            "tilldela": "Tilldelade en bestämmelse", "andra_form": "Ändrade formen", "sla_ihop": "Slog ihop ytor",
+            "dela": "Delade en yta", "placera_text": "Ändrade en text", "kopiera_bestammelser": "Kopierade bestämmelser",
+            "ta_bort_bestammelse": "Tog bort en bestämmelse", "ta_bort": "Tog bort en yta", "flytta": "Flyttade",
+            "utvidga": "Utvidgade en yta", "satt_sekundar": "Ändrade egenskapsgränsen", "satt_hojd": "Satte höjd",
+            "planens_uppgifter": "Planens uppgifter", "ratta_granser": "Rättade gränser", "markera": "Markerade",
+            "angra": "Ångrade", "gor_om": "Gjorde om", "borja_rita": "Började rita", "spara": "Sparade planen",
+            "las_lager": "Läste ett lager", "visa_lager": "Tände eller släckte ett lager", "oppna_fonster": "Öppnade ett fönster",
+            "kontrollera": "Kontrollerade planen"}
 
 CHANGE_TIP = "Klicka för att markera. Ändringar som bygger på varandra markeras tillsammans."
 UNDO_TIP = "Ångra den senaste ändringen. Markera en ändring i listan för att ångra den och de som gjorts efter den."
@@ -497,7 +504,7 @@ class AssistantPanel(QFrame):
         self.raise_()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt-namn
-        if obj is self._canvas and event.type() == QEvent.Type.Resize:
+        if event.type() == QEvent.Type.Resize and obj is getattr(self, "_canvas", None):  # None: panelen är på väg att tas bort
             self.reposition()
         return False
 
