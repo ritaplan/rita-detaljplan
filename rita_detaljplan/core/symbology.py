@@ -223,6 +223,7 @@ def _outline_from(style: QgsStyle, name: str):
 
 COINCIDENCE_TOLERANCE = 0.05  # meter: kantlinjer närmare än så räknas som sammanfallande
 _EMPTY = "geom_from_wkt('GEOMETRYCOLLECTION EMPTY')"
+_NO_SOURCE_LAYER = "with_variable('layer', '',"  # se hierarchical_boundary
 
 
 def hierarchical_boundary(layers: dict[str, QgsVectorLayer], own_table: str, higher_tables: tuple[str, ...],
@@ -254,7 +255,11 @@ def hierarchical_boundary(layers: dict[str, QgsVectorLayer], own_table: str, hig
     only_earlier = '"objektidentitet" > array_get(@element, 0)'
     if same_kind:
         only_earlier += ' AND coalesce("sekundar", 0) = array_get(@element, 1)'
-    neighbours = f"overlay_nearest('{layers[own_table].id()}', array({values}), {nearby})"
+    # Söker man i det egna lagret hoppar QGIS över ytan med samma fid som den som ritas. Men sökningen görs i en kopia som
+    # numrerats om från 1, så när fid har luckor (efter borttagna ytor) eller inte börjar på 1 hoppas fel yta över, och
+    # kanten mot den ritas dubbelt. Utan @layer vet QGIS inte att det är samma lager och hoppar inte över någon. Att ytan
+    # då hittar sig själv gör inget: only_earlier tar bara med ytor med lägre objektidentitet.
+    neighbours = f"{_NO_SOURCE_LAYER} overlay_nearest('{layers[own_table].id()}', array({values}), {nearby}))"
     hidden.append(f"coalesce(boundary(collect_geometries(array_foreach(array_filter({neighbours}, {only_earlier}), "
                   f"array_get(@element, {geometry_position})))), {_EMPTY})")
     return (f"difference(boundary($geometry), buffer(collect_geometries({', '.join(hidden)}), {tolerance}))")
@@ -632,6 +637,18 @@ def has_slope_arrow(layer: QgsVectorLayer, table: str) -> bool:
         return True
     return any(isinstance(symbol_layer, QgsGeometryGeneratorSymbolLayer) and SLOPE_SYMBOL in symbol_layer.geometryExpression()
                for symbol in renderer.symbols(QgsRenderContext()) for symbol_layer in symbol.symbolLayers())
+
+
+def has_fid_independent_edges(layer: QgsVectorLayer, table: str) -> bool:
+    """Om kantlinjerna söker grannytor oberoende av fid (ett projekt som sparats med en äldre version kan rita delade
+    gränser dubbelt; se ``hierarchical_boundary``)."""
+    renderer = layer.renderer() if table in ("anvandning_yta", "egenskap_yta") else None
+    if renderer is None:
+        return True
+    return not any(isinstance(symbol_layer, QgsGeometryGeneratorSymbolLayer)
+                   and "overlay_nearest" in symbol_layer.geometryExpression()
+                   and _NO_SOURCE_LAYER not in symbol_layer.geometryExpression()
+                   for symbol in renderer.symbols(QgsRenderContext()) for symbol_layer in symbol.symbolLayers())
 
 
 def has_current_symbol_class(layer: QgsVectorLayer, table: str) -> bool:

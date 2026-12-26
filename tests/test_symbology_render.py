@@ -12,7 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_case import HAVE_QGIS, INSIDE, LEFT, LINE_INSIDE, PLAN, RIGHT, PlanCase  # noqa: E402
 
 if HAVE_QGIS:
-    from qgis.core import (QgsCoordinateReferenceSystem, QgsExpression, QgsFillSymbol, QgsLayoutExporter, QgsLayoutItemMap, QgsLayoutSize,
+    from qgis.core import (QgsCoordinateReferenceSystem, QgsExpression, QgsExpressionContext,
+                          QgsExpressionContextUtils, QgsFillSymbol, QgsGeometryGeneratorSymbolLayer, QgsLayoutExporter,
+                          QgsLayoutItemMap, QgsLayoutSize,
                           QgsMapRendererParallelJob, QgsMapSettings, QgsPrintLayout, QgsProject, QgsRectangle,
                           QgsRenderContext, QgsSimpleLineSymbolLayer, QgsSingleSymbolRenderer, QgsUnitTypes)
     from qgis.PyQt.QtCore import QEventLoop, QPointF, QSize, QTimer
@@ -273,6 +275,100 @@ class BoundaryExpressionTests(RenderCase):
             self.assertNotIn("@parent", expression)
             self.assertIn("overlay_nearest", expression)
             self.assertIn("cache:=true", expression)
+
+
+@unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
+class SharedEdgeTests(RenderCase):
+    """Varje delad kant ritas exakt en gång, också när ytornas fid inte börjar på 1 (efter borttagna ytor)."""
+    GENERATORS = {"anvandning_yta": 1, "egenskap_yta": 2}  # kantlinjer att räkna: vanlig och (egenskap) sekundär gräns
+
+    def areas_with_fid_from_3(self, table, lowest_first, **attrs):
+        """Nio rutor i två kolumner, sparade, där de två första sedan tas bort: kvar är fid 3 till 9. Varje ruta delar
+        kant med både nästa fid och nästa igen."""
+        self.add("detaljplan", "MultiPolygon(((-10 -10, 110 -10, 110 110, -10 110, -10 -10)))")
+        layer = self.layers[table]
+        for number in range(9):
+            x, y = 20 * (number % 2), 20 * (number // 2)
+            order = number if lowest_first else 9 - number
+            self.add(table, BoundaryExpressionTests.box(x, y, x + 20, y + 20), bestammelser=1, beteckning="",
+                     objektidentitet=f"00000000-0000-4000-8000-{order:012d}", **attrs)
+        self.assertTrue(layer.commitChanges(), layer.commitErrors())
+        layer.startEditing()
+        self.assertTrue(layer.deleteFeatures([1, 2]))
+        self.assertTrue(layer.commitChanges(), layer.commitErrors())
+        self.assertEqual(sorted(layer.allFeatureIds()), [3, 4, 5, 6, 7, 8, 9])
+
+    def drawn_edges(self, table):
+        """Kantlinjerna som lagrets egen renderare räknar fram, en lista med geometrier."""
+        layer = self.layers[table]
+        context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
+        categories = layer.renderer().categories()  # kopior: hålls kvar medan symbolen läses
+        symbol = categories[-1].symbol()
+        expressions = [s.geometryExpression() for s in symbol.symbolLayers()
+                       if isinstance(s, QgsGeometryGeneratorSymbolLayer) and "overlay_nearest" in s.geometryExpression()]
+        drawn = []
+        for text in expressions[:self.GENERATORS[table]]:
+            expression = QgsExpression(text)
+            self.assertTrue(expression.prepare(context), expression.parserErrorString())
+            for feature in layer.getFeatures():
+                context.setFeature(feature)
+                geometry = expression.evaluate(context)
+                self.assertFalse(expression.hasEvalError(), expression.evalErrorString())
+                drawn.append(geometry)
+        return drawn
+
+    def assert_every_shared_edge_is_drawn_once(self, table):
+        areas = self.features(table)
+        drawn = self.drawn_edges(table)
+        shared = 0
+        for index, a in enumerate(areas):
+            for b in areas[index + 1:]:
+                edge = a.geometry().intersection(b.geometry())
+                if edge.length() < 1:
+                    continue  # rör inte vid varandra, eller bara i ett hörn
+                shared += 1
+                near = edge.buffer(0.01, 4)
+                length = sum(near.intersection(line).length() for line in drawn)
+                # toleransen kortar kanten några centimeter i hörnen
+                self.assertAlmostEqual(length / edge.length(), 1, delta=0.02, msg=f"{table}: kanten {a.id()}/{b.id()}")
+        self.assertEqual(shared, 8)
+
+    def test_shared_use_edges_are_drawn_once_with_the_lowest_identity_first(self):
+        self.areas_with_fid_from_3("anvandning_yta", True, farg="Gul")
+        self.assert_every_shared_edge_is_drawn_once("anvandning_yta")
+
+    def test_shared_use_edges_are_drawn_once_with_the_lowest_identity_last(self):
+        self.areas_with_fid_from_3("anvandning_yta", False, farg="Gul")
+        self.assert_every_shared_edge_is_drawn_once("anvandning_yta")
+
+    def test_shared_property_edges_are_drawn_once_with_the_lowest_identity_first(self):
+        self.areas_with_fid_from_3("egenskap_yta", True, sekundar=0)
+        self.assert_every_shared_edge_is_drawn_once("egenskap_yta")
+
+    def test_shared_property_edges_are_drawn_once_with_the_lowest_identity_last(self):
+        self.areas_with_fid_from_3("egenskap_yta", False, sekundar=0)
+        self.assert_every_shared_edge_is_drawn_once("egenskap_yta")
+
+    def test_shared_secondary_property_edges_are_drawn_once_with_the_lowest_identity_first(self):
+        self.areas_with_fid_from_3("egenskap_yta", True, sekundar=1)
+        self.assert_every_shared_edge_is_drawn_once("egenskap_yta")
+
+    def test_shared_secondary_property_edges_are_drawn_once_with_the_lowest_identity_last(self):
+        self.areas_with_fid_from_3("egenskap_yta", False, sekundar=1)
+        self.assert_every_shared_edge_is_drawn_once("egenskap_yta")
+
+    def test_a_project_saved_with_the_old_edges_is_restyled_when_opened(self):
+        from unittest import mock
+        from rita_detaljplan.core import symbology
+        for table in ("anvandning_yta", "egenskap_yta"):
+            layer = self.layers[table]
+            self.assertTrue(symbology.has_fid_independent_edges(layer, table), table)
+            with mock.patch.object(symbology, "_NO_SOURCE_LAYER", "("):  # som uttrycket var till och med 0.2.6
+                restyle(QgsProject.instance(), 1000)
+            self.assertFalse(symbology.has_fid_independent_edges(layer, table), table)
+            self.assertTrue(upgrade_symbology(QgsProject.instance()), f"{table} ritas om")
+            self.assertTrue(symbology.has_fid_independent_edges(layer, table), table)
+        self.assertFalse(upgrade_symbology(QgsProject.instance()), "ritas inte om igen")
 
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
