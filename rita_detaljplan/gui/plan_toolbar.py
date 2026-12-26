@@ -33,8 +33,8 @@ from ..core.undo import UndoHistory
 from ..core.project import collapse_plan_group, find_plan_group, plan_groups, table_of
 from .assign_dialog import AssignDialog
 from .assign_tool import AssignTool
+from .assistant_panel import AssistantPanel
 from .copy_tool import CopyTool
-from .chat_panel import ChatPanel
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
 from .delivery_dialog import DeliveryDialog
@@ -106,8 +106,8 @@ START_TIP = "Börja rita planbestämmelser: alla planlager öppnas för redigeri
 STOP_TIP = "Avsluta redigeringen och spara (eller kasta) ändringarna."
 COPY_TIP = ("Kopiera bestämmelser: klicka på en egenskapsyta (eller egenskapslinje) och sedan på ytan som ska få samma "
             "bestämmelser. Verktyget ligger kvar så att du kan kopiera till flera ytor; högerklick eller Esc väljer en ny källa.")
-AI_TIP = ("AI-assistent (prototyp): öppnar en chattruta där du beskriver vad som ska ritas. Kräver en egen API-nyckel hos "
-          "Anthropic. Planens innehåll skickas dit när du ställer en fråga.")
+AI_TIP = ("AI-assistent: låter Claude-appen läsa och rita i planen. Öppnar en panel som visar vad som görs. Claude når planen "
+          "bara medan panelen är öppen.")
 ASSIGN_TIP = "Planbestämmelser: klicka på en yta för att tilldela den en eller flera bestämmelser."
 HIDE_LABELS_TIP = ("Dölj texterna: stänger tillfälligt av beteckningarna på kartan (E1, e2 …) så att de inte ligger i "
                    "vägen när du ritar. Klicka igen för att visa dem.")
@@ -171,7 +171,7 @@ class PlanToolBar(QToolBar):
         self._issue_band.setWidth(2)
         self._topology_preview = TopologyPreview(iface.mapCanvas())  # förslagen i topologikontrollen, före och efter
         self.check_panel = self.check_dock = None  # panelen i nederkant, skapas första gången den öppnas
-        self.chat: Optional[ChatPanel] = None  # AI-assistenten, skapas första gången den öppnas
+        self.assistant: Optional[AssistantPanel] = None  # AI-assistenten, skapas första gången den öppnas
 
 
         # ny plan och öppna finns alltid tillgängliga; resten hör till en öppen plan
@@ -324,7 +324,7 @@ class PlanToolBar(QToolBar):
             lambda on: setattr(self.controller, "secondary_mode", bool(on)))  # nya egenskapsytor blir sekundära
         self.act_assign.triggered.connect(self.toggle_assign)
         self.act_copy.triggered.connect(self.toggle_copy)
-        self.act_ai.triggered.connect(lambda _checked=False: self.toggle_chat())
+        self.act_ai.triggered.connect(lambda _checked=False: self.toggle_assistant())
         self.act_fill_use.triggered.connect(self.toggle_fill_use)
         self.act_select.triggered.connect(self.toggle_select)
         self.act_deselect.triggered.connect(lambda _checked=False: self.controller.clear_selection())
@@ -993,22 +993,22 @@ class PlanToolBar(QToolBar):
         self.check_dock.dockLocationChanged.connect(self.check_panel.docked_at)
         self.check_dock.visibilityChanged.connect(lambda visible: None if visible else self._topology_preview.clear())
 
-    def toggle_chat(self) -> None:
-        """Öppnar eller stänger AI-assistentens chattruta. Samtalet finns kvar tills pluginet stängs av."""
-        if self.chat is None:
-            self.chat = ChatPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider), self.history,
-                                  self._plan_key, self.undo_actions.undo)
-        self.chat.setVisible(self.chat.isHidden())
-        if not self.chat.isHidden():
-            self.chat.reposition()
-            self.chat.input.setFocus()
+    def toggle_assistant(self) -> None:
+        """Öppnar eller stänger AI-assistentens panel, och med den kopplingen till Claude-appen."""
+        if self.assistant is None:
+            self.assistant = AssistantPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider),
+                                            self.history, self._plan_key, self.undo_actions.undo)
+        if self.assistant.isHidden():
+            self.assistant.start()
+        else:
+            self.assistant.stop()
 
-    def close_chat(self) -> None:
-        """Tar bort chattrutan när pluginet stängs av (den hör till kartduken, inte till verktygsfältet)."""
-        if self.chat is not None:
-            self.chat.close_down()
-            sip.delete(self.chat)
-            self.chat = None
+    def close_assistant(self) -> None:
+        """Tar bort panelen när pluginet stängs av (den hör till kartduken, inte till verktygsfältet)."""
+        if self.assistant is not None:
+            self.assistant.close_down()
+            sip.delete(self.assistant)
+            self.assistant = None
 
     def close_panel(self) -> None:
         """Tar bort panelen när pluginet stängs av (den hör till huvudfönstret, inte till verktygsfältet)."""

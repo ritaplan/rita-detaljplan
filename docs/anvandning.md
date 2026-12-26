@@ -22,6 +22,7 @@ Handboken går igenom arbetet steg för steg, i den ordning du normalt gör det.
 10. [Lagring, databaser och flera planer](handbok/lagring.md) – GeoPackage, PostGIS och utcheckning
 11. [Sätta upp en databas](handbok/databas.md) – för databasansvariga: schema, rättigheter och användare
 12. [Under huven](handbok/teknik.md) – datamodellen, databasen, utcheckningen och leveransen tekniskt
+13. [AI-assistenten](handbok/ai-assistent.md) – låt Claude-appen rita i planen
 
 ## Arbetsgången i korthet
 

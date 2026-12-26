@@ -1,11 +1,11 @@
-"""Det AI-assistenten får göra i planen (prototyp).
+"""Det AI-assistenten får göra i planen.
 
 Assistenten kör ingen egen kod och skriver aldrig direkt i lagren. Den får en kort lista med verktyg, och varje verktyg går
 genom ``PlanController``: samma regler gäller som när man ritar för hand (användningen klipps mot planområdet, en egenskap
 måste ligga på en användning, bestämmelsen måste finnas i Boverkets katalog och passa ytan). Inget sparas: ändringarna
 ligger i redigeringen och kan ångras.
 
-Listan är oberoende av vilken AI som används. En MCP-server kan erbjuda samma verktyg."""
+Claude-appen når verktygen genom MCP, se ``core.mcp_server`` och ``mcp/index.js``."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -23,8 +23,8 @@ DRAWABLE = {"planomrade": PLAN_LAYER, "anvandning": cat.USE_LAYER, "egenskap": "
 READABLE = (PLAN_LAYER, cat.USE_LAYER, *cat.PROPERTY_LAYERS, *HELPER_TABLES)
 MAX_OBJECTS, MAX_VERTICES, MAX_HITS = 200, 100, 25  # så att en stor plan inte ger en orimligt stor (och dyr) fråga
 
-SYSTEM = """Du hjälper en planarkitekt att rita en svensk detaljplan i QGIS-tillägget Rita Detaljplan. Du ritar och \
-tilldelar planbestämmelser med verktygen. Svara på svenska, kort och utan facksnack om lager och id.
+INSTRUCTIONS = """Du hjälper en planarkitekt att rita en svensk detaljplan i QGIS-tillägget Rita Detaljplan. Du ritar och \
+tilldelar planbestämmelser med verktygen. Svara på svenska, kort och utan facksnack om lager och id. Planen är öppen i QGIS bredvid.
 
 Så är planen uppbyggd: planområde, därefter användningsytor som tillsammans täcker hela planområdet utan överlapp, därefter \
 egenskapsytor, egenskapslinjer och egenskapspunkter som ligger på en användning. Koordinaterna är i meter, x österut och y norrut.
@@ -83,12 +83,21 @@ TOOLS = [
          "vardetyp": {"type": "string", "enum": ["min", "max", "exakt"], "description": "Bara om sökträffen frågar efter den."},
          "enhet": {"type": "string", "description": "Bara om sökträffen frågar efter den."}}, ("yta", "bestammelse"))},
     {"name": "ta_bort",
-     "description": "Tar bort en yta eller linje som du själv ritat i den här konversationen. Det användaren ritat kan du inte ta bort.",
+     "description": "Tar bort en yta eller linje som du själv ritat sedan QGIS startades. Det användaren ritat kan du inte ta bort.",
      "input_schema": _schema({"yta": _AREA}, ("yta",))},
     {"name": "kontrollera",
      "description": "Kör pluginets kontroll mot Lantmäteriets regler och ger det som avviker.",
      "input_schema": _schema({})},
 ]
+
+_TITLES = {"las_planen": "Läs planen", "sok_bestammelse": "Sök planbestämmelse", "rita": "Rita",
+           "rita_indragen": "Rita med avstånd till gränsen", "fyll_resten": "Fyll resten",
+           "tilldela": "Tilldela bestämmelse", "ta_bort": "Ta bort egen yta", "kontrollera": "Kontrollera planen"}
+for _tool in TOOLS:  # appen visar titeln, och frågar inte lika ofta om lov för ett verktyg som bara läser
+    _tool["title"] = _TITLES[_tool["name"]]
+    _tool["inputSchema"] = _tool.pop("input_schema")
+    _tool["annotations"] = {"readOnlyHint": _tool["name"] in ("las_planen", "sok_bestammelse", "kontrollera"),
+                            "destructiveHint": _tool["name"] == "ta_bort", "openWorldHint": False}
 
 
 class ToolError(RuntimeError):
@@ -106,7 +115,7 @@ def _check_input(name: str, data: object) -> dict:
         raise ToolError(f"Verktyget {name} finns inte.")
     if not isinstance(data, dict):
         raise ToolError("Indata måste vara ett objekt.")
-    schema = tool["input_schema"]
+    schema = tool["inputSchema"]
     kinds = {"string": str, "number": (int, float), "array": list}
     missing = [key for key in schema["required"] if key not in data]
     unknown = [key for key in data if key not in schema["properties"]]
@@ -227,7 +236,7 @@ class PlanTools:
                 f"Användning täcker {state.coverage:.1%} av planområdet. {state.unassigned} ytor saknar bestämmelse.")
         if left_out:
             lines.append(f"({left_out} objekt till visas inte)")
-        return "\n".join([head, *(lines or ["Inget är ritat än."])])
+        return "\n".join([head, *(lines or ["Inget är ritat än."]), "", INSTRUCTIONS])
 
     def _sok_bestammelse(self, text: str, yta: str) -> Callable[[], str]:
         table, feature = self._find(yta)

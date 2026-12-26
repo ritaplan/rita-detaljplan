@@ -128,7 +128,7 @@ class DetaljplanPlugin:
         if self.toolbar is not None:
             self.toolbar.close_planbeskrivning()
             self.toolbar.close_panel()
-            self.toolbar.close_chat()
+            self.toolbar.close_assistant()
             self.toolbar.undo_actions.close()
             self.toolbar.unregister_shortcuts()
             # det andra verktygsfältet (bottom_toolbar) städas automatiskt: se PlanToolBar.__init__, som kopplar

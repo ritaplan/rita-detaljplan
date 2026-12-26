@@ -1,95 +1,32 @@
-"""AI-assistenten: verktygen mot en riktig plan, och samtalet mot en påhittad tjänst på den egna datorn. Ingen riktig AI
-anropas: svaren är skrivna i förväg."""
+"""AI-assistenten: verktygen mot en riktig plan, kanalen och panelen, och bryggan till Claude-appen. Ingen AI anropas."""
 import json
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import uuid
+import zipfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from plan_case import INSIDE, LEFT, PLAN, pump  # noqa: E402
+from plan_case import INSIDE, LEFT, PLAN, RIGHT, pump  # noqa: E402
 from test_toolbar import GuiCase  # noqa: E402
 
-from qgis.core import QgsNetworkAccessManager  # noqa: E402
-from rita_detaljplan.core import ai_client  # noqa: E402
+from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
+from rita_detaljplan.core import claude_app  # noqa: E402
 from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E402
-from rita_detaljplan.core import catalog as cat  # noqa: E402
-from rita_detaljplan.gui.chat_panel import ChatPanel  # noqa: E402
+from rita_detaljplan.core.mcp_bundle import build, plugin_version  # noqa: E402
+from rita_detaljplan.core.mcp_server import ToolServer  # noqa: E402
+from rita_detaljplan.gui.assistant_panel import OTHER_VERSION, AssistantPanel  # noqa: E402
 from rita_detaljplan.gui.plan_toolbar import PlanToolBar  # noqa: E402
-
-
-def events(blocks, reason):
-    """Ett svar i den form tjänsten strömmar det."""
-    yield {"type": "message_start", "message": {"usage": {"input_tokens": 10}}}
-    for i, block in enumerate(blocks):
-        if block["type"] == "text":
-            start, deltas = {"type": "text", "text": ""}, [{"type": "text_delta", "text": block["text"]}]
-        elif block["type"] == "thinking":
-            start, deltas = {"type": "thinking", "thinking": ""}, [{"type": "signature_delta", "signature": block["signature"]}]
-        else:
-            text = json.dumps(block["input"])
-            start = {**block, "input": {}}
-            deltas = [{"type": "input_json_delta", "partial_json": part} for part in (text[:5], text[5:])]
-        yield {"type": "content_block_start", "index": i, "content_block": start}
-        for delta in deltas:
-            yield {"type": "content_block_delta", "index": i, "delta": delta}
-        yield {"type": "content_block_stop", "index": i}
-    yield {"type": "message_delta", "delta": {"stop_reason": reason}, "usage": {"output_tokens": 5}}
-    yield {"type": "message_stop"}
-
-
-class FakeAi:
-    """``script``: en funktion per fråga, som får frågan och ger (block, stop_reason) eller (status, felkropp)."""
-
-    def __init__(self, script, delay=0.0):
-        self.requests, self.headers = [], []
-        outer = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):  # noqa: N802
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                outer.requests.append(body)
-                outer.headers.append(dict(self.headers.items()))
-                first, second = script[len(outer.requests) - 1](body)
-                if isinstance(first, int):
-                    self.send_response(first)
-                    self.end_headers()
-                    self.wfile.write(json.dumps(second).encode())
-                    return
-                self.send_response(200)
-                self.send_header("content-type", "text/event-stream")
-                self.end_headers()
-                for event in events(first, second):
-                    try:
-                        self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
-                        self.wfile.flush()
-                    except OSError:  # frågan stoppades
-                        return
-                    time.sleep(delay)
-
-            def log_message(self, *_):
-                pass
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_port}/v1/messages"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
-
-
-def use(name, **data):
-    return {"type": "tool_use", "id": f"toolu_{name}_{time.monotonic_ns()}", "name": name, "input": data}
-
-
-def text(value):
-    return [{"type": "text", "text": value}], "end_turn"
 
 
 class AiCase(GuiCase):
@@ -195,108 +132,222 @@ class ToolTests(AiCase):
         self.assertIn("Användning", self.run_tool("kontrollera"))
 
 
-class ChatTests(AiCase):
-    def chat(self, *script, delay=0.0):
-        self.fake = FakeAi(script, delay)
-        self.addCleanup(self.fake.close)
-        panel = ChatPanel(self.canvas, self.tools, self.toolbar.history, self.toolbar._plan_key,
-                          self.toolbar.undo_actions.undo, self.fake.url, lambda: "sk-hemlig")
+NODE = shutil.which("node")
+
+
+class InstallTests(AiCase):
+    """Knappen Installera i Claude: filen hamnar i Hämtade filer och stegen för hand står alltid i panelen."""
+
+    def test_install_leaves_the_file_and_the_steps(self):
+        panel = AssistantPanel(self.canvas, self.tools, self.toolbar.history, self.toolbar._plan_key, lambda: False, "x")
         self.addCleanup(panel.deleteLater)
         self.addCleanup(panel.close_down)
-        return panel
+        for found in (True, False):
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "platform", "win32"), \
+                    mock.patch("rita_detaljplan.gui.assistant_panel.QStandardPaths.writableLocation", return_value=tmp), \
+                    mock.patch.object(claude_app, "open_bundle", return_value=found) as opened, \
+                    mock.patch.object(claude_app, "show_in_folder") as shown:
+                panel.log.clear()
+                panel.install()
+                bundle = Path(tmp) / "rita-detaljplan.mcpb"
+                self.assertTrue(bundle.is_file())
+                opened.assert_called_once_with(bundle)
+                shown.assert_called_once_with(bundle)
+                text = panel.log.toPlainText()
+                self.assertEqual("hittades inte" in text, not found)
+                self.assertIn("Hämtade filer", text)
 
-    def ask(self, panel, question, wait=20):
-        panel.input.setPlainText(question)
-        panel.send_or_stop()
-        self.wait(panel, wait)
 
-    def wait(self, panel, seconds=20):
-        end = time.time() + seconds
-        while panel.conversation.busy and time.time() < end:
-            pump(0.02)
-        self.assertFalse(panel.conversation.busy)
+class ServerTests(AiCase):
+    """Kanalen och panelen, utan bryggan: testet skriver själv i kanalen."""
+
+    def setUp(self):
+        super().setUp()
+        self.channel = f"rita-test-{uuid.uuid4().hex[:12]}"
+        self.panel = AssistantPanel(self.canvas, self.tools, self.toolbar.history, self.toolbar._plan_key,
+                                    self.toolbar.undo_actions.undo, self.channel)
+        self.addCleanup(self.panel.deleteLater)
+        self.addCleanup(self.panel.close_down)
+        self.panel.start()
+
+    def send(self, raw):
+        socket = QLocalSocket()
+        socket.connectToServer(self.channel)
+        if not socket.waitForConnected(500):
+            return None
+        socket.write(raw)
+        answer, end = b"", time.time() + 5
+        while b"\n" not in answer and time.time() < end and \
+                socket.state() == QLocalSocket.LocalSocketState.ConnectedState:
+            pump(0.01)
+            answer += bytes(socket.readAll())
+        socket.abort()
         self.settle()
+        return json.loads(answer) if answer else None
 
-    def drawing(self, _body):
-        return [{"type": "thinking", "signature": "abc"},
-                use("rita", sort="anvandning", koordinater=[[0, 0], [40, 0], [40, 100], [0, 100]]),
-                use("fyll_resten", sort="anvandning", x=70, y=50)], "tool_use"
+    def call(self, tool, **data):
+        return self.send(json.dumps({"version": plugin_version(), "client": "Claude", "tool": tool,
+                                     "arguments": data}).encode() + b"\n")
 
-    def test_a_question_draws_and_can_be_undone_as_a_whole(self):
+    def half(self):
+        return self.call("rita", sort="anvandning", koordinater=[[0, 0], [40, 0], [40, 100], [0, 100]])
+
+    def test_what_claude_did_is_shown_and_undone_as_a_whole(self):
         self.draw("detaljplan", PLAN)
         self.settle()
-        panel = self.chat(self.drawing, lambda _body: text("Klart, två ytor."))
-        self.ask(panel, "Dela planen <b>i två</b>")
+        self.assertFalse(self.half()["error"])
+        self.assertFalse(self.call("fyll_resten", sort="anvandning", x=70, y=50)["error"])
         self.assertEqual(sorted(round(f.geometry().area()) for f in self.features("anvandning_yta")), [4000, 6000])
-        shown = panel.log.toPlainText()
-        self.assertIn("Dela planen <b>i två</b>", shown)
-        self.assertIn("Klart, två ytor.", shown)
-        # andra frågan har hela samtalet, med AI:ns block oförändrade och ett svar per verktyg
-        messages = self.fake.requests[1]["messages"]
-        self.assertEqual([m["role"] for m in messages], ["user", "assistant", "user"])
-        self.assertEqual(messages[1]["content"][0], {"type": "thinking", "thinking": "", "signature": "abc"})
-        self.assertEqual([r["tool_use_id"] for r in messages[2]["content"]], [b["id"] for b in messages[1]["content"][1:]])
-        self.assertTrue(panel.undo_button.isEnabled())
-        panel.undo_answer()
+        self.assertIn("Claude är ansluten", self.panel.status.text())
+        self.assertIn("Fyllde resten", self.panel.log.toPlainText())
+        self.assertEqual(self.panel.undo_button.text(), "Ångra 2 ändringar")
+        self.panel.undo_round()
         self.settle()
         self.assertEqual(self.features("anvandning_yta"), [])
-        self.assertEqual(len(self.features("detaljplan")), 1, "det som fanns före frågan finns kvar")
-        self.assertFalse(panel.undo_button.isEnabled())
+        self.assertEqual(len(self.features("detaljplan")), 1, "det som fanns före finns kvar")
+        self.assertFalse(self.panel.undo_button.isEnabled())
 
-    def test_a_failed_tool_goes_back_to_the_ai(self):
-        panel = self.chat(self.drawing, lambda _body: text("Rita planområdet först."))
-        self.ask(panel, "Dela planen")
-        results = self.fake.requests[1]["messages"][2]["content"]
-        self.assertTrue(all(r["is_error"] for r in results))
-
-    def test_the_key_is_sent_as_a_header_and_never_in_the_question(self):
-        panel = self.chat(lambda _body: text("Hej"))
-        self.ask(panel, "Hej")
-        headers = {k.lower(): v for k, v in self.fake.headers[0].items()}
-        self.assertEqual(headers["x-api-key"], "sk-hemlig")
-        self.assertNotIn("sk-hemlig", json.dumps(self.fake.requests))
-
-    def test_an_error_is_explained_and_the_next_question_works(self):
-        panel = self.chat(lambda _body: (401, {"error": {"message": "invalid x-api-key"}}), lambda _body: text("Hej"))
-        self.ask(panel, "Ett")
-        self.assertIn("godtar inte nyckeln", panel.log.toPlainText())
-        self.ask(panel, "Två")
-        self.assertEqual([m["content"] for m in self.fake.requests[1]["messages"]], ["Två"])
-
-    def test_an_answer_that_is_cut_off_draws_nothing(self):
+    def test_the_users_own_step_is_never_undone_by_the_panel(self):
         self.draw("detaljplan", PLAN)
-        panel = self.chat(lambda body: (self.drawing(body)[0], "max_tokens"))
-        self.ask(panel, "Dela planen")
-        self.assertEqual(self.features("anvandning_yta"), [])
+        self.settle()
+        self.half()
+        self.draw("anvandning_yta", RIGHT)
+        self.settle()
+        self.assertFalse(self.panel.undo_button.isEnabled())
+        self.call("fyll_resten", sort="anvandning", x=45, y=50)
+        self.assertEqual(self.panel.undo_button.text(), "Ångra 1 ändring")
 
-    def test_stopping_ends_the_question_at_once(self):
+    def test_a_failure_is_an_answer(self):
+        answer = self.half()
+        self.assertTrue(answer["error"])
+        self.assertIn("planområdet först", answer["text"])
+        self.assertTrue(self.call("finns_inte")["error"])
+
+    def test_nothing_happens_while_a_dialog_is_open(self):
+        with mock.patch("rita_detaljplan.core.mcp_server.QApplication.activeModalWidget", return_value=object()):
+            self.assertIn("dialogruta", self.call("las_planen")["text"])
+
+    def test_garbage_is_dropped_and_the_channel_still_works(self):
+        for raw in (b"hej\n", b"[]\n", b"{}\n", b"\xff\xfe\n", b"x" * 1_100_000):
+            self.assertIsNone(self.send(raw))
+        self.assertFalse(self.call("las_planen")["error"])
+
+    def test_the_channel_is_only_open_while_the_panel_is(self):
+        self.panel.stop()
+        self.assertTrue(self.panel.isHidden())
+        self.assertIsNone(self.call("las_planen"))
+        self.panel.start()
+        self.assertFalse(self.call("las_planen")["error"])
+
+    def test_a_second_window_does_not_take_over_the_channel(self):
+        self.assertIn("annat QGIS-fönster", ToolServer(self.tools, self.channel).open())
+        self.assertFalse(self.call("las_planen")["error"])
+
+    def test_an_old_extension_is_pointed_out_once(self):
+        for _ in range(2):
+            self.send(b'{"version": "0.0.1", "tool": "las_planen"}\n')
+        self.assertEqual(self.panel.log.toPlainText().count(OTHER_VERSION), 1)
+
+
+class ClaudeAppTests(unittest.TestCase):
+    PACKAGE = "Claude_{}_x64__pzs8sxrjxfjjc"
+
+    def _windows(self, folder, versions):
+        """Låtsas vara Windows med de här versionerna av Claude i registret."""
+        names = [self.PACKAGE.format(v) for v in versions] + ["Other_1.0.0.0_x64__abc"]
+        key = mock.MagicMock()
+        key.__enter__.return_value = "packages"
+        opened = []
+
+        def open_key(_root, name):
+            opened.append(name)
+            return key
+
+        registry = mock.Mock(OpenKey=open_key, QueryInfoKey=lambda _key: (len(names), 0, 0),
+                             EnumKey=lambda _key, index: names[index],
+                             QueryValueEx=lambda _key, _value: (str(folder / opened[-1]), 1))
+        for patch in (mock.patch.object(sys, "platform", "win32"), mock.patch.dict(sys.modules, winreg=registry),
+                      mock.patch.dict(os.environ, LOCALAPPDATA=str(folder))):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def _program(self, folder):
+        folder.mkdir(parents=True)
+        (folder / "claude.exe").write_bytes(b"")
+        return folder / "claude.exe"
+
+    def test_newest_package_gets_the_bundle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._windows(folder, ["2.9.0.0", "2.10.0.0"])
+            self._program(folder / self.PACKAGE.format("2.9.0.0") / "app")
+            newest = self._program(folder / self.PACKAGE.format("2.10.0.0") / "app")
+            with mock.patch.object(claude_app.QProcess, "startDetached", return_value=(True, 1)) as start:
+                self.assertTrue(claude_app.open_bundle(folder / "a b.mcpb"))
+            self.assertEqual(start.call_args.args, (str(newest), [str(folder / "a b.mcpb")]))
+
+    def test_older_installation_and_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self._windows(folder, [])
+            self.assertFalse(claude_app.open_bundle(folder / "x.mcpb"))
+            program = self._program(folder / "AnthropicClaude" / "app-1.2.3")
+            self.assertEqual(claude_app.find(), program)
+
+
+class BundleTests(AiCase):
+    def test_the_bundle_has_what_the_manifest_points_to(self):
+        with zipfile.ZipFile(build(self.dir)) as bundle:
+            self.assertEqual(sorted(bundle.namelist()), ["icon.png", "index.js", "manifest.json", "tools.json"])
+            manifest = json.loads(bundle.read("manifest.json"))
+            self.assertEqual([t["name"] for t in manifest["tools"]], [t["name"] for t in TOOLS])
+            self.assertEqual(manifest["version"], plugin_version())
+
+    def test_the_toolbar_button_opens_and_closes_the_panel(self):
+        self.addCleanup(self.toolbar.close_assistant)
+        with mock.patch("rita_detaljplan.core.mcp_server.channel_name", return_value=f"rita-{uuid.uuid4().hex[:12]}"):
+            self.toolbar.toggle_assistant()
+        self.assertTrue(self.toolbar.assistant.server.listening)
+        self.toolbar.toggle_assistant()
+        self.assertFalse(self.toolbar.assistant.server.listening)
+        self.assertTrue(self.toolbar.assistant.isHidden())
+
+    @unittest.skipUnless(NODE, "Node behövs (följer med Claude-appen)")
+    def test_the_bridge_reaches_the_plan(self):
         self.draw("detaljplan", PLAN)
-        panel = self.chat(self.drawing, delay=0.3)
-        panel.input.setPlainText("Dela planen")
-        panel.send_or_stop()
-        pump(0.5)
-        panel.send_or_stop()
-        self.assertFalse(panel.conversation.busy)
-        pump(3)
-        self.assertEqual(self.features("anvandning_yta"), [])
-        self.assertIn(ai_client.STOPPED, panel.log.toPlainText())
+        with zipfile.ZipFile(build(self.dir)) as bundle:
+            bundle.extractall(self.dir / "mcpb")
+        server = ToolServer(self.tools)
+        self.addCleanup(server.close)
 
-    def test_a_slow_answer_survives_the_network_timeout(self):
-        before = QgsNetworkAccessManager.timeout()
-        self.addCleanup(QgsNetworkAccessManager.setTimeout, before)
-        QgsNetworkAccessManager.setTimeout(1500)
-        panel = self.chat(lambda _body: text("Till slut"), delay=0.6)  # sex händelser, tillsammans över tre sekunder
-        self.ask(panel, "Hej")
-        self.assertIn("Till slut", panel.log.toPlainText())
+        def ask(*messages):
+            process = subprocess.Popen([NODE, str(self.dir / "mcpb" / "index.js")], stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE)
+            answers = []
+            reader = threading.Thread(target=lambda: answers.extend(process.stdout.readline() for m in messages if "id" in m))
+            reader.start()
+            process.stdin.write("".join(json.dumps({"jsonrpc": "2.0", **m}) + "\n" for m in messages).encode())
+            process.stdin.flush()
+            end = time.time() + 20
+            while reader.is_alive() and time.time() < end:
+                pump(0.01)
+            process.stdin.close()
+            self.assertEqual(process.wait(5), 0)
+            process.stdout.close()
+            return {a["id"]: a for a in map(json.loads, answers)}
 
-    def test_the_button_opens_and_closes_the_panel_on_the_canvas(self):
-        self.addCleanup(self.toolbar.close_chat)
-        self.assertTrue(self.toolbar.act_ai.isEnabled())
-        self.toolbar.toggle_chat()
-        self.assertFalse(self.toolbar.chat.isHidden())
-        self.assertIs(self.toolbar.chat.parent(), self.canvas)
-        self.toolbar.toggle_chat()
-        self.assertTrue(self.toolbar.chat.isHidden())
+        read = {"id": 3, "method": "tools/call", "params": {"name": "las_planen"}}
+        closed = ask({"id": 1, "method": "server/discover"}, read)
+        self.assertEqual(closed[1]["error"]["code"], -32601)  # då faller en nyare app tillbaka på initialize
+        self.assertIn("AI-assistent", closed[3]["result"]["content"][0]["text"])
+        self.assertTrue(closed[3]["result"]["isError"])
+        self.assertEqual(server.open(), "")
+        got = ask({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "x"}}},
+                  {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list"}, read)
+        self.assertEqual(got[1]["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual(got[2]["result"]["tools"], TOOLS)
+        self.assertIn("Planområde 10000.0 m2", got[3]["result"]["content"][0]["text"])
+        self.assertFalse(got[3]["result"]["isError"])
 
 
 if __name__ == "__main__":

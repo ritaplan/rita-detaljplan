@@ -34,8 +34,8 @@ låst med en kontrollsumma, de övriga delarna inte), och skickar inga filer vid
 
 | Fråga | Svar |
 | --- | --- |
-| Skickas data ut från datorn? | När användaren väljer det: hämta Boverkets planbestämmelsekatalog, leverera en plan till Lantmäteriet (eller en adress användaren skrivit in) eller kontrollera anslutningen. **Automatiskt i ett fall:** har användaren ställt in en nyckel för NGP frågar databashanteraren, när den öppnas, Lantmäteriets Sök-API om planerna finns där. Då skickas planernas objektidentiteter och kommunkoder. Ingen telemetri, inga analysverktyg, inga uppdateringskontroller i pluginet. |
-| Vilka rättigheter behövs? | Inga särskilda. Pluginet körs i QGIS med den inloggade användarens rättigheter. Det installerar inget och ändrar inga systeminställningar. Det startar inga program, förutom att webbläsaren eller filhanteraren öppnas när användaren klickar på en länk (hemsidan, en sparad fil eller mapp). |
+| Skickas data ut från datorn? | När användaren väljer det: hämta Boverkets planbestämmelsekatalog, leverera en plan till Lantmäteriet (eller en adress användaren skrivit in) eller kontrollera anslutningen. **Automatiskt i ett fall:** har användaren ställt in en nyckel för NGP frågar databashanteraren, när den öppnas, Lantmäteriets Sök-API om planerna finns där. Då skickas planernas objektidentiteter och kommunkoder. **AI-assistenten** (valfri): medan dess panel är öppen kan Claude-appen på samma dator läsa planen, och skickar då innehållet till Anthropic. Ingen telemetri, inga analysverktyg, inga uppdateringskontroller i pluginet. |
+| Vilka rättigheter behövs? | Inga särskilda. Pluginet körs i QGIS med den inloggade användarens rättigheter. Det installerar inget och ändrar inga systeminställningar. Det startar inga program, förutom att webbläsaren eller filhanteraren öppnas när användaren klickar på en länk (hemsidan, en sparad fil eller mapp), och att Claude-appen öppnas med tillägget när användaren klickar på Installera i Claude. På Windows letas appen upp i registret (bara läsning) och startas direkt med Qt:s `QProcess`, och Utforskaren visar tilläggsfilen (`core/claude_app.py`). |
 | Körs kod som hämtats utifrån? | Nej. Koden använder inte `eval`, `exec`, `subprocess`, `pickle` eller liknande. |
 | Vilka beroenden finns? | Bara QGIS (med dess Python, Qt och GDAL). Se materiallistan (SBOM) som följer med varje release. |
 | Var lagras lösenord och nycklar? | I QGIS autentiseringsdatabas, aldrig av pluginet. Databaslösenord hanteras av QGIS egna anslutningar. |
@@ -79,6 +79,7 @@ planbeskrivningen (`planbeskrivning/`) som också kan köras som ett fristående
 | Plandata | Lokal GeoPackage eller PostGIS-schema | QGIS lager | GDAL/SQLite respektive QGIS PostgreSQL-leverantör |
 | Taggning av planbeskrivningen | Word-fil, plankarta (`.qgz`) och GeoPackage som användaren väljer | Ny Word-fil som användaren sparar (originalet ändras inte) | Läses lokalt med Pythons `zipfile`, `xml.etree` och `sqlite3` (skrivskyddat). Inget nätverk. Se fynd 6 och 7 |
 | Arkivpaket | Filer som användaren väljer | En ny mapp med kopior, PREMIS-metadata och scheman | Skrivs lokalt av `core/archive.py`. Originalen rörs inte. Kontroll av ett paket (`verify_package`) räknar bara om kontrollsummor och läser inte utanför paketmappen |
+| AI-assistenten | Planens ytor, koordinater och bestämmelser, även hjälplagren | Claude-appen på samma dator, som skickar det vidare till Anthropic | Bara medan panelen AI-assistent är öppen. Lokal kanal (named pipe eller socketfil) för den inloggade användaren, ingen nätverksport (`core/mcp_server.py`, `mcp/index.js`). Andra program som samma användare kör kan också nå kanalen medan den är öppen. Claude kan rita och tilldela, men inte spara, leverera eller ta bort det användaren ritat |
 
 Pluginets egna nätverksanrop finns bara i `core/ngp_client.py` och `core/catalog_store.py`. Pythons `urllib` används enbart för att tolka
 och kontrollera adresser (`urllib.parse`), inte för att hämta något. Pluginet skickar ingen telemetri, och det finns
@@ -116,6 +117,8 @@ Pluginet skriver:
 - en taggad Word-fil, en CSV-översikt och en utbytesfil från taggningsprogrammet, på den plats användaren väljer
   (originalfilen skrivs inte över),
 - arkivpaket (en ny mapp med kopior och metadata) under en mapp användaren väljer,
+- tillägget `rita-detaljplan.mcpb` i Hämtade filer när användaren klickar på Installera i Claude (en tidigare fil med samma
+  namn ersätts),
 - inställningar via `QgsSettings` (det fristående taggningsprogrammet använder Qts `QSettings` under namnet *Planbeskrivning*).
 
 Pluginet raderar bara filer det självt har skapat: den lokala arbetskopian när en plan checkas in eller utcheckningen
