@@ -20,7 +20,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 ### Ändrat
 
 - **AI-assistenten påminner om att AI kan göra fel**
-  - En text om ansvar och risk står överst varje gång panelen öppnas. Längst ned står alltid att resultatet ska kontrolleras.
+  - En inforuta om ansvar och risk ligger överst varje gång panelen öppnas.
 - **Fält och listor har namn för skärmläsare**
   - Det gäller bland annat Databashanteraren, Tilldela bestämmelser, Välj planbestämmelse och Tagga planbeskrivning.
 

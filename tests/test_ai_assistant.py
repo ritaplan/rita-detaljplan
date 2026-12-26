@@ -430,11 +430,8 @@ class ServerTests(AiCase):
         self.canvas.resize(800, 600)
         self.canvas.show()
         self.panel.show()
-        self.assertTrue(self.panel.disclaimer.isVisible())
-        self.assertIn("Kontrollera", self.panel.disclaimer.text())
-        self.assertIn("egen risk", self.panel.disclaimer.toolTip())
-        # den längre texten ligger överst, och syns när panelen öppnas igen
-        self.assertIn("egen risk", self.panel.log.item(1).text())
+        # inforutan ligger överst, och syns när panelen öppnas igen
+        self.assertIn("egen risk", self.panel.log.item(0).text())
         for _ in range(20):
             self.panel._note("Något hände.")
         self.settle()
