@@ -28,10 +28,12 @@ from ..core import catalog as cat
 from ..core import checkout as co
 from ..core import export_ngp, kommuner, settings, validation
 from ..core import ngp_client as ngp
+from ..core.ai_tools import PlanTools
 from ..core.undo import UndoHistory
 from ..core.project import collapse_plan_group, find_plan_group, plan_groups, table_of
 from .assign_dialog import AssignDialog
 from .assign_tool import AssignTool
+from .assistant_panel import AssistantPanel
 from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
@@ -104,6 +106,9 @@ START_TIP = "Börja rita planbestämmelser: alla planlager öppnas för redigeri
 STOP_TIP = "Avsluta redigeringen och spara (eller kasta) ändringarna."
 COPY_TIP = ("Kopiera bestämmelser: klicka på en egenskapsyta (eller egenskapslinje) och sedan på ytan som ska få samma "
             "bestämmelser. Verktyget ligger kvar så att du kan kopiera till flera ytor; högerklick eller Esc väljer en ny källa.")
+AI_ON_TIP = "AI-assistent: ansluten. Klicka för att stänga panelen och kopplingen."
+AI_TIP = ("AI-assistent: låter Claude eller ChatGPT läsa och rita i planen. Öppnar en panel som visar vad som görs. Planen går att "
+          "nå bara medan panelen är öppen.")
 ASSIGN_TIP = "Planbestämmelser: klicka på en yta för att tilldela den en eller flera bestämmelser."
 HIDE_LABELS_TIP = ("Dölj texterna: stänger tillfälligt av beteckningarna på kartan (E1, e2 …) så att de inte ligger i "
                    "vägen när du ritar. Klicka igen för att visa dem.")
@@ -172,6 +177,7 @@ class PlanToolBar(QToolBar):
         self._issue_timer.timeout.connect(self._clear_issue_mark)
         self._topology_preview = TopologyPreview(iface.mapCanvas())  # förslagen i topologikontrollen, före och efter
         self.check_panel = self.check_dock = None  # panelen i nederkant, skapas första gången den öppnas
+        self.assistant: Optional[AssistantPanel] = None  # AI-assistenten, skapas första gången den öppnas
 
 
         # ny plan och öppna finns alltid tillgängliga; resten hör till en öppen plan
@@ -296,6 +302,12 @@ class PlanToolBar(QToolBar):
         self.act_copy.setCheckable(True)
         self.act_copy.setToolTip(COPY_TIP)
         self.addAction(self.act_copy)
+        self.addSeparator()
+
+        self._ai_connected = False
+        self.act_ai = QAction(icon("ai.svg"), "AI-assistent", self)
+        self.act_ai.setToolTip(AI_TIP)
+        self.addAction(self.act_ai)
 
         self.assign_tool = AssignTool(iface.mapCanvas(), controller, self.open_assign_dialog, self._report,
                                       on_done=self._deactivate_assign)
@@ -321,6 +333,7 @@ class PlanToolBar(QToolBar):
             lambda on: setattr(self.controller, "secondary_mode", bool(on)))  # nya egenskapsytor blir sekundära
         self.act_assign.triggered.connect(self.toggle_assign)
         self.act_copy.triggered.connect(self.toggle_copy)
+        self.act_ai.triggered.connect(lambda _checked=False: self.toggle_assistant())
         self.act_fill_use.triggered.connect(self.toggle_fill_use)
         self.act_select.triggered.connect(self.toggle_select)
         self.act_deselect.triggered.connect(lambda _checked=False: self.controller.clear_selection())
@@ -453,7 +466,7 @@ class PlanToolBar(QToolBar):
         named += [(name, self.draw_actions[table]) for table, name in SHORTCUT_DRAW_NAMES.items()]
         named += [("Fyll användning", self.act_fill_use), ("Fyll egenskap", self.act_fill_property),
                   ("Importera geometrier", self.act_import), ("Planbestämmelser", self.act_assign),
-                  ("Kopiera bestämmelser", self.act_copy)]
+                  ("Kopiera bestämmelser", self.act_copy), ("AI-assistent", self.act_ai)]
         return named
 
     def register_shortcuts(self, manager=None) -> list[QAction]:
@@ -614,6 +627,8 @@ class PlanToolBar(QToolBar):
         self.act_assign.setToolTip(assign_reason)
         self._release_if_unusable(self.act_assign, assign_ok)
         copy_ok = assign_ok and has_use  # att kopiera bestämmelser kräver färdiga planobjekt, inte bara hjälpobjekt
+        self.act_ai.setEnabled(has_plan)
+        self._show_ai()
         self.act_copy.setEnabled(copy_ok)
         self.act_copy.setToolTip(COPY_TIP if copy_ok else (assign_reason if not assign_ok else
                                                            "Rita planområdet och användningsytor först."))
@@ -986,6 +1001,34 @@ class PlanToolBar(QToolBar):
         self.check_dock = add_panel(self.iface, "Kontrollera planen", "RitaDetaljplanKontroll", self.check_panel)
         self.check_dock.dockLocationChanged.connect(self.check_panel.docked_at)
         self.check_dock.visibilityChanged.connect(lambda visible: None if visible else self._topology_preview.clear())
+
+    def toggle_assistant(self) -> None:
+        """Öppnar eller stänger AI-assistentens panel, och med den kopplingen till AI-apparna."""
+        if self.assistant is None:
+            self.assistant = AssistantPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider),
+                                            self.history, self._plan_key, self.undo_actions.undo, self.undo_actions.redo)
+            self.assistant.connected.connect(self._ai_changed)
+        if self.assistant.isHidden():
+            self.assistant.start()
+        elif self.assistant.minimized:
+            self.assistant.minimize(False)
+        else:
+            self.assistant.stop()
+
+    def _ai_changed(self, connected: bool) -> None:
+        self._ai_connected = connected
+        self._show_ai()
+
+    def _show_ai(self) -> None:
+        self.act_ai.setToolTip(AI_ON_TIP if self._ai_connected else AI_TIP if self.act_ai.isEnabled() else NO_PLAN)
+
+    def close_assistant(self) -> None:
+        """Tar bort panelen när pluginet stängs av (den hör till kartduken, inte till verktygsfältet)."""
+        if self.assistant is not None:
+            self.assistant.close_down()
+            sip.delete(self.assistant)
+            self.assistant = None
+            self._ai_changed(False)
 
     def close_panel(self) -> None:
         """Tar bort panelen när pluginet stängs av (den hör till huvudfönstret, inte till verktygsfältet)."""

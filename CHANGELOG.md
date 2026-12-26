@@ -2,6 +2,19 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.5] – be Claude eller ChatGPT rita i planen
+
+### Nytt
+
+- **AI-assistent: be Claude eller ChatGPT rita i planen**
+  - Du skriver i appen på datorn, med ditt vanliga konto, och ytorna och bestämmelserna läggs i planen i QGIS.
+  - Panelen **AI-assistent** på kartan öppnar kopplingen och visar vad som görs och vilken bestämmelse det gäller. Markera en
+    ändring i listan för att ångra eller göra om den och dem som hör ihop med den.
+  - En grön punkt i panelen visar vilken app som är ansluten. Panelen går att minimera utan att kopplingen stängs.
+  - **Installera** lägger till Rita Detaljplan i Claude eller ChatGPT, en gång. Sedan ansluter appen själv.
+  - Samma regler gäller som när du ritar själv. AI:n kan inte spara, leverera eller ta bort det du ritat.
+  - Planens innehåll skickas till Anthropic eller OpenAI när AI:n läser planen, och bara medan panelen är öppen.
+
 ## [0.2.4] – kontrollen lämnar inte kvar röda ytor i kartan
 
 ### Rättat

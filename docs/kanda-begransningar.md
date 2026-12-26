@@ -29,6 +29,8 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   QGIS.
 - **Layoutdesignern.** Knapparna för teckenförklaring i layoutläget har testats med en låtsasdesigner, inte i alla
   QGIS-versioner. Rapportera om verktygsfältet eller menyposten saknas hos dig.
+- **AI-assistenten.** Kopplingen till Claude är provad med Claude-appen på Windows 11. Kopplingen till ChatGPT är provad med
+  OpenAI:s Codex-program på Linux, men inte med ChatGPT-appen eller på Windows. Ingen av dem är provad på macOS.
 - **QGIS-version och system.** Testat med QGIS 4.2.2 och 4.4 på Windows 11 och på Fedora Linux 45 (Workstation Edition).
   Andra versioner och macOS är inte provade.
 - **Arkivpaket.** Bevarandemetadatan (`metadata/PREMIS.xml`) är giltig mot Library of Congress schema för PREMIS 3.0 och följer
