@@ -500,6 +500,20 @@ class ServerTests(AiCase):
         self.assertFalse(item.flags() & Qt.ItemFlag.ItemIsSelectable)
         self.assertFalse(self.panel.undo_button.isEnabled())
 
+    def test_a_marked_change_can_be_saved_away(self):
+        """Raden avmarkeras när steget inte längre går att ångra. Det får inte uppdatera listan mitt i uppdateringen."""
+        self.two_changes()
+        self.changes()[0].setSelected(True)
+        errors = []
+        with mock.patch.object(sys, "excepthook", lambda *error: errors.append(error[1])):
+            for layer in self.layers.values():
+                layer.rollBack()
+            self.settle()
+        self.assertEqual(errors, [])
+        self.assertEqual(self.changes(), [])
+        self.assertEqual(self.panel.log.selectedItems(), [])
+        self.assertFalse(self.panel.undo_button.isEnabled())
+
     def test_the_list_says_which_provision_and_reading_is_less_prominent(self):
         self.two_changes()
         fid = next(f.id() for f in self.features("anvandning_yta") if round(f.geometry().area()) == 4000)

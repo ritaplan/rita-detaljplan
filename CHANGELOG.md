@@ -2,6 +2,14 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Rättat
+
+- **Pythonfel i AI-assistentens panel**
+  - Felet "list.remove(x): x not in list" kunde komma om en ändring var markerad i listan när planen sparades eller ändringen av
+    annat skäl inte längre gick att ångra. Planen påverkades inte.
+
 ## [0.2.8] – AI-assistenten kan använda nästan hela pluginet utan mus
 
 ### Nytt

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable, Hashable, Optional
 
 from qgis.core import QgsApplication
-from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRect, QSignalBlocker, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
@@ -419,6 +419,14 @@ class AssistantPanel(QFrame):
 
     def _refresh(self) -> None:
         """Visar vad som är gjort, ångrat och markerat, och vad knapparna gör."""
+        # en rad som avmarkeras eller tas bort här skulle annars starta en ny uppdatering mitt i den här
+        blocker = QSignalBlocker(self.log)
+        try:
+            self._show_changes()
+        finally:
+            blocker.unblock()
+
+    def _show_changes(self) -> None:
         plan = self._plan_key()
         done, undone = self._steps(plan)
         for change in list(self._changes):
