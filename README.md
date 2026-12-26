@@ -37,6 +37,8 @@ gärna fel under [Issues](https://github.com/ritaplan/rita-detaljplan/issues).
   **topologikontroll** föreslår rättningar av brytpunkter, glapp och tomma ytor. Båda ligger i samma panel, som kan vara
   öppen medan du ritar, och skölden på knappen visar om planen har fel.
 - **Ångrar hela åtgärden:** Ångra och Gör om tar med alla lager som en åtgärd ändrade.
+- **AI-assistent:** be Claude eller ChatGPT rita i planen. Du skriver i appen på datorn med ditt vanliga konto, och ytorna och
+  bestämmelserna läggs i planen. Planens innehåll skickas då till Anthropic eller OpenAI. Används bara om du öppnar den.
 - **Levererar till NGP** via Uppdatering-API:et, eller sparar leveransen som JSON-fil.
 - **Taggar planbeskrivningen** (Word) enligt Boverkets föreskrifter BFS 2020:8 och Lantmäteriets Planbeskrivning 2.0:
   tema, grupp och undergrupp för varje avsnitt, motiv kopplade till planens bestämmelser, kontroll av det obligatoriska
