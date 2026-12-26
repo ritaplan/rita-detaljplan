@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet]
+## [0.2.4] – kontrollen lämnar inte kvar röda ytor i kartan
 
 ### Rättat
 
