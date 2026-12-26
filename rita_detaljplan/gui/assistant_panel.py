@@ -25,9 +25,10 @@ WIDTH, HEIGHT, MARGIN = 340, 340, 14
 LAMP, SCROLL_WIDTH = 8, 8
 PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslaget
 CLOCK = Qt.ItemDataRole.UserRole
-OPACITY = 0.88  # kartan skymtar igenom, men texten går att läsa
+GREY = "#f5f5f5"  # samma ljusgrå som verktygsfältet i nederkant
+OPACITY = 0.85  # kartan skymtar igenom, men texten går att läsa
 STYLE = """
-#DetaljplanAssistantPanel { background-color: BACKGROUND; border: 1px solid rgba(128, 128, 128, 110); border-radius: 10px; }
+#DetaljplanAssistantPanel { background-color: BACKGROUND; border: 1px solid rgba(0, 0, 0, 60); border-radius: 10px; }
 #DetaljplanAssistantPanel QListWidget { border: none; background: transparent; }
 #DetaljplanAssistantPanel QToolButton { border: none; border-radius: 6px; padding: 4px; }
 #DetaljplanAssistantPanel QToolButton::menu-indicator { image: none; }
@@ -137,7 +138,7 @@ def _place(steps: list, step: Step) -> int:
 
 
 class AssistantPanel(QFrame):
-    connected = pyqtSignal(bool)  # en app är ansluten: knappen i verktygsfältet byter färg
+    connected = pyqtSignal(bool)  # en app är ansluten: knappen i verktygsfältet säger det i sitt tips
 
     def __init__(self, canvas, tools: PlanTools, history: UndoHistory, plan_key: Callable[[], Optional[str]],
                  undo: Callable[[], bool], redo: Callable[[], bool], channel: str = ""):
@@ -165,7 +166,8 @@ class AssistantPanel(QFrame):
         self.minimize_button.setAccessibleName("Minimera")
         self.minimize_button.setToolTip("Minimera panelen till bara stjärnorna. Kopplingen är fortfarande öppen.")
         self.minimize_button.clicked.connect(lambda _checked=False: self.minimize(True))
-        self.stars = QLabel()  # samma stjärnor som knappen i verktygsfältet, gröna när en app är ansluten
+        self.stars = QLabel()  # samma stjärnor som knappen i verktygsfältet
+        self.stars.setPixmap(QIcon(str(ICONS / "ai.svg")).pixmap(QSize(22, 22)))
         title = QLabel("AI-assistent")
         font = title.font()
         font.setBold(True)
@@ -484,12 +486,12 @@ class AssistantPanel(QFrame):
 
     # -- rutan --------------------------------------------------------------------------------
     def _show_tip(self) -> None:
-        """Minimerad visar panelen bara stjärnorna: då säger tipset vad färgen betyder."""
+        """Minimerad visar panelen bara stjärnorna: då säger tipset om en app är ansluten."""
         state = self.status.toolTip() or f"{self.status.text()}."
         self.stars.setToolTip(f"{state} Klicka för att visa panelen." if self.minimized else "")
 
     def _set_background(self) -> None:
-        colour = QGuiApplication.palette().color(QPalette.ColorRole.Base)
+        colour = QGuiApplication.palette().color(QPalette.ColorRole.Window) if theme.is_dark() else QColor(GREY)
         rgba = f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {round(OPACITY * 255)})"
         self.setStyleSheet(STYLE.replace("BACKGROUND", rgba))
 
@@ -498,10 +500,8 @@ class AssistantPanel(QFrame):
         self.status.setToolTip(detail)
         self.status.setStyleSheet(theme.text_style(kind))
         self.lamp.setStyleSheet(f"background-color: {theme.colour(kind)}; border-radius: {LAMP // 2}px;")
-        connected = kind == "good"
-        self.stars.setPixmap(QIcon(str(ICONS / ("ai-on.svg" if connected else "ai.svg"))).pixmap(QSize(22, 22)))
         self._show_tip()
-        self.connected.emit(connected)
+        self.connected.emit(kind == "good")
 
     def _note(self, text: str, kind: str = "muted", clock: str = "") -> None:
         item = QListWidgetItem(text)

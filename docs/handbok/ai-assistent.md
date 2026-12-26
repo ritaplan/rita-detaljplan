@@ -26,7 +26,7 @@ Installera tillägg** (*Advanced settings → Install Extension*).
 
 ## Koppla upp
 
-När appen är igång och når QGIS blir stjärnorna och punkten i panelen **gröna**, och appens namn står bredvid. Annars är de gråa.
+När appen är igång och når QGIS blir punkten i panelen **grön**, och appens namn står bredvid. Annars är den grå.
 ChatGPT ansluter först när en Codex-chatt öppnas.
 
 Nästa gång räcker det att öppna panelen. Är appen inte igång klickar du på **Koppla upp** (kontakten), som startar den. Säger
@@ -44,7 +44,7 @@ Ibland behöver kopplingen uppdateras, till exempel när QGIS har uppdaterats. D
    står också i listan. Läsning, sökning och kontroll står i grått.
 
 Panelen måste vara öppen för att appen ska nå planen, men den går att **minimera** med strecket uppe till höger. Då syns bara
-stjärnorna, som är gröna när en app är ansluten. Klicka på dem för att ta fram panelen igen.
+stjärnorna. Klicka på dem för att ta fram panelen igen.
 
 ## Ångra och göra om
 

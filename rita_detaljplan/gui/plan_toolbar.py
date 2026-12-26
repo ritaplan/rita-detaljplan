@@ -1011,10 +1011,8 @@ class PlanToolBar(QToolBar):
             self.assistant.stop()
 
     def _ai_changed(self, connected: bool) -> None:
-        if connected != self._ai_connected:
-            self._ai_connected = connected
-            self.act_ai.setIcon(icon("ai-on.svg" if connected else "ai.svg"))
-            self._show_ai()
+        self._ai_connected = connected
+        self._show_ai()
 
     def _show_ai(self) -> None:
         self.act_ai.setToolTip(AI_ON_TIP if self._ai_connected else AI_TIP if self.act_ai.isEnabled() else NO_PLAN)
