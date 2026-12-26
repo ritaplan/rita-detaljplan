@@ -504,7 +504,7 @@ class AssistantPanel(QFrame):
         self.raise_()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt-namn
-        if obj is self._canvas and event.type() == QEvent.Type.Resize:
+        if event.type() == QEvent.Type.Resize and obj is getattr(self, "_canvas", None):  # None: panelen är på väg att tas bort
             self.reposition()
         return False
 
