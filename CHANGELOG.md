@@ -6,26 +6,48 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Nytt
 
-- **Ångra och Gör om för hela åtgärden.** En tilldelning ändrar flera lager, men QGIS ångrar ett lager i taget.
-  Bestämmelsen kunde därför ligga kvar på ytan efter Ctrl+Z. De nya knapparna Ångra och Gör om i
-  verktygsfältet tar tillbaka allt som hörde till åtgärden, i alla lager. Ctrl+Z och Ctrl+Skift+Z gör samma sak när ett av planens lager är valt.
-  Det som är sparat går inte att ångra.
-- **Kontrollera planen och Topologikontroll är en knapp och en panel.** Panelen ligger i nederkant och har två rutor,
-  **NGP-kontroll** och **Topologikontroll**. Kontrollen mot NGP låste tidigare kartan, så att den måste stängas för varje
-  fel man ville rätta. Nu kan den vara öppen medan du redigerar. **Visa nästa** går till nästa fel i kartan, och knappen
-  **Kontrollera igen** säger till när planen har ändrats och kör båda kontrollerna.
-- **Skölden på knappen visar läget.** Den är röd när den senaste kontrollen hittade fel, gul vid bara varningar, grön utan
-  anmärkningar och grå när planen inte är kontrollerad eller har ändrats sedan dess. Planen kontrolleras inte medan du ritar.
-- Ändrade filer: `gui/plan_check_panel.py` och `gui/check_shield.py` (nya), `gui/validation_panel.py` (tidigare `validation_dialog.py`),
-  `gui/topology_panel.py`, `gui/plan_toolbar.py`, `gui/ngp_dialog.py` samt `gui/dock.py` och `gui/check_panel.py` (nya,
-  gemensamma för båda pluginen), tester och handboken.
+- **Ångra och Gör om för hela åtgärden**
+  - En tilldelning ändrar flera lager, men QGIS ångrar ett lager i taget. Bestämmelsen kunde därför ligga kvar på ytan
+    efter Ctrl+Z.
+  - De nya knapparna **Ångra** och **Gör om** i verktygsfältet tar tillbaka allt som hörde till åtgärden, i alla lager. De
+    går att använda flera gånger.
+  - Ctrl+Z och Ctrl+Skift+Z gör samma sak när ett av planens lager är valt.
+  - Det som är sparat går inte att ångra.
+- **En knapp och en panel för kontrollerna**
+  - *Kontrollera planen* och *Topologikontroll* är nu samma knapp. Den öppnar en panel i nederkant med två rutor,
+    **NGP-kontroll** och **Topologikontroll**.
+  - Panelen kan vara öppen medan du redigerar. Kontrollen mot NGP låste tidigare kartan, så att den måste stängas för varje
+    fel man ville rätta.
+  - **Visa nästa** går till nästa fel i kartan.
+  - **Kontrollera igen** kör båda kontrollerna och säger till när planen har ändrats.
+  - Rättar du något i Topologikontroll kontrolleras NGP-rutan om direkt.
+  - Rutorna ligger bredvid varandra i nederkant och under varandra när panelen flyttas till sidan.
+- **Skölden på knappen visar den senaste kontrollen**
+  - **Röd** med kryss: planen har fel. **Gul** med utropstecken: bara varningar. **Grön** med bock: inga anmärkningar.
+    **Grå** med frågetecken: inte kontrollerad, eller ändrad sedan kontrollen.
+  - Håll muspekaren över skölden för att se antalet fel och varningar.
+  - Planen kontrolleras när du öppnar panelen, klickar på *Kontrollera igen*, sparar eller öppnar *Leverans och export*,
+    aldrig medan du ritar.
+
+### Ändrat
+
+- **Topologikontroll har inte längre en egen knapp.** Har du gett den en egen genväg ställer du in genvägen på
+  *Rita Detaljplan: Kontrollera planen* i stället.
+- Planen kontrolleras en gång när du sparar, också när panelen är öppen.
 
 ### Rättat
 
-- **Läsbart i mörkt tema.** Fel, varningar och grå hjälptexter hade fasta färger som knappt syntes i QGIS mörka tema
-  *Night Mapping*. Färgerna följer nu temat, och den grå hjälptexten är tydligare också i ljust tema.
-- Ändrade filer: `core/undo.py`, `gui/undo_actions.py` och `gui/theme.py` (nya, gemensamma för båda pluginen),
-  `controller.py`, `gui/plan_toolbar.py`, dialogerna i `gui/`, handboken.
+- **Läsbart i mörkt tema**
+  - Fel, varningar och grå hjälptexter hade fasta färger som knappt syntes i QGIS mörka tema *Night Mapping*. Färgerna
+    följer nu temat i alla dialoger.
+  - Den grå hjälptexten är tydligare också i ljust tema.
+
+### För utvecklare
+
+- Nya filer: `core/undo.py`, `gui/undo_actions.py`, `gui/theme.py`, `gui/dock.py`, `gui/check_panel.py` och
+  `gui/check_shield.py` (gemensamma för båda pluginen) och `gui/plan_check_panel.py`. `gui/validation_dialog.py` heter nu
+  `gui/validation_panel.py`.
+- CodeQL-arbetsflödet använder version 4.39.7.
 
 ## [0.2.2] – provet med alla planer i NGP
 
