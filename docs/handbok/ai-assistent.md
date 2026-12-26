@@ -75,11 +75,12 @@ AI:n har verktyg för det mesta som finns i Rita Detaljplan. Samma regler gälle
 
 Några saker att tänka på:
 
+- **AI kan göra fel.** Den kan missförstå, rita fel eller välja fel bestämmelse. Du ansvarar för planen och granskar den innan
+  den används eller levereras. AI-assistenten används på egen risk.
 - AI:n ska bara ta bort och spara när du bett om det. Det mesta går att ångra, men inte det som är sparat.
 - Leveransen till Lantmäteriet gör du själv.
 - Claude kan be om att få **ta över datorn**, alltså använda mus och tangentbord. Det ska bara behövas när inget verktyg klarar
   uppgiften. Säg nej om du är osäker, och be AI:n använda verktygen i Rita Detaljplan.
-- Kontrollera alltid det som ritats. AI:n kan missförstå eller välja fel bestämmelse.
 
 ## Vad som skickas
 

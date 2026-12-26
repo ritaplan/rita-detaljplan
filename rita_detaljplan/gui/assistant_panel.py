@@ -50,6 +50,9 @@ HELP = ("Skriv i Claude eller ChatGPT vad som ska ritas, till exempel \"Läs pla
         "ansluter appen själv när den är igång och panelen är öppen.")
 PRIVACY = ("Planens ytor och bestämmelser, även hjälplagren, skickas till Anthropic (Claude) eller OpenAI (ChatGPT) när appen "
            "läser planen.")
+DISCLAIMER = "AI kan göra fel. Kontrollera alltid resultatet."  # syns hela tiden
+DISCLAIMER_MORE = ("AI:n kan missförstå, rita fel eller välja fel bestämmelse. Du ansvarar för planen och granskar den innan den "
+                   "används eller levereras. AI-assistenten används på egen risk.")
 OTHER_VERSION = "Kopplingen i AI-appen behöver uppdateras. Klicka på Installera (kugghjulet)."
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
@@ -217,11 +220,18 @@ class AssistantPanel(QFrame):
         inner.addWidget(self.log, 1)
         inner.addWidget(self._line())
         inner.addLayout(bottom)
+        self.disclaimer = QLabel(DISCLAIMER)
+        self.disclaimer.setToolTip(DISCLAIMER_MORE)
+        self.disclaimer.setFont(_smaller(self.disclaimer.font()))
+        self.disclaimer.setStyleSheet(theme.text_style("muted"))
+        self.disclaimer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        inner.addWidget(self.disclaimer)
         layout.addWidget(self.body, 1)
         self._hidden_when_small = (title, self.lamp, self.status, self.minimize_button, self.close_button, self.body)
         self.minimize(False)
         self._note(HELP)
         self._note(PRIVACY)
+        self._note(DISCLAIMER_MORE)
 
         self.server = ToolServer(tools, channel, self)
         self.server.present.connect(self._show_presence)

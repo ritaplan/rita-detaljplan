@@ -2,6 +2,14 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Ändrat
+
+- **AI-assistenten påminner om att AI kan göra fel**
+  - Längst ned i panelen står att du alltid ska kontrollera resultatet. Du ansvarar för planen, och AI-assistenten används på
+    egen risk.
+
 ## [0.2.7] – delade gränser ritas inte längre dubbelt
 
 ### Rättat

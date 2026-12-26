@@ -429,6 +429,13 @@ class ServerTests(AiCase):
         self.assertFalse(self.call("fyll_resten", sort="anvandning", x=70, y=50)["error"])
         self.assertEqual(self.areas(), [4000, 6000])
 
+    def test_the_panel_always_says_that_ai_can_be_wrong(self):
+        self.canvas.show()
+        self.panel.show()
+        self.assertTrue(self.panel.disclaimer.isVisible())
+        self.assertIn("Kontrollera", self.panel.disclaimer.text())
+        self.assertIn("egen risk", self.panel.disclaimer.toolTip())
+
     def test_a_marked_change_is_undone_with_the_later_ones_and_redone(self):
         self.two_changes()
         self.assertEqual(self.panel.status.text(), "Claude")
