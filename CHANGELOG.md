@@ -2,6 +2,14 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej släppt]
+
+### Rättat
+
+- **Delade gränser ritas inte längre dubbelt**: när ytor hade tagits bort ur planen kunde gränsen mellan två ytor ritas av
+  båda, så att den streckprickade linjen såg heldragen ut. Det gällde användningsgränser, egenskapsgränser och sekundära
+  egenskapsgränser. Planer som redan är sparade rättas när de öppnas. Geometrin var aldrig fel.
+
 ## [0.2.6] – AI-assistenten har fått resten av verktygen
 
 ### Nytt
