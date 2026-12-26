@@ -39,8 +39,9 @@ Skölden följer NGP-kontrollen. Förslagen i topologikontrollen, till exempel a
    - **Fel** – stoppar leveransen och måste rättas.
    - **Varningar** – bör ses över, men stoppar inte.
    - **Att fylla i** – uppgifter som saknas.
-3. Klicka på **Visa nästa** för att gå till nästa rad som finns i kartan. Ytan markeras och kartan zoomar dit. Rätta
-   felet och klicka igen. Du kan också **dubbelklicka** på en rad.
+3. Klicka på **Visa nästa** för att gå till nästa rad som finns i kartan. Ytan markeras och kartan zoomar dit. Gäller
+   felet bara en del av en yta visas den delen med en röd kontur i ett par sekunder. Rätta felet och klicka igen.
+   Du kan också **dubbelklicka** på en rad.
 4. Klicka på **Kontrollera igen** när du har rättat. Du står kvar på samma ställe i listan.
 
 Kontrollen körs också automatiskt när du avslutar redigeringen. Resultatet visas då i meddelandefältet.
@@ -93,7 +94,7 @@ ställen. Topologikontrollen hittar sådant och föreslår rättningar.
 3. Gå igenom listan. Den har tre avsnitt (se nedan). **Markerar du en rad** ritas dess ändringar direkt i kartan: en
    röd ring där brytpunkten ligger nu, en grön där den hamnar och en linje mellan dem. Ringarna har fast storlek, så att
    en ändring på någon millimeter syns lika tydligt som en på en decimeter. **Visa i kartan** (eller dubbelklick) zoomar
-   dessutom till ytan.
+   dessutom till ytan. Ringarna försvinner när du ändrar planen eller stänger panelen.
 4. Kryssa i eller ur raderna. Det säkra är ikryssat, det som ska granskas är det inte.
 5. Klicka på **Gör valda ändringar**.
 6. Spara genom att avsluta redigeringen. Ändringarna görs i redigeringsbufferten (och redigeringen startas om den inte
@@ -132,7 +133,8 @@ ett ångra-steg per lager.
 Under rubriken *Kräver ditt beslut* visas avvikelserna om täckning och överlapp. De är samma kontroller som i rutan *NGP-kontroll*:
 
 - **Planområdet saknar användning** (fel). Knappen *Fyll återstoden med en användningsyta* fyller det som saknas, på
-  samma sätt som *Fyll användning*. *Visa i kartan* markerar exakt den del som saknar användning.
+  samma sätt som *Fyll användning*. *Visa i kartan* zoomar till den del som saknar användning och visar den
+  med en röd kontur i ett par sekunder.
 - **Användning utanför planområdet** och **användningsområden som överlappar** varandra (fel eller varning, efter storlek).
 - **Glapp mellan användningsområden** som är smalare än regeln tillåter, och **egenskap utanför användningen**.
 - **Ogiltig gräns:** en yta som korsar sig själv.

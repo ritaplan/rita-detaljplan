@@ -72,6 +72,7 @@ class PlanCheckPanel(QWidget):
         """Planen har ändrats efter kontrollen, av något annat än panelens egna knappar."""
         if self.isVisible() and not (self.validation.busy or self.topology.busy):
             set_stale(self.btn_again, True)
+            self.topology.clear_preview()  # ringarna visar var brytpunkterna låg före ändringen
 
     def reload(self) -> None:
         """Kör båda kontrollerna igen."""

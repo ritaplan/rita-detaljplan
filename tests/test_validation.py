@@ -718,6 +718,20 @@ class ToolBarValidationTests(GuiCase):
         self.assertFalse(self.toolbar._issue_band.asGeometry().isEmpty())
         self.assertTrue(self.toolbar._issue_band.asGeometry().equals(gap))
 
+    def test_the_highlight_is_an_outline_that_disappears_by_itself(self):
+        from qgis.core import QgsGeometry
+        self.toolbar.start()
+        self.draw("detaljplan", PLAN)
+        gap = QgsGeometry.fromWkt("MultiPolygon(((0 0, 20 0, 20 20, 0 20, 0 0)))")
+        self.assertEqual(self.toolbar._issue_band.fillColor().alpha(), 0, "planens färger ska synas under markeringen")
+        self.assertLessEqual(self.toolbar._issue_timer.interval(), 3000)
+        self.toolbar._issue_timer.setInterval(50)
+        self.toolbar._show_issue(Issue("fel", "DP-0002", "x", "detaljplan",
+                                       self.layers["detaljplan"].allFeatureIds()[0], gap))
+        self.assertFalse(self.toolbar._issue_band.asGeometry().isEmpty())
+        pump(0.3)
+        self.assertTrue(self.toolbar._issue_band.asGeometry().isEmpty())
+
     def test_a_second_call_replaces_the_highlight_instead_of_stacking(self):
         from qgis.core import QgsGeometry
         self.toolbar.start()

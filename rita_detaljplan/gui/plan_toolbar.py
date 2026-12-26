@@ -117,6 +117,7 @@ CHECK_TIP = ("Kontrollera planen: NGP-kontrollen visar vad som avviker från Lan
              "redigerar.")
 CHECKOUT_TIP = ("Checka ut: lås planen i databasen och redigera en lokal kopia (snabbare). En plan som öppnats från "
                 "databasen är skrivskyddad tills den checkats ut.")
+ISSUE_MARK_MS = 2500  # så länge "Visa i kartan" ritar ut var ett fel är
 CHECKOUT_FILE_TIP = ("Checka ut och in gäller planer i en databas. Den här planen ligger i en lokal fil och kan "
                      "redigeras direkt.")
 CHECKIN_TIP = "Checka in: skriv planen tillbaka till databasen, släpp låset och ta bort den lokala kopian (eller kasta den)."
@@ -162,9 +163,13 @@ class PlanToolBar(QToolBar):
         self._shortcut_manager = self._shortcut_parent = None
         self._refresh_pending = False
         self._issue_band = QgsRubberBand(iface.mapCanvas(), Qgis.GeometryType.Polygon)  # "Visa i kartan" för en avvikelse
-        self._issue_band.setColor(QColor(179, 38, 30, 90))
-        self._issue_band.setStrokeColor(QColor(179, 38, 30))
-        self._issue_band.setWidth(2)
+        self._issue_band.setColor(QColor(179, 38, 30))
+        self._issue_band.setFillColor(QColor(0, 0, 0, 0))  # bara kontur: planens egna färger ska synas under
+        self._issue_band.setWidth(3)
+        self._issue_timer = QTimer(self)  # markeringen visar var felet är och försvinner sedan av sig själv
+        self._issue_timer.setSingleShot(True)
+        self._issue_timer.setInterval(ISSUE_MARK_MS)
+        self._issue_timer.timeout.connect(self._clear_issue_mark)
         self._topology_preview = TopologyPreview(iface.mapCanvas())  # förslagen i topologikontrollen, före och efter
         self.check_panel = self.check_dock = None  # panelen i nederkant, skapas första gången den öppnas
 
@@ -1135,14 +1140,19 @@ class PlanToolBar(QToolBar):
         """Markerar och zoomar till ytan (eller den exakta delen) avvikelsen gäller."""
         self._highlight(issue.table, issue.fid, issue.geometry)
 
+    def _clear_issue_mark(self) -> None:
+        self._issue_timer.stop()
+        self._issue_band.reset(Qgis.GeometryType.Polygon)
+
     def _highlight(self, table, fid, geometry=None) -> None:
         """Visar var en avvikelse eller ett förslag är: en exakt ``geometry`` (t.ex. den del av planområdet som
-        saknar användning) ritas som en markering utan att markera någon yta – annars markeras och zoomas ytan
+        saknar användning) ritas som en röd kontur i några sekunder, utan att markera någon yta – annars markeras och zoomas ytan
         ``fid`` som vanligt. Gäller det bara en del av en yta ska den delen visas, inte hela ytan (och, när planen
         har flera planområden, rätt del av rätt planområde)."""
-        self._issue_band.reset(Qgis.GeometryType.Polygon)
+        self._clear_issue_mark()
         if geometry is not None and not geometry.isEmpty():
             self._issue_band.setToGeometry(geometry, None)
+            self._issue_timer.start()
             box = geometry.boundingBox()
             box.scale(1.3)
             self.iface.mapCanvas().setExtent(box)
