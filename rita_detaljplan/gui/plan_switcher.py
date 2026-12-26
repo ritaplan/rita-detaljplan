@@ -24,6 +24,7 @@ def build_plan_switcher(controller: PlanController, on_switch: Callable[[], None
     layout.setContentsMargins(0, 0, 0, 10)
     layout.addWidget(QLabel("Aktiv plan:"))
     combo = QComboBox()
+    combo.setAccessibleName("Aktiv plan")
     for group in groups:
         combo.addItem(group.name(), group)
     combo.setCurrentIndex(combo.findData(find_plan_group(controller.project)))

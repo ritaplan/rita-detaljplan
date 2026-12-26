@@ -8,12 +8,20 @@ from typing import Callable, Optional
 
 from qgis.core import QgsCoordinateTransform, QgsCsException, QgsFeatureRequest, QgsGeometry, QgsVectorLayer
 
+from qgis.PyQt.QtCore import QTimer
+
+from ..controller import ASSIGN_TARGETS
 from . import rules
+from .project import find_plan_group, plan_groups
 
 WINDOWS = {"ny_plan": "Ny detaljplan", "oppna_plan": "Öppna detaljplan", "databas": "Databashanteraren",
-           "checka_ut": "Checka ut", "planens_uppgifter": "Planens uppgifter", "kontroll": "Kontrollera planen",
-           "leverans": "Leverans och export", "planbeskrivning": "Tagga planbeskrivning",
-           "importera_geometrier": "Importera geometrier"}
+           "importera_leverans": "Importera leverans", "checka_ut": "Checka ut", "tilldela": "Tilldela bestämmelser",
+           "planens_uppgifter": "Planens uppgifter", "kontroll": "Kontrollera planen", "leverans": "Leverans och export",
+           "arkivpaket": "Skapa arkivpaket", "kontrollera_arkivpaket": "Kontrollera arkivpaket",
+           "planbeskrivning": "Tagga planbeskrivning", "importera_geometrier": "Importera geometrier",
+           "planmosaik": "Öppna planmosaik", "teckenforklaring_installningar": "Inställningar för teckenförklaring",
+           "ngp_installningar": "Inställning anslutning NGP", "uppdatera_katalogen": "Uppdatera planbestämmelsekatalogen",
+           "avsluta_redigering": "Avsluta redigering", "stang_plan": "Stäng aktiv plan", "om": "Om Rita Detaljplan"}
 MAX_FEATURES, MAX_VALUE = 100, 80
 SYFTE_MAX = 4000
 
@@ -133,12 +141,16 @@ class WindowTools:
     def _borja_rita(self) -> Callable[[], str]:
         if self.controller.layer("detaljplan") is None:
             raise ToolError("Ingen detaljplan är öppen.")
-        if not self.controller.editing:
-            problem = self._need_host().start_editing()
-            if problem or not self.controller.editing:
-                raise ToolError(problem or "Planen gick inte att öppna för redigering.")
         self.did = "Började rita"
-        return lambda: "Planen är öppen för redigering."
+        if self.controller.editing:
+            return lambda: "Planen är öppen för redigering."
+        finish = self._later(self._need_host().start_editing)
+
+        def result() -> str:
+            text = finish()
+            return ("Planen är öppen för redigering.\n" if self.controller.editing else "Planen är inte öppen för redigering än.\n") + text
+
+        return result
 
     def _spara(self) -> Callable[[], str]:
         self._editing()
@@ -175,9 +187,104 @@ class WindowTools:
                         "Kör kontrollera för att se glapp och överlapp som återstår.")
 
     # -- fönstren --------------------------------------------------------------------------------
-    def _oppna_fonster(self, fonster: str) -> Callable[[], str]:
-        problem = self._need_host().open_window(fonster)
-        if problem:
-            raise ToolError(problem)
+    def _later(self, action: Callable[[], object], file: str = "") -> Callable[[], str]:
+        """Kör ``action`` strax efter att verktyget startat, och svarar med fönstret som då är öppet. En dialogruta väntar
+        på svar inne i ``action``: svaret till AI:n får inte vänta på den."""
+        host, failure, answered = self._need_host(), [], []
+        before = host.message_count()
+
+        def run() -> None:
+            try:
+                action()
+            except Exception as exc:  # noqa: BLE001 - felet ska bli ett svar till AI:n
+                if answered:
+                    raise  # svaret är redan skickat: visa felet i QGIS
+                failure.append(str(exc))
+
+        host.answer_file(file)
+        QTimer.singleShot(0, run)
+
+        def finish() -> str:
+            answered.append(True)
+            problem = host.file_problem()
+            unused = file and host.file_waiting()
+            host.answer_file("")
+            said = list(dict.fromkeys([*self._notes, *host.messages(before)]))
+            if failure or problem:
+                raise ToolError(" ".join([*failure, *filter(None, [problem]), *said]))
+            if unused:
+                said.append("Ingen filruta har öppnats än, så fil användes inte. Ange fil igen i nästa steg om det behövs.")
+            return "\n".join([*said, host.window_text()])
+
+        return finish
+
+    def _oppna_fonster(self, fonster: str, yta: str = "", fil: str = "") -> Callable[[], str]:
+        if fonster == "tilldela":
+            self._editing()
+            if not yta:
+                raise ToolError("Ange yta: den som ska få bestämmelser.")
+            table, feature = self._find(yta)
+            if table not in ASSIGN_TARGETS:
+                raise ToolError("Ytan kan inte få bestämmelser.")
+            action = self._need_host().assign(table, feature.id())
+        else:
+            action, problem = self._need_host().window_action(fonster)
+            if problem:
+                raise ToolError(problem)
         self.did = f"Öppnade {WINDOWS[fonster]}"
-        return lambda: f"{WINDOWS[fonster]} öppnas i QGIS. Be användaren fylla i och bekräfta där."
+        return self._later(action, fil)
+
+    def _las_fonster(self, fonster: str = "", rader_i: str = "", fran_rad: float = 1) -> Callable[[], str]:
+        self.did = "Läste fönstret"
+        return lambda: self._need_host().window_text(fonster, rader_i, int(fran_rad), strict=True)
+
+    def _styr_fonster(self, flik: str = "", falt: Optional[list] = None, tryck: str = "", fil: str = "") -> Callable[[], str]:
+        falt = falt or []
+        for item in falt:
+            if not isinstance(item, dict) or set(item) != {"kontroll", "varde"} or not all(isinstance(v, str) for v in item.values()):
+                raise ToolError("Varje fält ska ha kontroll och varde, båda som text.")
+        if not (flik or falt or tryck):
+            raise ToolError("Ange flik, falt eller tryck.")
+        self.did = "Styrde fönstret"
+        return self._later(lambda: self._steer(flik, falt, tryck), fil)
+
+    def _steer(self, tab: str, fields: list, press: str) -> None:
+        done = []
+
+        def tell() -> None:
+            self.did = "; ".join(done)[:200] or self.did
+
+        driver = self._need_host().driver
+        try:
+            if tab:
+                done.append(f"Valde fliken {driver.choose_tab(tab)}")
+            for item in fields:
+                done.append(f"Fyllde i {driver.fill(item['kontroll'], item['varde'])}")
+            if press:
+                name, click = driver.button(press)
+                done.append(f"Tryckte på {name}")
+                tell()  # knappen kan öppna ett fönster som väntar på svar
+                click()
+        except driver.Error as exc:
+            raise ToolError(f"{exc}" + (f" Det här blev gjort: {'; '.join(done)}." if done else "")) from exc
+        finally:
+            tell()
+
+    def _las_meddelanden(self) -> Callable[[], str]:
+        self.did = "Läste meddelanden"
+        return lambda: self._need_host().all_messages()
+
+    def _byt_plan(self, plan: str = "") -> Callable[[], str]:
+        groups = {group.name(): group for group in plan_groups(self.controller.project)}
+        if plan not in groups:
+            self.did = "Läste listan över planer"
+            if plan or not groups:
+                raise ToolError(f"Planen finns inte. Öppna planer: {', '.join(groups) or 'inga'}.")
+            active = find_plan_group(self.controller.project)
+            return lambda: "Öppna planer: " + ", ".join(n + (" (aktiv)" if g is active else "") for n, g in groups.items())
+        if self.controller.editing:
+            raise ToolError("Avsluta redigeringen först, med oppna_fonster avsluta_redigering.")
+        self.controller.activate_plan(groups[plan])
+        self._need_host().refresh()
+        self.did = f"Bytte till planen {plan}"
+        return lambda: self.did + "."

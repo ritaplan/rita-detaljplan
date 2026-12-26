@@ -4,11 +4,25 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+### Nytt
+
+- **AI-assistenten kan använda nästan hela Rita Detaljplan utan mus**
+  - Den läser pluginets fönster, byter flik, fyller i fält, väljer i listor och trycker på knappar. Du ser allt hända. Det gäller
+    också Databashanteraren och Tagga planbeskrivning.
+  - Den öppnar planer, importerar leveranser, sparar leveransfiler och skapar arkivpaket när du säger var filen ligger eller ska
+    sparas. En fil som redan finns skrivs aldrig över.
+  - Den skapar plankartan som layout, gör teckenförklaringen och exporterar till PDF.
+  - Den byter mellan öppna planer, och läser pluginets meddelanden och vad som pågår i bakgrunden.
+  - Du gör fortfarande själv: leverera till Lantmäteriet, ta bort planer ur databasen, bryta lås och skrivskydd, kasta ändringar,
+    ändra anslutningen till NGP och skriva lösenord.
+  - **Kopplingen behöver installeras om:** klicka på kugghjulet i panelen och välj Claude eller ChatGPT.
+
 ### Ändrat
 
 - **AI-assistenten påminner om att AI kan göra fel**
-  - Längst ned i panelen står att du alltid ska kontrollera resultatet. Du ansvarar för planen, och AI-assistenten används på
-    egen risk.
+  - En text om ansvar och risk står överst varje gång panelen öppnas. Längst ned står alltid att resultatet ska kontrolleras.
+- **Fält och listor har namn för skärmläsare**
+  - Det gäller bland annat Databashanteraren, Tilldela bestämmelser, Välj planbestämmelse och Tagga planbeskrivning.
 
 ## [0.2.7] – delade gränser ritas inte längre dubbelt
 

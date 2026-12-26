@@ -41,6 +41,8 @@ class MosaicDialog(QDialog):
         self.status_layout.setContentsMargins(0, 0, 0, 0)
         self.summary = QLabel()
 
+        self.connection.setAccessibleName("Databas")
+        self.schema.setAccessibleName("Schema")
         self.buttons = QDialogButtonBox()
         self.open_button = self.buttons.addButton("Öppna planmosaik", QDialogButtonBox.ButtonRole.AcceptRole)
         self.buttons.addButton("Avbryt", QDialogButtonBox.ButtonRole.RejectRole)

@@ -30,7 +30,7 @@ from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
 from rita_detaljplan.core.mcp_server import ToolServer  # noqa: E402
 from rita_detaljplan.gui import theme  # noqa: E402
-from rita_detaljplan.gui.assistant_host import OPEN_MS, AssistantHost  # noqa: E402
+from rita_detaljplan.gui.assistant_host import AssistantHost  # noqa: E402
 from rita_detaljplan.gui.assistant_panel import OTHER_VERSION, START_APP, AssistantPanel  # noqa: E402
 from rita_detaljplan.gui.plan_toolbar import PlanToolBar  # noqa: E402
 
@@ -343,10 +343,7 @@ class WindowToolTests(AiCase):
         self.run_tool("borja_rita")
         self.assertTrue(self.controller.editing)
 
-    def test_a_window_opens_after_the_answer(self):
-        with mock.patch.object(QTimer, "singleShot") as later:
-            self.assertIn("öppnas", self.run_tool("oppna_fonster", fonster="planens_uppgifter"))
-        later.assert_any_call(OPEN_MS, self.toolbar.act_info.trigger)
+    def test_a_window_only_opens_when_its_button_can_be_used(self):
         self.layers["detaljplan"].deleteFeature(self.plan.id())
         self.settle()
         with self.assertRaises(ToolError):
@@ -430,11 +427,23 @@ class ServerTests(AiCase):
         self.assertEqual(self.areas(), [4000, 6000])
 
     def test_the_panel_always_says_that_ai_can_be_wrong(self):
+        self.canvas.resize(800, 600)
         self.canvas.show()
         self.panel.show()
         self.assertTrue(self.panel.disclaimer.isVisible())
         self.assertIn("Kontrollera", self.panel.disclaimer.text())
         self.assertIn("egen risk", self.panel.disclaimer.toolTip())
+        # den längre texten ligger överst, och syns när panelen öppnas igen
+        self.assertIn("egen risk", self.panel.log.item(1).text())
+        for _ in range(20):
+            self.panel._note("Något hände.")
+        self.settle()
+        self.panel.log.scrollToBottom()
+        self.assertGreater(self.panel.log.verticalScrollBar().value(), 0)
+        self.panel.stop()
+        self.panel.start()
+        self.settle()
+        self.assertEqual(self.panel.log.verticalScrollBar().value(), 0)
 
     def test_a_marked_change_is_undone_with_the_later_ones_and_redone(self):
         self.two_changes()
@@ -511,10 +520,6 @@ class ServerTests(AiCase):
         self.assertTrue(answer["error"])
         self.assertIn("planområdet först", answer["text"])
         self.assertTrue(self.call("finns_inte")["error"])
-
-    def test_nothing_happens_while_a_dialog_is_open(self):
-        with mock.patch("rita_detaljplan.core.mcp_server.QApplication.activeModalWidget", return_value=object()):
-            self.assertIn("dialogruta", self.call("las_planen")["text"])
 
     def test_garbage_is_dropped_and_the_channel_still_works(self):
         for raw in (b"hej\n", b"[]\n", b"{}\n", b"\xff\xfe\n", b"x" * 1_100_000):

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable, Hashable, Optional
 
 from qgis.core import QgsApplication
-from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
@@ -51,8 +51,11 @@ HELP = ("Skriv i Claude eller ChatGPT vad som ska ritas, till exempel \"Läs pla
 PRIVACY = ("Planens ytor och bestämmelser, även hjälplagren, skickas till Anthropic (Claude) eller OpenAI (ChatGPT) när appen "
            "läser planen.")
 DISCLAIMER = "AI kan göra fel. Kontrollera alltid resultatet."  # syns hela tiden
-DISCLAIMER_MORE = ("AI:n kan missförstå, rita fel eller välja fel bestämmelse. Du ansvarar för planen och granskar den innan den "
-                   "används eller levereras. AI-assistenten används på egen risk.")
+DISCLAIMER_MORE = (
+    "AI:n kan missförstå vad du menar, rita på fel ställe, välja fel bestämmelse eller hitta på uppgifter, även när svaret låter "
+    "säkert. Kontrollen i Rita Detaljplan hittar inte alla sådana fel.\n"
+    "Du ansvarar för planen. Gå igenom allt AI:n gjort innan planen används, beslutas eller levereras. Följ din organisations "
+    "regler för AI. AI-assistenten används på egen risk och lämnas utan garantier.")
 OTHER_VERSION = "Kopplingen i AI-appen behöver uppdateras. Klicka på Installera (kugghjulet)."
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
@@ -67,6 +70,9 @@ ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i kataloge
             "planens_uppgifter": "Planens uppgifter", "ratta_granser": "Rättade gränser", "markera": "Markerade",
             "angra": "Ångrade", "gor_om": "Gjorde om", "borja_rita": "Började rita", "spara": "Sparade planen",
             "las_lager": "Läste ett lager", "visa_lager": "Tände eller släckte ett lager", "oppna_fonster": "Öppnade ett fönster",
+            "las_fonster": "Läste ett fönster", "styr_fonster": "Styrde ett fönster", "las_meddelanden": "Läste meddelanden",
+            "byt_plan": "Bytte plan", "skapa_plankarta": "Skapade en plankarta", "teckenforklaring": "Skapade en teckenförklaring",
+            "exportera_pdf": "Exporterade en PDF",
             "kontrollera": "Kontrollerade planen"}
 
 CHANGE_TIP = "Klicka för att markera. Ändringar som bygger på varandra markeras tillsammans."
@@ -229,9 +235,13 @@ class AssistantPanel(QFrame):
         layout.addWidget(self.body, 1)
         self._hidden_when_small = (title, self.lamp, self.status, self.minimize_button, self.close_button, self.body)
         self.minimize(False)
+        self._note("AI kan göra fel", "")
+        font = self.log.font()
+        font.setBold(True)
+        self.log.item(0).setFont(font)
+        self._note(DISCLAIMER_MORE, "")
         self._note(HELP)
         self._note(PRIVACY)
-        self._note(DISCLAIMER_MORE)
 
         self.server = ToolServer(tools, channel, self)
         self.server.present.connect(self._show_presence)
@@ -289,6 +299,7 @@ class AssistantPanel(QFrame):
         self._refresh()  # planen kan ha sparats eller bytts medan panelen var stängd
         self.show()
         self.reposition()
+        QTimer.singleShot(0, self.log.scrollToTop)  # ansvarstexten ligger överst; raderna får sin höjd först när panelen syns
 
     def stop(self) -> None:
         self.server.close()
@@ -494,7 +505,8 @@ class AssistantPanel(QFrame):
     def _note(self, text: str, kind: str = "muted", clock: str = "") -> None:
         item = QListWidgetItem(text)
         item.setFlags(Qt.ItemFlag.ItemIsEnabled)
-        item.setForeground(theme.brush(kind))
+        if kind:
+            item.setForeground(theme.brush(kind))
         item.setFont(_smaller(self.log.font()))
         item.setData(CLOCK, clock)
         self._add(item)

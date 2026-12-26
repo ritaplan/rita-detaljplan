@@ -11,6 +11,7 @@ from ..planbeskrivning.pbapp import session as ss
 from ..planbeskrivning.pbkarna import geometri as geo
 from ..planbeskrivning.pbkarna import plankarta as pk
 from ..planbeskrivning.pbkarna.planbeskrivning_docx import Provision
+from .file_choice import FileDialog
 
 AREA_TABLES = (cat.USE_LAYER, "egenskap_yta", "egenskap_linje", "egenskap_punkt")
 _KIND_ORDER = {cat.USE_LAYER: 0, "egenskap_yta": 1, "egenskap_linje": 2, "egenskap_punkt": 3}
@@ -100,5 +101,7 @@ class QgisHost(ss.Host):
 
 def open_window(controller: PlanController, parent=None):
     """Öppnar programmet (ett eget fönster, inte modalt) med den aktiva planen."""
+    from ..planbeskrivning.pbapp import pages
     from ..planbeskrivning.pbapp.main import open_in_host
+    pages.QFileDialog = FileDialog  # filrutan, som AI-assistenten kan besvara
     return open_in_host(QgisHost(controller), parent)

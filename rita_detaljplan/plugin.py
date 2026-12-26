@@ -10,7 +10,7 @@ from pathlib import Path
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsTask
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QCursor, QIcon
-from qgis.PyQt.QtWidgets import QAction, QApplication, QFileDialog, QInputDialog, QMenu, QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QApplication, QInputDialog, QMenu, QMessageBox
 
 from .controller import PlanController
 from .core import catalog as cat
@@ -20,11 +20,13 @@ from .core import (archive, checkout, example_sheet, example_sheet_layout, impor
 from .core import import_ngp as import_ngp_module
 from .core.project import (activate_plan_group, collapse_plan_group, create_plan_project, create_postgis_plan_project,
                            find_plan_group, load_plan, plan_groups, remove_plan)
+from .gui.file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .gui.about_dialog import AboutDialog
 from .gui.import_dialog import ImportDialog
 from .gui.import_report_dialog import ImportReportDialog
 from .gui.archive_dialog import ArchiveDialog, build_archive
-from .gui.messages import push
+from .gui.notices import push
+from .gui.window_driver import ours
 from .gui.new_plan_dialog import NewPlanDialog
 from .gui.layout_legend import LayoutLegendTool
 from .gui.mosaic_dialog import MosaicDialog
@@ -81,6 +83,11 @@ class DetaljplanPlugin:
                                    self.open_plan_info, self.iface.mainWindow(), on_settings=self.open_settings,
                                    on_archive=self.open_archive, on_import=self.import_geometry,
                                    on_database=self.open_database_manager)
+        self.toolbar.commands = {"oppna_plan": self.open_plan_file, "importera_leverans": self.import_plan,
+                                 "arkivpaket": self.open_archive, "kontrollera_arkivpaket": self.verify_archive,
+                                 "planmosaik": self.open_mosaic, "ngp_installningar": self.open_settings,
+                                 "uppdatera_katalogen": self.update_catalog, "stang_plan": self.close_plan,
+                                 "om": self.open_about, "exempellayout": self.create_example_sheet}
         self.iface.addToolBar(self.toolbar, Qt.ToolBarArea.TopToolBarArea)
         self.toolbar.register_shortcuts()  # verktygen kan få egna genvägar i Inställningar → Kortkommandon
         # det andra verktygsfältet (self.toolbar.bottom_toolbar) läggs till och dockas längst ned av PlanToolBar
@@ -199,16 +206,16 @@ class DetaljplanPlugin:
                                          "Pappersformat:", labels, choices.index(suggested), False)
         return choices[labels.index(label)] if ok and label in labels else None
 
-    def create_example_sheet(self):
+    def create_example_sheet(self, _checked=False, chosen=None):
         """Skapar en exempellayout för plankartan (karta, teckenförklaring, norrpil, skalstock och titelruta) med den
         aktiva planen, i det format man väljer, och öppnar den i layoutläget. Den är en utgångspunkt att anpassa, se
-        ``core.example_sheet``."""
+        ``core.example_sheet``. ``chosen``: formatet är redan valt."""
         if self.controller is None or self.controller.plan_feature() is None:
             self._warn("Rita planområdet först. Exempellayouten visar planen.")
             return None
         try:
             data = self.controller.sheet_data()
-            chosen = self.choose_sheet_format(example_sheet.suggested_format(data["bounds"], data["scale"]))
+            chosen = chosen or self.choose_sheet_format(example_sheet.suggested_format(data["bounds"], data["scale"]))
             if chosen is None:
                 return None
             paper, orientation = chosen
@@ -259,7 +266,7 @@ class DetaljplanPlugin:
         except archive.ArchiveError as exc:
             self._warn(str(exc))
             return
-        box = plain(QMessageBox(self.iface.mainWindow()))
+        box = ours(plain(QMessageBox(self.iface.mainWindow())))
         box.setWindowTitle("Kontrollera arkivpaket")
         box.setIcon(QMessageBox.Icon.Information if report.clean else QMessageBox.Icon.Warning)
         box.setText("Arkivpaketet är oförändrat." if report.clean else "Arkivpaketet skiljer sig från hur det skapades.")

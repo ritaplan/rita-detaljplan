@@ -146,6 +146,11 @@ class BestammelseDialog(QDialog):
         splitter.setStretchFactor(0, 2)
         splitter.setStretchFactor(1, 3)
 
+        self.search.setAccessibleName("Sök")
+        self.form_combo.setAccessibleName("Användningsform")
+        self.type_combo.setAccessibleName("Bestämmelsetyp")
+        self.table.setAccessibleName("Planbestämmelser")
+        self.formulation_edit.setAccessibleName("Formulering")
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Välj")
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Avbryt")
@@ -297,6 +302,10 @@ class BestammelseDialog(QDialog):
                 for combo in (editor["vardetyp"], editor["enhet"]):
                     combo.currentIndexChanged.connect(self._update_state)
                     row_layout.addWidget(combo, 1)
+            editor["value"].setAccessibleName(item.variable.name)
+            if "enhet" in editor:
+                editor["vardetyp"].setAccessibleName(f"{item.variable.name}, värdetyp")
+                editor["enhet"].setAccessibleName(f"{item.variable.name}, enhet")
             label = f"{item.variable.name} ({'tal' if item.variable.datatype == 'decimaltal' else 'text'})"
             self.values_layout.addRow(label, row)
             self._editors.append(editor)
