@@ -14,7 +14,9 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   **NGP-kontroll** och **Topologikontroll**. Kontrollen mot NGP låste tidigare kartan, så att den måste stängas för varje
   fel man ville rätta. Nu kan den vara öppen medan du redigerar. **Visa nästa** går till nästa fel i kartan, och knappen
   **Kontrollera igen** säger till när planen har ändrats och kör båda kontrollerna.
-- Ändrade filer: `gui/plan_check_panel.py` (ny), `gui/validation_panel.py` (tidigare `validation_dialog.py`),
+- **Skölden på knappen visar läget.** Den är röd när den senaste kontrollen hittade fel, gul vid bara varningar, grön utan
+  anmärkningar och grå när planen inte är kontrollerad eller har ändrats sedan dess. Planen kontrolleras inte medan du ritar.
+- Ändrade filer: `gui/plan_check_panel.py` och `gui/check_shield.py` (nya), `gui/validation_panel.py` (tidigare `validation_dialog.py`),
   `gui/topology_panel.py`, `gui/plan_toolbar.py`, `gui/ngp_dialog.py` samt `gui/dock.py` och `gui/check_panel.py` (nya,
   gemensamma för båda pluginen), tester och handboken.
 

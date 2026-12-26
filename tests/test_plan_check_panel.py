@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -11,7 +12,7 @@ from test_toolbar import GuiCase  # noqa: E402
 if HAVE_QGIS:
     from qgis.core import QgsProject
     from qgis.PyQt.QtCore import Qt
-    from qgis.PyQt.QtWidgets import QComboBox
+    from qgis.PyQt.QtWidgets import QComboBox, QMessageBox
     from rita_detaljplan.core.project import create_plan_project, find_plan_group, load_plan
     from rita_detaljplan.gui.check_panel import AGAIN_TEXT, STALE_TEXT
     from rita_detaljplan.gui.plan_toolbar import PlanToolBar
@@ -56,6 +57,30 @@ class PlanCheckPanelTests(GuiCase):
         self.assertEqual(self.panel.btn_again.text(), AGAIN_TEXT)
         self.assertTrue([i for i in self.panel.validation.issues if i.table == "anvandning_yta"])
 
+    def test_the_shield_shows_the_latest_check_and_never_checks_by_itself(self):
+        shield = self.toolbar.shield
+        self.assertGreater(shield.result[0], 0, "planen har fel: röd")
+        self.assertIn(f"{shield.result[0]} fel", self.toolbar.act_validate.toolTip())
+        with mock.patch.object(self.controller, "validate") as validate:
+            self.draw("anvandning_yta", LEFT)
+            pump(.3)
+        validate.assert_not_called()
+        self.assertIsNone(shield.result, "ändrad sedan kontrollen: grå")
+        self.assertIn("har ändrats", self.toolbar.act_validate.toolTip())
+        self.panel.btn_again.click()
+        pump(.1)
+        self.assertGreater(shield.result[0], 0)
+
+    def test_the_shield_is_right_after_saving_and_the_plan_is_checked_once(self):
+        self.draw("anvandning_yta", LEFT)
+        pump(.1)
+        with mock.patch.object(self.toolbar, "_ask_save", return_value=QMessageBox.StandardButton.Save), \
+                mock.patch.object(self.controller, "validate", wraps=self.controller.validate) as validate:
+            self.toolbar.stop()
+            pump(.2)
+        self.assertEqual(validate.call_count, 1)
+        self.assertGreater(self.toolbar.shield.result[0], 0, "sparandet räknas inte som en ny ändring")
+
     def test_a_hidden_panel_does_not_nag_about_changes(self):
         self.panel.hide()
         self.controller.changed.emit()
@@ -66,6 +91,7 @@ class PlanCheckPanelTests(GuiCase):
         self.panel.topology.btn_fill.click()
         pump()
         self.assertNotIn("DP-0002", self.codes())
+        self.assertIsNotNone(self.toolbar.shield.result)
         self.assertEqual(self.panel.btn_again.text(), AGAIN_TEXT, "kontrollerades om efter egna ändringar")
 
     def test_the_plan_switcher_is_shown_with_several_plans_and_reads_both_boxes_again(self):

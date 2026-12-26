@@ -1,6 +1,6 @@
 # Kontrollera planen
 
-Knappen **Kontrollera planen** (grön sköld) öppnar en **panel i nederkant** av QGIS med två rutor:
+Knappen **Kontrollera planen** (skölden) öppnar en **panel i nederkant** av QGIS med två rutor:
 
 - **NGP-kontroll** granskar hela planen mot Lantmäteriets regler inför leverans.
 - **Topologikontroll** hittar små glapp och brytpunkter som nästan, men inte exakt, sammanfaller, och rättar dem.
@@ -14,6 +14,22 @@ Ligger den vid sidan hamnar rutorna under varandra.
 
 Fel i täckning och överlapp visas i båda rutorna. NGP-kontrollen visar allt som stoppar leveransen, och topologikontrollen har
 knapparna som rättar.
+
+### Sköldens färg
+
+Skölden på knappen visar den **senaste kontrollen**:
+
+| Sköld | Betyder |
+|---|---|
+| **Röd** med kryss | Planen har fel. |
+| **Gul** med utropstecken | Bara varningar. |
+| **Grön** med bock | Inga fel eller varningar. |
+| **Grå** med frågetecken | Inte kontrollerad, eller ändrad sedan kontrollen. |
+
+Planen kontrolleras när du öppnar panelen, klickar på **Kontrollera igen**, sparar eller öppnar *Leverans och export*. Den kontrolleras
+**inte medan du ritar**, så att pluginet inte blir långsammare.
+
+Skölden följer NGP-kontrollen. Förslagen i topologikontrollen, till exempel att flytta en brytpunkt, påverkar den inte.
 
 ## NGP-kontroll
 

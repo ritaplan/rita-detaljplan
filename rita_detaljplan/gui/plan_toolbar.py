@@ -10,6 +10,7 @@ del som har en användning, hur många ytor som saknar bestämmelse) visas i QGI
 from __future__ import annotations
 
 from contextlib import contextmanager
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -35,6 +36,7 @@ from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
 from .delivery_dialog import DeliveryDialog
+from .check_shield import CheckShield
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
 from .ngp_dialog import ARCHIVE, FILE, NgpDialog, NgpRequest
@@ -195,12 +197,13 @@ class PlanToolBar(QToolBar):
         self.act_undo, self.act_redo = self.undo_actions.act_undo, self.undo_actions.act_redo
         self.addAction(self.act_undo)
         self.addAction(self.act_redo)
-        self.history.changed.connect(self.refresh)
+        self.history.changed.connect(self._plan_edited)
         self.act_info = QAction(icon("info.svg"), "Planens uppgifter", self)
         self.act_info.setToolTip(INFO_TIP)
         self.addAction(self.act_info)
-        self.act_validate = QAction(icon("validate.svg"), "Kontrollera planen", self)
+        self.act_validate = QAction("Kontrollera planen", self)
         self.act_validate.setToolTip(CHECK_TIP)
+        self.shield = CheckShield([self.act_validate])
         self.addAction(self.act_validate)
         self.act_deliver = QAction(icon("deliver.svg"), "Leverans och export", self)
         self.act_deliver.setToolTip(DELIVER_TIP)
@@ -406,6 +409,11 @@ class PlanToolBar(QToolBar):
         layer = self.controller.layer(PLAN_LAYER)
         return layer.id() if layer is not None else None
 
+    def _plan_edited(self) -> None:
+        """Något i planen har ändrats, ångrats eller sparats: den senaste kontrollen gäller inte längre."""
+        self.shield.changed()
+        self.refresh()
+
     def _watch_layers(self) -> None:
         """Historiken följer lagren i alla laddade planer, så att den finns kvar när man byter aktiv plan."""
         plans = {}
@@ -551,7 +559,8 @@ class PlanToolBar(QToolBar):
         self.act_info.setEnabled(plan_ready)
         self.act_info.setToolTip(INFO_TIP if plan_ready else _unless_plan(has_plan, draw_first))
         self.act_validate.setEnabled(plan_ready)  # alltid tillgänglig när planområdet är ritat, också medan man redigerar
-        self.act_validate.setToolTip(CHECK_TIP if plan_ready else _unless_plan(has_plan, draw_first))
+        self.shield.follow(self._plan_key())
+        self.act_validate.setToolTip(f"{CHECK_TIP} {self.shield.tip}" if plan_ready else _unless_plan(has_plan, draw_first))
         self.act_hide_labels.setEnabled(has_plan)
         self._apply_label_visibility()
         for action, tip in ((self.act_deliver, DELIVER_TIP), (self.act_planbeskrivning, PLANBESKRIVNING_TIP)):
@@ -786,17 +795,18 @@ class PlanToolBar(QToolBar):
                 return
         errors = self.controller.stop_editing(answer == QMessageBox.StandardButton.Save)
         self._uncheck_tools()
+        panel_open = self.check_panel is not None and self.check_panel.isVisible()
+        if panel_open:
+            self.check_panel.reload()  # objektens id ändras när planen sparas
         if errors:
             self._report("Kunde inte spara: " + " ".join(errors), True)
         elif answer == QMessageBox.StandardButton.Save:
-            found = self.controller.validate(self.catalog_provider())
+            found = self.check_panel.validation.issues if panel_open else self.run_check()
             self._report(f"Sparade planen. Kontroll: {validation.summary(found).rstrip('.')}."
                          + (" Klicka på Kontrollera planen för att se dem." if found else ""),
                          any(i.severity == validation.ERROR for i in found))
         else:
             self._report("Kastade ändringarna.")
-        if self.check_panel is not None and self.check_panel.isVisible():
-            self.check_panel.reload()  # objektens id ändras när planen sparas
 
     def draw(self, table: str, checked: bool = True):
         if not checked:
@@ -931,6 +941,15 @@ class PlanToolBar(QToolBar):
             self.iface.setActiveLayer(layer)
             QTimer.singleShot(0, lambda: collapse_plan_group(self.controller.project))
 
+    def run_check(self) -> list[validation.Issue]:
+        """Kontrollerar planen mot Lantmäteriets regler och visar resultatet på skölden."""
+        self.history.flush()  # ändringar som är på väg in i historiken är med i kontrollen
+        found = self.controller.validate(self.catalog_provider())
+        count = Counter(issue.severity for issue in found)
+        self.shield.checked(self._plan_key(), count[validation.ERROR], count[validation.WARNING])
+        self.refresh()
+        return found
+
     def validate(self):
         """Öppnar panelen Kontrollera planen i nederkant (se ``PlanCheckPanel``), eller kör kontrollerna igen om den redan är
         öppen. Den läser också det som ännu inte är sparat. Topologikontrollens rättningar startar redigeringen om den inte
@@ -951,7 +970,7 @@ class PlanToolBar(QToolBar):
                 return change(*args)
             return run
 
-        rules = ValidationPanel(lambda: self.controller.validate(self.catalog_provider()), self._show_issue,
+        rules = ValidationPanel(self.run_check, self._show_issue,
                                 find_swaps=lambda: self.controller.variant_swaps(self.catalog_provider()),
                                 apply_swaps=self.controller.apply_variant_swaps)
         shapes = TopologyPanel(self.controller.topology_changes, editing(self.controller.apply_topology), self._show_item,
@@ -980,7 +999,7 @@ class PlanToolBar(QToolBar):
         ``NgpDialog._switch_plan``)."""
         values = self.controller.plan_values()
         kommun = kommuner.by_name(values.get("kommun"))
-        found = self.controller.validate(self.catalog_provider())
+        found = self.run_check()
         errors = sum(1 for i in found if i.severity == validation.ERROR)
         warnings = sum(1 for i in found if i.severity == validation.WARNING)
         last = self.controller.last_delivery()
@@ -1075,7 +1094,7 @@ class PlanToolBar(QToolBar):
             return self._on_archive is not None and self._on_archive(self.iface.mainWindow()) is not None
         values = self.controller.plan_values()
         kommun = kommuner.by_name(values.get("kommun"))
-        found = self.controller.validate(self.catalog_provider())
+        found = self.run_check()
         errors = sum(1 for i in found if i.severity == validation.ERROR)
         if choice == FILE:
             return self.save_json(errors) is not None

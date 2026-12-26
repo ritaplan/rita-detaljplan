@@ -21,6 +21,7 @@ from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButton
 from ..controller import PlanController
 from ..core.ngp_client import NgpConfig
 from . import theme
+from .check_shield import shield_icon
 from .delivery_dialog import confirmation_text
 from .plan_switcher import build_plan_switcher
 from .richtext import esc, plain
@@ -144,7 +145,6 @@ class NgpDialog(QDialog):
         self.check = QLabel()
         self.check.setWordWrap(True)
         self.btn_validate = QPushButton("Kontrollera planen…")
-        self.btn_validate.setIcon(QIcon(str(ICONS / "validate.svg")))
         self.btn_validate.setToolTip("Visa avvikelserna mot Lantmäteriets regler och hoppa till dem i kartan.")
         self.btn_validate.clicked.connect(self._validate)
         self.btn_validate.setVisible(open_validation is not None)
@@ -244,6 +244,7 @@ class NgpDialog(QDialog):
             parts.append("inga avvikelser.")
         self.check.setTextFormat(Qt.TextFormat.RichText)
         self.check.setText(f"Planen <b>{esc(request.plan_name or 'utan namn')}</b>: " + " ".join(parts))
+        self.btn_validate.setIcon(shield_icon((request.errors, request.warnings)))
         result = ERROR if request.errors else WARNING if request.warnings else GOOD
         mark, colour = MARKS[result]
         self.check_mark.setText(mark)
