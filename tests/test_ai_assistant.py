@@ -22,7 +22,7 @@ from plan_case import INSIDE, LEFT, PLAN, RIGHT, pump  # noqa: E402
 from test_toolbar import GuiCase  # noqa: E402
 
 from qgis.core import QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsPointXY, QgsVectorLayer  # noqa: E402
-from qgis.PyQt.QtCore import Qt, QTimer  # noqa: E402
+from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from rita_detaljplan.core import chatgpt_app, claude_app  # noqa: E402
