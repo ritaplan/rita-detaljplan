@@ -197,11 +197,11 @@ class ToolBarTests(GuiCase):
         self.toolbar.refresh()
         self.assertTrue(self.toolbar.act_deselect.isEnabled())
 
-    def test_settings_and_validation_buttons_have_moved_into_the_ngp_dialog(self):
+    def test_the_settings_are_in_the_ngp_dialog_and_the_check_has_its_own_button(self):
         self.assertFalse(hasattr(self.toolbar, "act_settings"))
-        self.assertFalse(hasattr(self.toolbar, "act_validate"))
         texts = [a.text() for a in self.toolbar.actions()]
-        self.assertFalse(any("Kontrollera" in t or "Inställningar" in t for t in texts), texts)
+        self.assertFalse(any("Inställningar" in t for t in texts), texts)
+        self.assertIn("Kontrollera planen", texts)
         self.assertIn("Leverans och export", texts)
 
     def test_the_delivery_button_is_named_after_the_dialog_and_has_an_outbox_icon(self):

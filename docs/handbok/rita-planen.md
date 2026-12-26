@@ -15,6 +15,19 @@ håller ordning på hierarkin åt dig medan du ritar.
 När du avslutar körs en kontroll av planen och checklistan i *Planens uppgifter* visas, så att du ser vad som återstår.
 Sparandet stoppas aldrig av att något saknas.
 
+## Ångra
+
+**Ångra** (bakåtpilen i verktygsfältet) tar tillbaka det senaste du gjorde i planen, i alla lager det ändrade. Ångrar
+du en tilldelning försvinner till exempel både bestämmelsen och det som pluginet fyllde i på ytan. **Gör om** gör det
+du nyss ångrade igen. Båda går att använda flera gånger.
+
+- **Ctrl+Z** och **Ctrl+Skift+Z** gör samma sak när ett av planens lager är valt i lagerpanelen. Är QGIS egen Ångra grå
+  händer inget med Ctrl+Z; använd knappen i stället.
+- QGIS egna knappar och menyval för Ångra tar bara tillbaka ändringen i det valda lagret. Pluginet försöker då ta med
+  de andra lagren också.
+- Medan du ritar en yta tar Backsteg bort den senaste punkten. Avsluta eller avbryt ritandet innan du ångrar.
+- Det som är sparat går inte att ångra.
+
 ## Ordningen: planområde → användning → egenskap
 
 Ritknapparna är gråa tills det som ska ligga under finns. Håll muspekaren över en grå knapp för att se varför.
@@ -131,7 +144,7 @@ Det som ligger under i hierarkin försvinner när du tar bort det som ligger öv
 | Ett användningsområde | Egenskaperna på det och deras bestämmelser. En egenskap som ligger på flera användningar behåller delen som ligger på dem som finns kvar. |
 | Ett egenskapsområde | Bara egenskapen och dess bestämmelser. |
 
-Hjälplagren påverkas aldrig. Meddelandefältet berättar vad som togs bort. Ångrar du dig kan du kasta redigeringen.
+Hjälplagren påverkas aldrig. Meddelandefältet berättar vad som togs bort. Med **Ångra** kommer allt tillbaka.
 
 ## Dela en yta
 
@@ -189,7 +202,7 @@ Det här händer:
 - Geometrin omvandlas till planens koordinatsystem, kurvor görs raka och höjdvärden tas bort.
 - Källan ändras inte.
 
-Spara med **Avsluta redigering**, eller ångra med Ctrl+Z i lagret.
+Spara med **Avsluta redigering**, eller ta bort dem igen med [**Ångra**](#ångra).
 
 ## Rita exakt
 

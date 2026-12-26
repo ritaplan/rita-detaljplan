@@ -6,8 +6,8 @@ Klicka på **Leverans och export** (brickan med en pil uppåt). Dialogen har tre
 - **Spara som JSON-fil** – sparar leveransen som en fil.
 - **Skapa arkivpaket** – se [Arkivpaket](arkivpaket.md). Det levererar ingenting till NGP.
 
-Överst i en blå ruta visas hur många fel och varningar planen har, med knappen **Kontrollera planen…** (se
-[Kontrollera planen](kontrollera.md)).
+Överst i en blå ruta visas hur många fel och varningar planen har, med knappen **Kontrollera planen…**. Den stänger
+dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kontrollera.md)).
 
 <!-- BILD: leverans-och-export.png | Dialogen Leverans och export med de tre valen -->
 

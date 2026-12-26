@@ -7,10 +7,9 @@ from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QLabel, QListWidget, QListWidgetItem, QPlainTextEdit, QVBoxLayout, QWidget
 
 from ..core import catalog as cat
+from . import theme
 from .richtext import plain
 
-_OK, _MISSING = "#1b7f3b", "#b00020"
-_REQUIRED_BG = "#fff3cd"  # gult: motivet krävs (laga kraft) och saknas
 KIND_TITLES = {"anvandning_yta": "Användning", "egenskap_yta": "Egenskapsyta", "egenskap_linje": "Egenskapslinje",
                "egenskap_punkt": "Egenskapspunkt"}
 HINT = ("Motivet förklarar varför regleringen finns och hur den stödjer planens syfte (planbestämmelsebeskrivning). "
@@ -31,7 +30,7 @@ class MotiveTab(QWidget):
 
         hint = QLabel(HINT)
         hint.setWordWrap(True)
-        hint.setEnabled(False)
+        theme.mute(hint)
         self.summary = QLabel()
         self.summary.setStyleSheet("font-weight: bold;")
         self.list = QListWidget()
@@ -103,8 +102,7 @@ class MotiveTab(QWidget):
             done = bool(text) or provision["technical"]
             label = f"[{provision['label']}] " if provision["label"] else ""
             item.setText(f"{'✔' if done else '✘'}  {label}{provision['text']}")
-            item.setForeground(Qt.GlobalColor.darkGreen if done else (Qt.GlobalColor.red if self._required
-                                                                       else Qt.GlobalColor.darkGray))
+            item.setForeground(theme.brush("good" if done else "error" if self._required else "muted"))
         self._style_editor()
         self._refresh_summary()
 
@@ -117,7 +115,7 @@ class MotiveTab(QWidget):
         key = self._current_key()
         missing = (key is not None and self._required and not self._provision(key)["technical"]
                    and not self._texts[key].strip())
-        self.editor.setStyleSheet(f"background-color: {_REQUIRED_BG};" if missing else "")
+        self.editor.setStyleSheet(theme.required_style() if missing else "")
 
     def _select(self, *_) -> None:
         key = self._current_key()

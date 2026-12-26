@@ -4,16 +4,16 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                  QPushButton, QVBoxLayout)
 
 from ..core.ngp_client import Delivery, NgpConfig, NgpError
+from . import theme
 from .richtext import esc, plain
 
 MARKS = {"FAILURE": "✘", "ERROR": "✘", "WARNING": "▲", "SKIPPED": "•", "OK": "✔"}
-COLORS = {"FAILURE": QColor(179, 38, 30), "ERROR": QColor(179, 38, 30), "WARNING": QColor(176, 110, 0),
-          "SKIPPED": QColor(90, 90, 90), "OK": QColor(27, 127, 59)}
+COLORS = {"FAILURE": "error", "ERROR": "error", "WARNING": "warning",
+          "SKIPPED": "muted", "OK": "good"}
 STATUS_TEXT = {
     "registrerad": "Registrerad: planen väntar på att laddas upp.",
     "mottagen": "Mottagen: valideringen pågår.",
@@ -55,7 +55,7 @@ class DeliveryDialog(QDialog):
         self.status.setStyleSheet("font-weight: bold;")
         self.info = plain(QLabel(f"Miljö: {environment}. Mottagning: {delivery.mottagningsid}"))
         self.info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.info.setEnabled(False)
+        theme.mute(self.info)
         self.summary = plain(QLabel())
         self.summary.setWordWrap(True)
         self.list = QListWidget()
@@ -86,8 +86,8 @@ class DeliveryDialog(QDialog):
         if delivery.status.felmeddelande:
             text += f" ({delivery.status.felmeddelande})"
         self.status.setText(text)
-        self.status.setStyleSheet("font-weight: bold; color: " + ("#1b7f3b" if kind in GOOD else "#b3261e"
-                                                                  if kind in ("valideringsfel", "fel") else "#444") + ";")
+        colour = "good" if kind in GOOD else "error" if kind in ("valideringsfel", "fel") else "muted"
+        self.status.setStyleSheet("font-weight: bold; " + theme.text_style(colour))
         self.list.clear()
         report = delivery.report
         self.summary.setText(report.summary if report else "Ingen valideringsrapport än.")
@@ -95,7 +95,7 @@ class DeliveryDialog(QDialog):
             for case in report.problems:
                 item = QListWidgetItem(f"{MARKS.get(case.status, '•')}  [{case.id}] {case.label}"
                                        + "".join(f"\n      {m}" for m in case.messages))
-                item.setForeground(QBrush(COLORS.get(case.status, QColor(0, 0, 0))))
+                item.setForeground(theme.brush(COLORS.get(case.status, "muted")))
                 self.list.addItem(item)
         if not self.list.count() and report is not None:
             self.list.addItem(QListWidgetItem("✔  Alla kontroller gick igenom."))

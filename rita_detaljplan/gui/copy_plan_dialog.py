@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, 
 
 from ..core import storage
 from ..core.plan_overview import PlanRow
+from . import theme
 from .database_target import DatabaseTarget
 from .richtext import plain
 
@@ -99,7 +100,7 @@ class CopyPlanDialog(QDialog):
     def _update(self, *_) -> None:
         problem = self._problem()
         self.info.setText(problem or "En kopia får planens uppgifter och alla objekt. Ett nytt schema skapas om det behövs.")
-        self.info.setStyleSheet("color: #b3261e;" if problem else "")
+        self.info.setStyleSheet(theme.text_style("error") if problem else "")
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(self.is_valid())
 
     def values(self) -> CopyValues:

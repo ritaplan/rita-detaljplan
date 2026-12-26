@@ -12,10 +12,14 @@
   "lines": 4
  },
  "core/ngp_client.py": {
-  "fingerprint": "6a1e12d6949e80f5",
-  "lines": 223
+  "fingerprint": "b155df861c611106",
+  "lines": 224
  },
  "core/schemakontroll.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "core/undo.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
@@ -23,9 +27,21 @@
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
+ "gui/check_panel.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/check_shield.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/delivery_dialog.py": {
   "fingerprint": "6e6f9f7aa0d9c3d5",
   "lines": 3
+ },
+ "gui/dock.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
  },
  "gui/import_dialog.py": {
   "fingerprint": "2563f543ba93f045",
@@ -40,7 +56,15 @@
   "lines": 0
  },
  "gui/settings_dialog.py": {
-  "fingerprint": "a65846773728e1e6",
+  "fingerprint": "a86a303b85ba2d94",
   "lines": 153
+ },
+ "gui/theme.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/undo_actions.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
  }
 }

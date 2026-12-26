@@ -1,6 +1,4 @@
-"""Panelen "Topologikontroll": resultatet som en lista i tre avsnitt, på samma sätt som Kontrollera planen. Den ligger som
-en panel i nederkant av QGIS (se ``PlanToolBar.check_topology``) och kan vara öppen medan man redigerar, så att ytorna syns
-i kartan ovanför den.
+"""Rutan "Topologikontroll" i panelen Kontrollera planen (se ``plan_check_panel``): resultatet som en lista i tre avsnitt.
 
   * **Rättas automatiskt:** ändringar på högst en centimeter, en rad per yta, ikryssade (se ``Change.tier``).
   * **Förslag att granska:** större ändringar, upp till toleransen, en rad per yta, inte ikryssade. Markerar man en rad visas
@@ -8,55 +6,28 @@ i kartan ovanför den.
   * **Kräver ditt beslut:** täckning och överlapp (planområde utan användning, användning utanför planområdet, överlapp,
     glapp, ogiltiga gränser) och ytor utan utbredning som kan tas bort. Inget av det rättas automatiskt.
 
-Allt som gäller bestämmelser hör till Kontrollera planen."""
+Allt som gäller bestämmelser hör till rutan NGP-kontroll (``validation_panel``)."""
 from __future__ import annotations
 
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor
-from qgis.PyQt.QtWidgets import (QCheckBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QListWidget,
-                                 QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+from qgis.PyQt.QtWidgets import (QCheckBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QListWidgetItem,
+                                 QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
-from ..controller import PlanController
 from ..core import topology, validation
 from ..core.topology import Change
 from ..core.validation import EMPTY_AREA_KIND, ERROR, WARNING, Issue
-from .plan_switcher import build_plan_switcher
-from .richtext import as_text, plain
-from .validation_dialog import COLORS, MARKS
+from . import theme
+from .check_panel import CompactList, Notice
+from .richtext import as_text
+from .validation_panel import COLORS, MARKS
 
 CHANGE_KIND, FINDING_KIND, HEADER_KIND = "change", "finding", "header"
 SECTION_TITLES = {topology.TIER_AUTO: "Rättas automatiskt (högst 1 cm, säkert)",
                   topology.TIER_REVIEW: "Förslag att granska (större än 1 cm)",
                   "beslut": "Kräver ditt beslut (görs inte automatiskt)"}
-STALE_TEXT = "Kontrollera igen (planen har ändrats)"
-LIST_HINT = QSize(320, 54)  # listans önskade storlek: låg, så att panelen öppnas tajt (man kan dra den högre)
-
-
-class _CompactList(QListWidget):
-    """En lista som inte ber om mer plats än den behöver för några rader: QListWidget vill annars vara nästan 200
-    bildpunkter hög, vilket gör panelen onödigt hög från början. Den växer ändå när panelen dras högre."""
-
-    def sizeHint(self) -> QSize:  # noqa: N802 - Qt-namn
-        return LIST_HINT
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(120, 40)
-
-
-class _Notice(QLabel):
-    """Resultatraden: syns bara när den har text, så att den inte tar plats i en tajt panel."""
-
-    def __init__(self):
-        super().__init__()
-        plain(self)
-        self.setWordWrap(True)
-        self.setVisible(False)
-
-    def setText(self, text: str) -> None:  # noqa: N802 - Qt-namn
-        super().setText(text)
-        self.setVisible(bool(text))
 
 
 class TopologyPanel(QWidget):
@@ -65,15 +36,15 @@ class TopologyPanel(QWidget):
     inte kan åtgärdas automatiskt, som ``Issue``), ``fill_use()`` (fyller det som saknar användning med en ny
     användningsyta, se ``controller.fill_use``), ``remove_empty()`` (tar bort ytor utan utbredning och returnerar
     antalet), ``describe(tabell, fid)`` (hur en yta pekas ut i listan) och ``preview(ändringar)`` (ritar förhandsvisningen av
-    en rads ändringar i kartan, och rensar den med en tom lista) är valfria.
+    en rads ändringar i kartan, och rensar den med en tom lista) är valfria. ``fixed`` sänds när rutan själv har ändrat
+    planen."""
 
-    Med ``controller`` får panelen en rad för att byta aktiv plan, och märker när planen ändrats efter kontrollen (knappen
-    "Kontrollera igen" säger det): den läser inte om själv medan man ritar, så att raden man markerat inte försvinner."""
+    fixed = pyqtSignal()
 
     def __init__(self, analyze: Callable[[float], list[Change]], apply: Callable[[list[Change]], tuple[int, int]],
                  show: Optional[Callable[[object], None]] = None, parent=None, *,
                  findings: Optional[Callable[[], list[Issue]]] = None, fill_use: Optional[Callable[[], object]] = None,
-                 controller: Optional[PlanController] = None, remove_empty: Optional[Callable[[], int]] = None,
+                 remove_empty: Optional[Callable[[], int]] = None,
                  describe: Optional[Callable[[str, int], str]] = None,
                  preview: Optional[Callable[[list[Change]], None]] = None):
         super().__init__(parent)
@@ -81,12 +52,10 @@ class TopologyPanel(QWidget):
         self._analyze, self._apply, self._show = analyze, apply, show
         self._findings, self._fill_use = findings, fill_use
         self._remove_empty, self._describe, self._preview = remove_empty, describe, preview
-        self._controller = controller
-        self._busy = False  # något vi gör själva pågår: ändringarna det ger räknas inte som att planen ändrats
+        self.busy = False  # något vi gör själva pågår: ändringarna det ger räknas inte som att planen ändrats
         self.changes: list[Change] = []
         self.groups: list[list[Change]] = []  # förslagen, en grupp per yta och nivå: en rad i listan
         self.findings: list[Issue] = []
-        self._switcher: Optional[QWidget] = None
 
         self.summary = QLabel()
         self.summary.setStyleSheet("font-weight: bold;")
@@ -99,9 +68,8 @@ class TopologyPanel(QWidget):
         self.tolerance.setValue(topology.DEFAULT_TOLERANCE)
         self.tolerance.setToolTip("Största avstånd som räknas som ett glapp eller en avvikelse. Större avstånd ses "
                                   "som avsiktliga och lämnas orörda.")
-        self.btn_again = QPushButton("Kontrollera igen")
-        self.result = _Notice()
-        self.list = _CompactList()
+        self.result = Notice()
+        self.list = CompactList()
         self.list.setWordWrap(True)
         self.btn_all = QPushButton("Markera alla")
         self.btn_none = QPushButton("Avmarkera alla")
@@ -122,7 +90,6 @@ class TopologyPanel(QWidget):
         top_row.addWidget(self.summary, 1)
         top_row.addWidget(QLabel("Tolerans:"))
         top_row.addWidget(self.tolerance)
-        top_row.addWidget(self.btn_again)
         top_row.addSpacing(12)
         for severity, label in ((ERROR, "Fel"), (WARNING, "Varningar")):
             box = QCheckBox(label)
@@ -154,9 +121,7 @@ class TopologyPanel(QWidget):
         self._layout.addLayout(top_row)
         self._layout.addLayout(body, 1)
         self._layout.addWidget(self.result)
-        self.rebuild_switcher()
 
-        self.btn_again.clicked.connect(self.reload)
         self.tolerance.editingFinished.connect(self.reload)
         self.btn_all.clicked.connect(lambda: self._set_all(Qt.CheckState.Checked))
         self.btn_none.clicked.connect(lambda: self._set_all(Qt.CheckState.Unchecked))
@@ -168,37 +133,15 @@ class TopologyPanel(QWidget):
         self.list.itemSelectionChanged.connect(self._update_buttons)
         self.list.itemDoubleClicked.connect(lambda *_: self.show_selected())
         self.list.currentItemChanged.connect(lambda *_: self._preview_selected())
-        if controller is not None:
-            controller.changed.connect(self._mark_stale)
         self.reload()
-
-    def rebuild_switcher(self) -> None:
-        """Raden för att byta aktiv plan (bara när fler än en plan är laddad). Byggs om varje gång panelen öppnas, eftersom
-        planer kan ha lagts till eller tagits bort sedan sist."""
-        if self._switcher is not None:
-            self._layout.removeWidget(self._switcher)
-            self._switcher.deleteLater()
-            self._switcher = None
-        if self._controller is not None:
-            self._switcher = build_plan_switcher(self._controller, self.reload, self)
-            if self._switcher is not None:
-                self._layout.insertWidget(0, self._switcher)
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt-namn
         """En förhandsvisning hör till en öppen panel: den rensas när panelen stängs eller döljs."""
         self._clear_preview()
         super().hideEvent(event)
 
-    def _mark_stale(self) -> None:
-        """Planen har ändrats efter kontrollen (man ritar eller redigerar medan panelen är öppen)."""
-        if not self._busy and self.isVisible():
-            self.btn_again.setText(STALE_TEXT)
-            self.btn_again.setStyleSheet("font-weight: bold; color: #8a5a00;")
-
     # -- listan ---------------------------------------------------------------------------
     def reload(self) -> None:
-        self.btn_again.setText("Kontrollera igen")
-        self.btn_again.setStyleSheet("")
         self.changes = self._analyze(self.tolerance.value())
         self.findings = self._findings() if self._findings is not None else []
         by_area: dict[tuple, list[Change]] = {}
@@ -245,7 +188,7 @@ class TopologyPanel(QWidget):
         font = item.font()
         font.setBold(True)
         item.setFont(font)
-        item.setBackground(QBrush(QColor(0, 0, 0, 18)))
+        item.setBackground(QBrush(QColor(128, 128, 128, 40)))
         item.setData(Qt.ItemDataRole.UserRole, (HEADER_KIND, key))
         self.list.addItem(item)
 
@@ -258,7 +201,7 @@ class TopologyPanel(QWidget):
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         # det säkra rättas utan vidare; det större ska granskas först och är därför inte ikryssat från början
         item.setCheckState(Qt.CheckState.Checked if tier == topology.TIER_AUTO else Qt.CheckState.Unchecked)
-        item.setForeground(QBrush(COLORS[WARNING]))
+        item.setForeground(theme.brush(COLORS[WARNING]))
         item.setData(Qt.ItemDataRole.UserRole, (CHANGE_KIND, index))
         item.setToolTip(as_text("\n".join(self._detail(c) for c in group)))
         self.list.addItem(item)
@@ -276,7 +219,7 @@ class TopologyPanel(QWidget):
         code = f"[{issue.code}] " if issue.code else ""
         name = self._name(issue.table, issue.fid) if issue.locatable and issue.table != "detaljplan" else ""
         item = QListWidgetItem(f"{MARKS[issue.severity]}  {issue.where}{f' ({name})' if name else ''}: {code}{issue.text}")
-        item.setForeground(QBrush(COLORS[issue.severity]))
+        item.setForeground(theme.brush(COLORS[issue.severity]))
         item.setData(Qt.ItemDataRole.UserRole, (FINDING_KIND, issue))
         self.list.addItem(item)
 
@@ -345,39 +288,42 @@ class TopologyPanel(QWidget):
     def _fill_clicked(self) -> None:
         if self._fill_use is None:
             return
-        self._busy = True
+        self.busy = True
         try:
             result = self._fill_use()
         finally:
-            self._busy = False
+            self.busy = False
         self.result.setText(result.message)
         self.reload()
+        self.fixed.emit()
 
     def _remove_clicked(self) -> None:
         if self._remove_empty is None:
             return
-        self._busy = True
+        self.busy = True
         try:
             removed = self._remove_empty()
         finally:
-            self._busy = False
+            self.busy = False
         self.reload()
         self.result.setText(f"Tog bort {removed} {'tom yta' if removed == 1 else 'tomma ytor'}. "
                             "Spara genom att avsluta redigeringen.")
+        self.fixed.emit()
 
     def apply_checked(self) -> tuple[int, int]:
         """Genomför de ikryssade förslagen och kontrollerar om. Returnerar (gjorda, hoppade över)."""
         chosen = self.checked()
         if not chosen:
             return 0, 0
-        self._busy = True
+        self.busy = True
         try:
             done, skipped = self._apply(chosen)
         finally:
-            self._busy = False
+            self.busy = False
         self.reload()
         text = f"{done} ändringar gjordes."
         if skipped:
             text += f" {skipped} hoppades över eftersom de hade gett en ogiltig gräns."
         self.result.setText(text + " Spara genom att avsluta redigeringen.")
+        self.fixed.emit()
         return done, skipped

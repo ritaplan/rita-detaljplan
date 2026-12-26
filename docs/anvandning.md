@@ -14,7 +14,7 @@ Handboken går igenom arbetet steg för steg, i den ordning du normalt gör det.
 2. [Rita planen](handbok/rita-planen.md) – planområde, användning, egenskap, hjälplager och import
 3. [Bestämmelser](handbok/bestammelser.md) – välja, ändra och kopiera planbestämmelser
 4. [Planens uppgifter](handbok/planens-uppgifter.md) – namn, syfte, genomförandetid, motiv, beslut och handlingar
-5. [Kontrollera planen](handbok/kontrollera.md) – kontrollen mot Lantmäteriets regler och topologikontrollen
+5. [Kontrollera planen](handbok/kontrollera.md) – NGP-kontrollen och topologikontrollen i samma panel, och sköldens färg
 6. [Leverera planen](handbok/leverera.md) – leverera till NGP, spara som JSON och importera en leverans
 7. [Teckenförklaring och plankarta](handbok/teckenforklaring.md) – teckenförklaringen och en exempellayout för plankartan
 8. [Tagga planbeskrivning](handbok/tagga-planbeskrivning.md) – tagga planbeskrivningen enligt BFS 2020:8

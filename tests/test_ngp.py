@@ -20,6 +20,7 @@ if HAVE_QGIS:
     from qgis.core import QgsProject, QgsSettings
     from rita_detaljplan.core import ngp_client as ngp
     from rita_detaljplan.core import settings
+    from rita_detaljplan.gui import theme
     from rita_detaljplan.gui.delivery_dialog import DeliveryDialog, confirmation_text
     from rita_detaljplan.gui.ngp_dialog import FILE, UPLOAD, NgpDialog, NgpRequest
     from rita_detaljplan.gui.settings_dialog import SettingsDialog
@@ -781,7 +782,7 @@ class SettingsDialogTests(SettingsTests):
             dialog.delivery["prod"].check.click()
         self.assertEqual(client.call_args[0][0].environment, "prod", "kontrollen gäller flikens miljö")
         self.assertIn("Aktiv", dialog.delivery["prod"].status.text())
-        self.assertIn("#1b7f3b", dialog.delivery["prod"].status.text())
+        self.assertIn(theme.colour("good"), dialog.delivery["prod"].status.text())
         self.assertIn("Inte kontrollerad", dialog.delivery["ver"].status.text(), "de andra flikarna är orörda")
         with mock.patch.object(dialog, "_client", return_value=bad):
             dialog.delivery["prod"].check.click()

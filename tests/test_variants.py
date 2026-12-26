@@ -13,7 +13,7 @@ from plan_case import HAVE_QGIS, filled, pick  # noqa: E402
 if HAVE_QGIS:
     from rita_detaljplan.core import assignments, export_ngp, validation, variants
     from rita_detaljplan.core.project import apply_attributes
-    from rita_detaljplan.gui.validation_dialog import ValidationDialog
+    from rita_detaljplan.gui.validation_panel import ValidationPanel
     from test_export import ExportCase
 else:
     ExportCase = unittest.TestCase
@@ -123,7 +123,7 @@ class SwapTests(VariantCase):
 
 class DialogTests(VariantCase):
     def dialog(self):
-        dialog = ValidationDialog(lambda: self.controller.validate(self.bundled), lambda issue: None,
+        dialog = ValidationPanel(lambda: self.controller.validate(self.bundled), lambda issue: None,
                                   find_swaps=self.swaps, apply_swaps=self.controller.apply_variant_swaps)
         self.addCleanup(dialog.deleteLater)
         return dialog
@@ -149,7 +149,7 @@ class DialogTests(VariantCase):
         self.assertTrue(dialog.btn_swap.isEnabled())
         dialog.btn_swap.click()
         self.assertEqual(self.row(fid)["anvandningsform"], "Kvartersmark")
-        self.assertIn("1 bestämmelse bytt", dialog.swap_note.text())
+        self.assertIn("1 bestämmelse bytt", dialog.result.text())
         self.assertTrue(dialog.btn_swap.isHidden())
 
     def test_all_are_swapped_only_after_a_yes(self):
@@ -179,7 +179,7 @@ class DialogTests(VariantCase):
         dialog._apply_swaps = mock.Mock(side_effect=assignments.AssignmentError("Planen går inte att redigera just nu."))
         self.select(dialog, validation.WRONG_FORM_KIND)
         dialog.btn_swap.click()
-        self.assertIn("går inte att redigera", dialog.swap_note.text())
+        self.assertIn("går inte att redigera", dialog.result.text())
 
 
 class LineLimitTests(VariantCase):

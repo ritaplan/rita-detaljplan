@@ -10,9 +10,9 @@ from qgis.PyQt.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayou
 
 from ..controller import PlanController
 from ..core.project import find_plan_group, plan_groups, plan_identity
+from . import theme
 
 UUID_RE = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
-_MISSING = "#b00020"
 
 
 class RegulatesPlanDialog(QDialog):
@@ -43,7 +43,7 @@ class RegulatesPlanDialog(QDialog):
                 self.combo.setEditText(current)  # en identitet för en plan som inte är laddad här
 
         self.error = QLabel()
-        self.error.setStyleSheet(f"color: {_MISSING};")
+        self.error.setStyleSheet(theme.text_style("error"))
         self.error.setWordWrap(True)
         self.combo.editTextChanged.connect(self._validate)
 
@@ -53,7 +53,7 @@ class RegulatesPlanDialog(QDialog):
                       "är laddad här. Lämna tomt för att ta bort kopplingen. Valfritt – gäller bara "
                       "egenskapsbestämmelser.")
         hint.setWordWrap(True)
-        hint.setEnabled(False)
+        theme.mute(hint)
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Spara")

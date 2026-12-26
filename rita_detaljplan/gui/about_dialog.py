@@ -8,6 +8,8 @@ from qgis.PyQt.QtGui import QDesktopServices, QFont, QPainter, QPixmap
 from qgis.PyQt.QtSvg import QSvgRenderer
 from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout
 
+from . import theme
+
 PLUGIN_DIR = Path(__file__).resolve().parent.parent
 LOGO_FILE = PLUGIN_DIR / "icon.svg"
 TAGLINE = "Ett QGIS-plugin för att rita detaljplaner."
@@ -55,11 +57,11 @@ class AboutDialog(QDialog):
         heading.setWeight(QFont.Weight.Medium)
         self.name.setFont(heading)
         self.version = QLabel(f"Version {meta.get('version', '')}")
-        self.version.setEnabled(False)  # dämpad färg
+        theme.mute(self.version)  # dämpad färg
         self.tagline = QLabel(TAGLINE)
         self.tagline.setWordWrap(True)
         self.credit = QLabel(f"{meta.get('author', '')} · {LICENSE}")
-        self.credit.setEnabled(False)
+        theme.mute(self.credit)
 
         text = QVBoxLayout()
         text.setSpacing(6)

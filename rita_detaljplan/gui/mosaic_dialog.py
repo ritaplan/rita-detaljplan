@@ -7,6 +7,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox
                                  QWidget)
 
 from ..core import codelists, mosaic, storage
+from . import theme
 from .richtext import as_text, plain
 
 
@@ -34,7 +35,7 @@ class MosaicDialog(QDialog):
         self.schema = QComboBox()
         self.error = plain(QLabel())
         self.error.setWordWrap(True)
-        self.error.setStyleSheet("color: #b3261e;")
+        self.error.setStyleSheet(theme.text_style("error"))
         self.status_box = QWidget()
         self.status_layout = QVBoxLayout(self.status_box)
         self.status_layout.setContentsMargins(0, 0, 0, 0)

@@ -30,13 +30,12 @@ from ..core import bestammelse as bm
 from ..core import catalog as cat
 from ..core import codelists as cl
 from ..core import model, rows
+from . import theme
 from .richtext import as_text, esc, plain
 from .variable_form import LABEL_PLACEHOLDER, LABEL_TIP
 
 COLUMNS = ("Kod", "Bestämmelse", "Typ", "Användningsform", "Kategori")
 ALL = "Alla"
-_ERROR_STYLE = "color: #b00020;"
-_WARNING_STYLE = "color: #9a5b00;"
 DEVIATION_TEXT = ("Formuleringen avviker från Boverkets katalog. NGP ger en varning vid leverans "
                   "och bestämmelsen blir inte sökbar nationellt.")
 
@@ -122,12 +121,12 @@ class BestammelseDialog(QDialog):
         self.formulation_edit.setVisible(False)
         self.deviation = plain(QLabel())
         self.deviation.setWordWrap(True)
-        self.deviation.setStyleSheet(_WARNING_STYLE)
+        self.deviation.setStyleSheet(theme.text_style("warning"))
         self.problems = plain(QLabel())
         self.problems.setWordWrap(True)
-        self.problems.setStyleSheet(_ERROR_STYLE)
+        self.problems.setStyleSheet(theme.text_style("error"))
         source = QLabel(f"{cat.ATTRIBUTION}, release {catalog.release_name}")
-        source.setEnabled(False)
+        theme.mute(source)
 
         bottom = QWidget()
         bottom_layout = QVBoxLayout(bottom)

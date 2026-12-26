@@ -10,6 +10,7 @@ del som har en användning, hur många ytor som saknar bestämmelse) visas i QGI
 from __future__ import annotations
 
 from contextlib import contextmanager
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -19,30 +20,34 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QIcon
 from qgis.PyQt.QtGui import QCursor
-from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QDockWidget, QFileDialog, QMenu, QMessageBox, QToolBar, QToolButton,
-                                 QWidget)
+from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QFileDialog, QMenu, QMessageBox, QToolBar, QToolButton, QWidget)
 
-from ..controller import (HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, PLAN_LAYER, Candidate,
+from ..controller import (EDIT_TABLES, HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, PLAN_LAYER, Candidate,
                           PlanController)
 from ..core import catalog as cat
 from ..core import checkout as co
 from ..core import export_ngp, kommuner, settings, validation
 from ..core import ngp_client as ngp
-from ..core.project import collapse_plan_group, find_plan_group, plan_groups
+from ..core.undo import UndoHistory
+from ..core.project import collapse_plan_group, find_plan_group, plan_groups, table_of
 from .assign_dialog import AssignDialog
 from .assign_tool import AssignTool
 from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
 from .delivery_dialog import DeliveryDialog
+from .check_shield import CheckShield
+from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
 from .ngp_dialog import ARCHIVE, FILE, NgpDialog, NgpRequest
 from .label_tool import LabelTool
 from .messages import push
+from .plan_check_panel import PlanCheckPanel
 from .select_tool import SelectTool
 from .topology_panel import TopologyPanel
 from .topology_preview import TopologyPreview
-from .validation_dialog import ValidationDialog
+from .undo_actions import UndoActions
+from .validation_panel import ValidationPanel
 
 ICONS = Path(__file__).resolve().parent.parent / "icons"
 
@@ -107,10 +112,9 @@ LABEL_TABLES = (cat.USE_LAYER, "egenskap_yta", "egenskap_linje", "egenskap_punkt
 NEW_TIP = "Ny detaljplan…"
 OPEN_TIP = "Öppna detaljplan (GeoPackage)…"
 DATABASE_TIP = "Databashanteraren: öppna, importera och exportera planer i en PostGIS-databas…"
-TOPOLOGY_TIP = ("Topologikontroll: föreslår att brytpunkter i användnings- och egenskapsytor flyttas till planområdets "
-                "eller varandras brytpunkter, stänger små glapp mellan gränser, och visar om hela planområdet har "
-                "en användning och om ytor överlappar eller ligger utanför planområdet. Ligger som en panel i nederkant "
-                "och kan vara öppen medan du redigerar.")
+CHECK_TIP = ("Kontrollera planen: NGP-kontrollen visar vad som avviker från Lantmäteriets regler, och topologikontrollen hittar "
+             "och rättar små glapp, överlapp och brytpunkter. Ligger som en panel i nederkant och kan vara öppen medan du "
+             "redigerar.")
 CHECKOUT_TIP = ("Checka ut: lås planen i databasen och redigera en lokal kopia (snabbare). En plan som öppnats från "
                 "databasen är skrivskyddad tills den checkats ut.")
 CHECKOUT_FILE_TIP = ("Checka ut och in gäller planer i en databas. Den här planen ligger i en lokal fil och kan "
@@ -162,7 +166,8 @@ class PlanToolBar(QToolBar):
         self._issue_band.setStrokeColor(QColor(179, 38, 30))
         self._issue_band.setWidth(2)
         self._topology_preview = TopologyPreview(iface.mapCanvas())  # förslagen i topologikontrollen, före och efter
-        self._topology_panel = self._topology_dock = None  # panelen i nederkant, skapas första gången den öppnas
+        self.check_panel = self.check_dock = None  # panelen i nederkant, skapas första gången den öppnas
+
 
         # ny plan och öppna finns alltid tillgängliga; resten hör till en öppen plan
         self.act_new = QAction(icon("new.svg"), NEW_TIP, self)
@@ -186,12 +191,20 @@ class PlanToolBar(QToolBar):
         self.act_stop.setToolTip(STOP_TIP)
         self.addAction(self.act_start)
         self.addAction(self.act_stop)
+        # reglerna reagerar inte på det som ångras: planen ska bli precis som den var
+        self.history = UndoHistory(around=controller.unruled, parent=self)
+        self.undo_actions = UndoActions(iface, self.history, self._plan_key, self._report, self)
+        self.act_undo, self.act_redo = self.undo_actions.act_undo, self.undo_actions.act_redo
+        self.addAction(self.act_undo)
+        self.addAction(self.act_redo)
+        self.history.changed.connect(self._plan_edited)
         self.act_info = QAction(icon("info.svg"), "Planens uppgifter", self)
         self.act_info.setToolTip(INFO_TIP)
         self.addAction(self.act_info)
-        self.act_topology = QAction(icon("topology.svg"), "Topologikontroll", self)
-        self.act_topology.setToolTip(TOPOLOGY_TIP)
-        self.addAction(self.act_topology)
+        self.act_validate = QAction("Kontrollera planen", self)
+        self.act_validate.setToolTip(CHECK_TIP)
+        self.shield = CheckShield([self.act_validate])
+        self.addAction(self.act_validate)
         self.act_deliver = QAction(icon("deliver.svg"), "Leverans och export", self)
         self.act_deliver.setToolTip(DELIVER_TIP)
         self.addAction(self.act_deliver)
@@ -306,7 +319,7 @@ class PlanToolBar(QToolBar):
         self.act_fill_use.triggered.connect(self.toggle_fill_use)
         self.act_select.triggered.connect(self.toggle_select)
         self.act_deselect.triggered.connect(lambda _checked=False: self.controller.clear_selection())
-        self.act_topology.triggered.connect(lambda _checked=False: self.check_topology())
+        self.act_validate.triggered.connect(lambda _checked=False: self.validate())
         self.act_deliver.triggered.connect(lambda _checked=False: self.deliver())
         self.act_planbeskrivning.triggered.connect(lambda _checked=False: self.open_planbeskrivning())
         self.act_label.triggered.connect(self.toggle_label)
@@ -390,6 +403,29 @@ class PlanToolBar(QToolBar):
 
         self.refresh()
 
+    # -- ångra -------------------------------------------------------------------------
+    def _plan_key(self) -> Optional[str]:
+        """Den aktiva planens nyckel i historiken: planområdets lager."""
+        layer = self.controller.layer(PLAN_LAYER)
+        return layer.id() if layer is not None else None
+
+    def _plan_edited(self) -> None:
+        """Något i planen har ändrats, ångrats eller sparats: den senaste kontrollen gäller inte längre."""
+        self.shield.changed()
+        self.refresh()
+
+    def _watch_layers(self) -> None:
+        """Historiken följer lagren i alla laddade planer, så att den finns kvar när man byter aktiv plan."""
+        plans = {}
+        for group in plan_groups(self.controller.project):
+            layers = [node.layer() for node in group.findLayers()
+                      if node.layer() is not None and table_of(node.layer()) in EDIT_TABLES]
+            key = next((layer.id() for layer in layers if table_of(layer) == PLAN_LAYER), None)
+            if key is not None:
+                plans[key] = layers
+        self.history.watch(plans)
+        self.undo_actions.refresh()
+
     # -- meddelanden ------------------------------------------------------------------
     def _report(self, text: str, warning: bool = False):
         push(self.iface.messageBar(), "Rita Detaljplan", text,
@@ -404,8 +440,9 @@ class PlanToolBar(QToolBar):
         """Verktygsradens egna åtgärder med det namn de visas under i QGIS kortkommandodialog."""
         named = [("Ny detaljplan", self.act_new), ("Öppna detaljplan", self.act_open),
                  ("Checka ut / checka in", self.act_checkout), ("Börja rita planbestämmelser", self.act_start),
-                 ("Avsluta redigering", self.act_stop), ("Planens uppgifter", self.act_info),
-                 ("Topologikontroll", self.act_topology), ("Leverans och export", self.act_deliver),
+                 ("Avsluta redigering", self.act_stop), ("Ångra", self.act_undo), ("Gör om", self.act_redo),
+                 ("Planens uppgifter", self.act_info),
+                 ("Kontrollera planen", self.act_validate), ("Leverans och export", self.act_deliver),
                  ("Tagga planbeskrivning", self.act_planbeskrivning), ("Markera", self.act_select),
                  ("Avmarkera alla", self.act_deselect), ("Text", self.act_label), ("Dölj texter", self.act_hide_labels)]
         named += [(name, self.draw_actions[table]) for table, name in SHORTCUT_DRAW_NAMES.items()]
@@ -467,6 +504,7 @@ class PlanToolBar(QToolBar):
             return
         self._refresh_pending = False
         self._refresh_icon_size()
+        self._watch_layers()
         has_plan = self.has_plan()
         where = co.state(self.controller.project) if has_plan else co.FILE
         if where == co.DATABASE:
@@ -516,12 +554,13 @@ class PlanToolBar(QToolBar):
             self.act_checkout.setToolTip(CHECKOUT_FILE_TIP if has_plan else NO_PLAN)
 
     def _refresh_plan_actions(self, has_plan: bool, editing: bool, plan_ready: bool) -> None:
-        """Knappar som kräver ett färdigt planområde: planens uppgifter, topologikontroll, leverans och planbeskrivning."""
+        """Knappar som kräver ett färdigt planområde: planens uppgifter, kontrollen, leverans och planbeskrivning."""
         draw_first = "Rita planområdet först."
         self.act_info.setEnabled(plan_ready)
         self.act_info.setToolTip(INFO_TIP if plan_ready else _unless_plan(has_plan, draw_first))
-        self.act_topology.setEnabled(plan_ready)  # alltid tillgänglig när planområdet är ritat, också medan man redigerar
-        self.act_topology.setToolTip(TOPOLOGY_TIP if plan_ready else _unless_plan(has_plan, draw_first))
+        self.act_validate.setEnabled(plan_ready)  # alltid tillgänglig när planområdet är ritat, också medan man redigerar
+        self.shield.follow(self._plan_key())
+        self.act_validate.setToolTip(f"{CHECK_TIP} {self.shield.tip}" if plan_ready else _unless_plan(has_plan, draw_first))
         self.act_hide_labels.setEnabled(has_plan)
         self._apply_label_visibility()
         for action, tip in ((self.act_deliver, DELIVER_TIP), (self.act_planbeskrivning, PLANBESKRIVNING_TIP)):
@@ -623,7 +662,7 @@ class PlanToolBar(QToolBar):
 
     def _active_plan_name(self) -> str:
         """Den aktiva planens namn – flera planer kan vara laddade samtidigt (se core.project.plan_groups), så
-        dialoger som jobbar mot "planen" (planens uppgifter, topologikontroll, NGP-leverans) visar den i sin
+        dialoger som jobbar mot "planen" (planens uppgifter, kontrollen, NGP-leverans) visar den i sin
         fönstertitel för att det ska gå att se vilken plan man faktiskt jobbar med."""
         group = find_plan_group(self.controller.project)
         return group.name() if group is not None else "ingen plan"
@@ -756,12 +795,15 @@ class PlanToolBar(QToolBar):
                 return
         errors = self.controller.stop_editing(answer == QMessageBox.StandardButton.Save)
         self._uncheck_tools()
+        panel_open = self.check_panel is not None and self.check_panel.isVisible()
+        if panel_open:
+            self.check_panel.reload()  # objektens id ändras när planen sparas
         if errors:
             self._report("Kunde inte spara: " + " ".join(errors), True)
         elif answer == QMessageBox.StandardButton.Save:
-            found = self.controller.validate(self.catalog_provider())
-            self._report(f"Sparade planen. Kontroll: {validation.summary(found)}."
-                         + (" Kontrollera planen finns i NGP-dialogen." if found else ""),
+            found = self.check_panel.validation.issues if panel_open else self.run_check()
+            self._report(f"Sparade planen. Kontroll: {validation.summary(found).rstrip('.')}."
+                         + (" Klicka på Kontrollera planen för att se dem." if found else ""),
                          any(i.severity == validation.ERROR for i in found))
         else:
             self._report("Kastade ändringarna.")
@@ -899,67 +941,56 @@ class PlanToolBar(QToolBar):
             self.iface.setActiveLayer(layer)
             QTimer.singleShot(0, lambda: collapse_plan_group(self.controller.project))
 
-    def check_topology(self):
-        """Öppnar panelen för topologikontroll i nederkant: brytpunkter och glapp som nästan sammanfaller, och täckning och
-        överlapp (om hela planområdet har användning, användning utanför planområdet, överlapp mellan ytor, ytor utan
-        utbredning). Panelen kan vara öppen medan man redigerar och läser då också det som ännu inte är sparat; de valda
-        ändringarna (och att fylla en saknad användning eller ta bort tomma ytor) startar redigeringen om den inte pågår och
-        görs i redigeringsbufferten, och sparas när den avslutas. Markerar man ett förslag visas det i kartan innan det görs
-        (se ``TopologyPreview``). Är panelen redan öppen läses den om och hamnar överst."""
-        if self._topology_panel is None:
-            self._build_topology_panel()
+    def run_check(self) -> list[validation.Issue]:
+        """Kontrollerar planen mot Lantmäteriets regler och visar resultatet på skölden."""
+        self.history.flush()  # ändringar som är på väg in i historiken är med i kontrollen
+        found = self.controller.validate(self.catalog_provider())
+        count = Counter(issue.severity for issue in found)
+        self.shield.checked(self._plan_key(), count[validation.ERROR], count[validation.WARNING])
+        self.refresh()
+        return found
+
+    def validate(self):
+        """Öppnar panelen Kontrollera planen i nederkant (se ``PlanCheckPanel``), eller kör kontrollerna igen om den redan är
+        öppen. Den läser också det som ännu inte är sparat. Topologikontrollens rättningar startar redigeringen om den inte
+        pågår och görs i redigeringsbufferten. Markerar man ett förslag visas det i kartan innan det görs (se
+        ``TopologyPreview``)."""
+        if self.check_panel is None:
+            self._build_check_panel()
         else:
-            self._topology_panel.rebuild_switcher()
-            self._topology_panel.reload()
-        self._topology_dock.show()
-        self._topology_dock.raise_()
+            self.check_panel.rebuild_switcher()
+            self.check_panel.reload()
+        raise_panel(self.check_dock)
 
-    def _build_topology_panel(self) -> None:
-        def apply(changes):
-            if not self.controller.editing:
-                self.controller.start_editing()
-            return self.controller.apply_topology(changes)
+    def _build_check_panel(self) -> None:
+        def editing(change):
+            def run(*args):
+                if not self.controller.editing:
+                    self.controller.start_editing()
+                return change(*args)
+            return run
 
-        def fill():
-            if not self.controller.editing:
-                self.controller.start_editing()
-            return self.controller.fill_use()
+        rules = ValidationPanel(self.run_check, self._show_issue,
+                                find_swaps=lambda: self.controller.variant_swaps(self.catalog_provider()),
+                                apply_swaps=self.controller.apply_variant_swaps)
+        shapes = TopologyPanel(self.controller.topology_changes, editing(self.controller.apply_topology), self._show_item,
+                               findings=self.controller.topology_findings, fill_use=editing(self.controller.fill_use),
+                               remove_empty=editing(self.controller.remove_empty_areas), describe=self.controller.area_label,
+                               preview=self._topology_preview.show)
+        self.check_panel = PlanCheckPanel(rules, shapes, self.controller)
+        self.check_dock = add_panel(self.iface, "Kontrollera planen", "RitaDetaljplanKontroll", self.check_panel)
+        self.check_dock.dockLocationChanged.connect(self.check_panel.docked_at)
+        self.check_dock.visibilityChanged.connect(lambda visible: None if visible else self._topology_preview.clear())
 
-        def remove_empty():
-            if not self.controller.editing:
-                self.controller.start_editing()
-            return self.controller.remove_empty_areas()
-
-        panel = TopologyPanel(self.controller.topology_changes, apply, self._show_item,
-                              findings=self.controller.topology_findings, fill_use=fill, controller=self.controller,
-                              remove_empty=remove_empty, describe=self.controller.area_label,
-                              preview=self._topology_preview.show)
-        dock = QDockWidget("Topologikontroll")
-        dock.setObjectName("RitaDetaljplanTopologikontroll")
-        dock.setWidget(panel)
-        dock.visibilityChanged.connect(lambda visible: None if visible else self._topology_preview.clear())
-        self._topology_panel, self._topology_dock = panel, dock
-        self.iface.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
-
-    def close_topology_panel(self) -> None:
+    def close_panel(self) -> None:
         """Tar bort panelen när pluginet stängs av (den hör till huvudfönstret, inte till verktygsfältet)."""
         self._topology_preview.clear()
-        if self._topology_dock is not None:
-            self.iface.removeDockWidget(self._topology_dock)
-            self._topology_dock.deleteLater()
-        self._topology_panel = self._topology_dock = None
+        remove_panel(self.iface, self.check_dock)
+        self.check_panel = self.check_dock = None
 
     def _show_item(self, item):
         """Markerar och zoomar till ytan ett förslag (``Change``) eller en avvikelse (``Issue``) gäller."""
         self._highlight(item.table, item.fid, getattr(item, "geometry", None))
-
-    def validate(self):
-        """Öppnar dialogen med avvikelser mot reglerna."""
-        dialog = ValidationDialog(lambda: self.controller.validate(self.catalog_provider()), self._show_issue,
-                                  self.iface.mainWindow(), controller=self.controller,
-                                  find_swaps=lambda: self.controller.variant_swaps(self.catalog_provider()),
-                                  apply_swaps=self.controller.apply_variant_swaps)
-        dialog.exec()
 
     # -- NGP: spara som fil eller leverera -------------------------------------------------------
     def _build_ngp_request(self) -> NgpRequest:
@@ -968,7 +999,7 @@ class PlanToolBar(QToolBar):
         ``NgpDialog._switch_plan``)."""
         values = self.controller.plan_values()
         kommun = kommuner.by_name(values.get("kommun"))
-        found = self.controller.validate(self.catalog_provider())
+        found = self.run_check()
         errors = sum(1 for i in found if i.severity == validation.ERROR)
         warnings = sum(1 for i in found if i.severity == validation.WARNING)
         last = self.controller.last_delivery()
@@ -1063,7 +1094,7 @@ class PlanToolBar(QToolBar):
             return self._on_archive is not None and self._on_archive(self.iface.mainWindow()) is not None
         values = self.controller.plan_values()
         kommun = kommuner.by_name(values.get("kommun"))
-        found = self.controller.validate(self.catalog_provider())
+        found = self.run_check()
         errors = sum(1 for i in found if i.severity == validation.ERROR)
         if choice == FILE:
             return self.save_json(errors) is not None

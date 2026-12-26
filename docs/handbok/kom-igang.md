@@ -107,11 +107,12 @@ Pluginet har två verktygsfält. Knapparna visas som ikoner; håll muspekaren ö
 | Ny detaljplan / Öppna | Skapar eller öppnar en plan. | [Lagring](lagring.md) |
 | **Pennan** – Börja rita planbestämmelser | Öppnar alla planlager för redigering. | [Rita planen](rita-planen.md) |
 | **Disketten** – Avsluta redigering | Avslutar och frågar om ändringarna ska sparas. | [Rita planen](rita-planen.md) |
+| **Ångra** / **Gör om** | Tar tillbaka det senaste du gjorde, i alla lager det ändrade. | [Rita planen](rita-planen.md#ångra) |
 | Ritknappar | Planområde, användning, egenskap, sekundär egenskap, egenskapslinje, egenskapspunkt och hjälplager. | [Rita planen](rita-planen.md) |
 | Importera geometrier | Hämtar geometrier från ett annat lager eller en fil. | [Rita planen](rita-planen.md#importera-geometrier) |
 | Planbestämmelser / Kopiera bestämmelser | Ger ytorna bestämmelser. | [Bestämmelser](bestammelser.md) |
 | Planens uppgifter | Namn, syfte, status, beslut, handlingar och checklista. | [Planens uppgifter](planens-uppgifter.md) |
-| Topologikontroll | Hittar och rättar små glapp och brytpunkter. | [Kontrollera planen](kontrollera.md) |
+| **Skölden** – Kontrollera planen | Granskar planen mot Lantmäteriets regler (NGP), och hittar och rättar små glapp och brytpunkter. Färgen visar den senaste kontrollen. | [Kontrollera planen](kontrollera.md) |
 | Leverans och export | Leverera till NGP, spara som JSON eller skapa arkivpaket. | [Leverera](leverera.md) |
 | Tagga planbeskrivning | Taggar planbeskrivningen i Word. | [Tagga planbeskrivning](tagga-planbeskrivning.md) |
 | Databashanteraren | Öppnar, importerar och exporterar planer i en PostGIS-databas. | [Lagring](lagring.md#importera-och-exportera-planer) |

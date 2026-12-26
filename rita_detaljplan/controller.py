@@ -1322,6 +1322,15 @@ class PlanController(QObject):
         finally:
             self._busy = False
 
+    def unruled(self, action: Callable[[], object]):
+        """Kör en ändring utan att reglerna reagerar på den: när något ångras ska planen bli precis som den var. Lägena
+        som väntar på kontroll glöms, eftersom ytorna de gäller kan vara borta."""
+        self._pending_rechecks.clear()
+        self._split_parts.clear()
+        result = self._modify(action)
+        self._changed()
+        return result
+
     def _reject(self, layer: QgsVectorLayer, fid: int, message: str):
         self._modify(lambda: layer.deleteFeature(fid))
         self._error(message)

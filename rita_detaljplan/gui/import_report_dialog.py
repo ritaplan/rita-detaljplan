@@ -5,28 +5,28 @@ import csv
 from pathlib import Path
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
                                  QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from ..controller import ADMINISTRATIVE, FOLDED, KEPT, SKIPPED, TRANSLATED, TITLES, UNCHANGED, ImportSummary
+from . import theme
 
 # utfall -> (namn i rapporten, förklaring, färg)
 OUTCOMES = {
     UNCHANGED: ("Fanns i dagens katalog", "Bestämmelsen finns i dagens katalog och lades in som den var.", None),
     TRANSLATED: ("Bytt mot efterträdare",
                  "Den gamla bestämmelsen har exakt en efterträdare i dagens katalog (enligt Boverkets egen hänvisning) och "
-                 "fick den. Filens text och värden behölls.", QColor(30, 110, 60)),
+                 "fick den. Filens text och värden behölls.", "good"),
     KEPT: ("Behölls som den är",
            "Ingen entydig efterträdare finns, så bestämmelsen behölls med den gamla katalogreferensen och filens egen "
-           "text. Inget gissades.", QColor(176, 110, 0)),
+           "text. Inget gissades.", "warning"),
     ADMINISTRATIVE: ("Administrativ",
                      "Administrativa bestämmelser behölls som de är på en egen egenskapsyta och levereras tillbaka som "
-                     "administrativa.", QColor(176, 110, 0)),
+                     "administrativa.", "warning"),
     FOLDED: ("Ingår i planens uppgifter",
              "Bestämmelsen står redan bland planens egna uppgifter (genomförandetiden) och lades inte som egen "
-             "bestämmelse, så att den inte visas två gånger.", QColor(30, 110, 60)),
-    SKIPPED: ("Hoppades över", "Bestämmelsen kunde inte läggas in. Ytan skapades ändå, utan den.", QColor(179, 38, 30)),
+             "bestämmelse, så att den inte visas två gånger.", "good"),
+    SKIPPED: ("Hoppades över", "Bestämmelsen kunde inte läggas in. Ytan skapades ändå, utan den.", "error"),
 }
 COLUMNS = ("Antal", "Utfall", "Yta", "Bestämmelse i filen", "Blev", "Beteckning", "Hur det gjordes")
 
@@ -150,7 +150,7 @@ class ImportReportDialog(QDialog):
                 item = QTableWidgetItem(value)
                 item.setToolTip(value)
                 if column == 1 and colour is not None:
-                    item.setForeground(QBrush(colour))
+                    item.setForeground(theme.brush(colour))
                 align = Qt.AlignmentFlag.AlignRight if column == 0 else Qt.AlignmentFlag.AlignLeft
                 item.setTextAlignment(align | Qt.AlignmentFlag.AlignTop)
                 self.table.setItem(row, column, item)

@@ -14,6 +14,7 @@ from ..controller import PlanController
 from ..core import codelists as cl
 from ..core import documents as documents_module
 from ..core import model
+from . import theme
 from .date_edit import DateLineEdit
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -21,17 +22,13 @@ UUID_RE = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]
 ROLE_TITLES = {"planbeskrivning": "Planbeskrivning", "beslutshandling": "Beslutshandling",
                "planeringsunderlag": "Planeringsunderlag"}
 MAX_IMPLEMENTATION_MONTHS = 180  # 15 år
-_MISSING = "#b3261e"
-_NOTE = "#9a5b00"  # gulbrunt: krävs först vid laga kraft
-_REQUIRED_BG = "#fff3cd"  # gult: rutan är obligatorisk och tom
-_INVALID_BG = "#f8d7da"  # svagt rött: ifylld men felaktigt skriven
 
 
 def _mark(edit: QLineEdit, *, missing: bool = False, invalid: bool = False) -> None:
     if invalid:
-        edit.setStyleSheet(f"background-color: {_INVALID_BG};")
+        edit.setStyleSheet(theme.invalid_style())
     elif missing:
-        edit.setStyleSheet(f"background-color: {_REQUIRED_BG};")
+        edit.setStyleSheet(theme.required_style())
     else:
         edit.setStyleSheet("")
 
@@ -95,7 +92,7 @@ class DocumentDialog(QDialog):
         self.specifik = QLineEdit()
         self.specifik.setPlaceholderText("t.ex. sidor eller kapitel, separerade med semikolon")
         self.error = QLabel()
-        self.error.setStyleSheet("color: #b3261e;")
+        self.error.setStyleSheet(theme.text_style("error"))
         self.error.setWordWrap(True)
 
         form = QFormLayout()
@@ -242,7 +239,7 @@ class DecisionPanel(QObject):
         self.domar = QLineEdit()
         self.domar.setPlaceholderText("flera separeras med semikolon")
         self.error = QLabel()
-        self.error.setStyleSheet("color: #b3261e;")
+        self.error.setStyleSheet(theme.text_style("error"))
         self.error.setWordWrap(True)
 
         form = QFormLayout()
@@ -250,17 +247,17 @@ class DecisionPanel(QObject):
         form.addRow("Beslutstyp", self.beslutstyp)
         form.addRow("Diarienummer kommun", self.diarie_kommun)
         form.addRow("Diarienummer fullmäktige", self.diarie_fullmaktige)
-        form.addRow(f"Datum påbörjat <span style='color:{_MISSING}'>*</span>", self.dates["datumPaborjat"])
+        form.addRow(f"Datum påbörjat <span style='color:{theme.colour('error')}'>*</span>", self.dates["datumPaborjat"])
         form.addRow("Datum antagande", self.dates["datumAntagande"])
         form.addRow("Datum laga kraft", self.lagakraft)
         form.addRow("Genomförandetiden startar", self.dates["genomforandetidStartar"])
         form.addRow("Arkividentitet kommun", self.arkiv)
         form.addRow("Föregående plans beteckning", self.foregaende)
         form.addRow("Berörd doms målnummer", self.domar)
-        decision_hint = QLabel(f"Fält markerade med <span style='color:{_MISSING}'>*</span> är obligatoriska "
+        decision_hint = QLabel(f"Fält markerade med <span style='color:{theme.colour('error')}'>*</span> är obligatoriska "
                                "för leverans och gula tills de är ifyllda.")
         decision_hint.setWordWrap(True)
-        decision_hint.setEnabled(False)
+        theme.mute(decision_hint)
         self.decision_box = QWidget()
         box_layout = QVBoxLayout(self.decision_box)
         box_layout.addWidget(decision_hint)
@@ -282,10 +279,10 @@ class DecisionPanel(QObject):
                       "planeringsunderlag. Vid laga kraft krävs en planbeskrivning och en beslutshandling som innehåller "
                       "plankartan (ett protokoll som också innehåller plankartan räcker).")
         hint.setWordWrap(True)
-        hint.setEnabled(False)
+        theme.mute(hint)
         self.docs_note = QLabel()
         self.docs_note.setWordWrap(True)
-        self.docs_note.setStyleSheet(f"color: {_MISSING};")
+        self.docs_note.setStyleSheet(theme.text_style("error"))
         self.laga_kraft = False
         self.documents_box = QWidget()
         documents_layout = QVBoxLayout(self.documents_box)
@@ -411,8 +408,8 @@ class DecisionPanel(QObject):
 
     def _update_documents_note(self) -> None:
         missing = self.missing_documents()
-        color = _MISSING if self.laga_kraft else _NOTE
-        self.docs_note.setStyleSheet(f"color: {color};")
+        kind = "error" if self.laga_kraft else "warning"
+        self.docs_note.setStyleSheet(theme.text_style(kind))
         prefix = "Saknas (krävs vid laga kraft): " if self.laga_kraft else "Krävs vid laga kraft: "
         self.docs_note.setText((prefix + " och ".join(missing) + ".") if missing else "")
         self.docs_note.setVisible(bool(missing))

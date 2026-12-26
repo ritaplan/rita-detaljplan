@@ -34,7 +34,9 @@ gärna fel under [Issues](https://github.com/ritaplan/rita-detaljplan/issues).
 - **Importerar:** en leverans (JSON) i Lantmäteriets format blir en ny plan, och geometrier från DWG/DXF, Shape,
   GeoPackage och andra källor kopieras in som hjälplager.
 - **Kontrollerar planen** mot Lantmäteriets regler (fel, varningar och sådant som återstår) och visar var i kartan. En
-  **topologikontroll** föreslår rättningar av brytpunkter, glapp och tomma ytor.
+  **topologikontroll** föreslår rättningar av brytpunkter, glapp och tomma ytor. Båda ligger i samma panel, som kan vara
+  öppen medan du ritar, och skölden på knappen visar om planen har fel.
+- **Ångrar hela åtgärden:** Ångra och Gör om tar med alla lager som en åtgärd ändrade.
 - **Levererar till NGP** via Uppdatering-API:et, eller sparar leveransen som JSON-fil.
 - **Taggar planbeskrivningen** (Word) enligt Boverkets föreskrifter BFS 2020:8 och Lantmäteriets Planbeskrivning 2.0:
   tema, grupp och undergrupp för varje avsnitt, motiv kopplade till planens bestämmelser, kontroll av det obligatoriska
@@ -83,7 +85,8 @@ Vill du köra direkt från källkoden, se [Utveckling](docs/utveckling.md).
 3. Fyll i **Planens uppgifter** (namn, syfte, status, **genomförandetid** …) i dialogen som öppnas.
 4. Rita **användningsområden** som täcker planområdet, och därefter **egenskapsområden** och linjer.
 5. Klicka med **Planbestämmelser**-verktyget på en yta och välj bestämmelser ur katalogen.
-6. Avsluta redigeringen (sparar planen). Kontrollera planen och leverera via **NGP**-knappen (moln med pil).
+6. Avsluta redigeringen (sparar planen). Klicka på skölden (*Kontrollera planen*), rätta det som är fel och leverera via
+   **Leverans och export** (brickan med en pil uppåt).
 7. **Plankartan:** välj *Rita Detaljplan → Skapa exempellayout för plankarta…*, eller öppna en egen layout och klicka
    **Teckenförklaring** i verktygsfältet *Rita Detaljplan*.
 

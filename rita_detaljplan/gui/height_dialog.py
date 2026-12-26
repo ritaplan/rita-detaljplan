@@ -16,6 +16,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..controller import PlanController
 from ..core import assignments, vertical
+from . import theme
 
 _MAX = 9000.0  # m: ryms med marginal av allt i Sverige, uppåt och nedåt
 
@@ -43,7 +44,7 @@ class HeightDialog(QDialog):
                       "Med bara överkant gäller den inte ovanför höjden, med bara underkant inte under. Med båda blir "
                       "den en kropp i leveransen.")
         hint.setWordWrap(True)
-        hint.setEnabled(False)
+        theme.mute(hint)
 
         self.use_lower = QCheckBox("Underkant")
         self.lower = _Height()
@@ -63,7 +64,7 @@ class HeightDialog(QDialog):
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         self.error = QLabel()
-        self.error.setStyleSheet("color: #b00020;")
+        self.error.setStyleSheet(theme.text_style("error"))
         self.error.setWordWrap(True)
 
         form = QFormLayout()
