@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable, Hashable, Optional
 
 from qgis.core import QgsApplication
-from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRect, QSignalBlocker, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
@@ -22,6 +22,7 @@ from . import theme
 from .richtext import plain
 
 WIDTH, HEIGHT, MARGIN = 340, 340, 14
+TOP, BOTTOM = 60, 62  # plats för QGIS meddelanderad ovanför panelen och verktygsraden i nederkant under den
 LAMP, SCROLL_WIDTH = 8, 8
 PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslaget
 CLOCK = Qt.ItemDataRole.UserRole
@@ -419,6 +420,14 @@ class AssistantPanel(QFrame):
 
     def _refresh(self) -> None:
         """Visar vad som är gjort, ångrat och markerat, och vad knapparna gör."""
+        # en rad som avmarkeras eller tas bort här skulle annars starta en ny uppdatering mitt i den här
+        blocker = QSignalBlocker(self.log)
+        try:
+            self._show_changes()
+        finally:
+            blocker.unblock()
+
+    def _show_changes(self) -> None:
         plan = self._plan_key()
         done, undone = self._steps(plan)
         for change in list(self._changes):
@@ -534,8 +543,8 @@ class AssistantPanel(QFrame):
             self.layout().activate()
             size = self.layout().sizeHint()
         width = min(size.width(), max(self._canvas.width() - 2 * MARGIN, 0))
-        height = min(size.height(), max(self._canvas.height() - 2 * MARGIN, 0))
-        self.setGeometry(self._canvas.width() - width - MARGIN, MARGIN, width, height)
+        height = min(size.height(), max(self._canvas.height() - TOP - BOTTOM, 0))
+        self.setGeometry(self._canvas.width() - width - MARGIN, TOP, width, height)
         self.raise_()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt-namn

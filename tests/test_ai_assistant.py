@@ -22,6 +22,7 @@ from plan_case import INSIDE, LEFT, PLAN, RIGHT, pump  # noqa: E402
 from test_toolbar import GuiCase  # noqa: E402
 
 from qgis.core import QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsPointXY, QgsVectorLayer  # noqa: E402
+from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
@@ -500,6 +501,20 @@ class ServerTests(AiCase):
         self.assertFalse(item.flags() & Qt.ItemFlag.ItemIsSelectable)
         self.assertFalse(self.panel.undo_button.isEnabled())
 
+    def test_a_marked_change_can_be_saved_away(self):
+        """Raden avmarkeras när steget inte längre går att ångra. Det får inte uppdatera listan mitt i uppdateringen."""
+        self.two_changes()
+        self.changes()[0].setSelected(True)
+        errors = []
+        with mock.patch.object(sys, "excepthook", lambda *error: errors.append(error[1])):
+            for layer in self.layers.values():
+                layer.rollBack()
+            self.settle()
+        self.assertEqual(errors, [])
+        self.assertEqual(self.changes(), [])
+        self.assertEqual(self.panel.log.selectedItems(), [])
+        self.assertFalse(self.panel.undo_button.isEnabled())
+
     def test_the_list_says_which_provision_and_reading_is_less_prominent(self):
         self.two_changes()
         fid = next(f.id() for f in self.features("anvandning_yta") if round(f.geometry().area()) == 4000)
@@ -565,6 +580,7 @@ class ServerTests(AiCase):
 
     def test_the_connection_stays_open_when_the_panel_is_minimized(self):
         self.canvas.resize(900, 600)
+        self.panel.reposition()  # kartduken visas inte i testet och säger därför inte till själv
         full = self.panel.height()
         self.panel.minimize_button.click()
         self.assertLess(self.panel.height(), full / 3)
@@ -577,6 +593,14 @@ class ServerTests(AiCase):
         QTest.mouseClick(self.panel.stars, Qt.MouseButton.LeftButton)
         self.assertEqual(self.panel.height(), full)
         self.assertIn("Läste planen", rows(self.panel))
+
+    def test_the_message_bar_has_room_above_the_panel(self):
+        bar = QgsMessageBar()
+        bar.pushWarning("Rita Detaljplan", "Ett meddelande från QGIS")
+        for minimized in (False, True):
+            self.panel.minimize(minimized)
+            self.assertGreaterEqual(self.panel.geometry().top(), bar.sizeHint().height())
+        bar.deleteLater()
 
     def test_the_map_cursor_is_not_used_over_the_panel(self):
         self.canvas.setCursor(Qt.CursorShape.OpenHandCursor)
