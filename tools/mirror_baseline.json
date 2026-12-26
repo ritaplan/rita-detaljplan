@@ -51,10 +51,6 @@
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
- "gui/overview_panel.py": {
-  "fingerprint": "e3b0c44298fc1c14",
-  "lines": 0
- },
  "gui/settings_dialog.py": {
   "fingerprint": "a86a303b85ba2d94",
   "lines": 153

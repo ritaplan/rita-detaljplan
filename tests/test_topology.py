@@ -368,7 +368,7 @@ class RealisticTests(GuiCase):
 
 
 class DialogTests(TopologyCase):
-    def make(self, changes=None, apply=None, show=None, findings=None, fill_use=None, controller=None, describe=None,
+    def make(self, changes=None, apply=None, show=None, findings=None, fill_use=None, describe=None,
              preview=None):
         provided = changes if changes is not None else self.controller.topology_changes(TOL)
         self.analyses = []
@@ -378,7 +378,7 @@ class DialogTests(TopologyCase):
             return list(provided)
 
         dialog = TopologyPanel(analyze, apply or self.controller.apply_topology, show,
-                                findings=findings, fill_use=fill_use, controller=controller, describe=describe, preview=preview)
+                                findings=findings, fill_use=fill_use, describe=describe, preview=preview)
         self.addCleanup(dialog.deleteLater)
         return dialog
 
@@ -427,71 +427,6 @@ class DialogTests(TopologyCase):
         dialog.result.setText("")
         self.assertTrue(dialog.result.isHidden())
         dialog.hide()
-
-    def test_the_button_says_when_the_plan_has_changed_since_the_check(self):
-        from rita_detaljplan.gui.check_panel import STALE_TEXT
-        dialog = TopologyPanel(lambda tol: [], lambda changes: (0, 0), controller=self.controller)
-        self.addCleanup(dialog.deleteLater)
-        dialog.resize(900, 230)
-        dialog.show()
-        pump()
-        dialog.reload()  # signaler från uppställningen kan redan ha markerat planen som ändrad
-        self.assertEqual(dialog.btn_again.text(), "Kontrollera igen")
-        self.controller.changed.emit()
-        self.assertEqual(dialog.btn_again.text(), STALE_TEXT)
-        dialog.btn_again.click()
-        self.assertEqual(dialog.btn_again.text(), "Kontrollera igen")
-        dialog.hide()
-
-    def test_a_hidden_panel_does_not_nag_about_changes(self):
-        dialog = TopologyPanel(lambda tol: [], lambda changes: (0, 0), controller=self.controller)
-        self.addCleanup(dialog.deleteLater)
-        self.controller.changed.emit()
-        self.assertEqual(dialog.btn_again.text(), "Kontrollera igen")
-
-    def test_changes_the_panel_makes_itself_are_not_counted_as_the_plan_having_changed(self):
-        dialog = TopologyPanel(lambda tol: self.controller.topology_changes(TOL), self.controller.apply_topology,
-                               controller=self.controller)
-        self.addCleanup(dialog.deleteLater)
-        dialog.show()
-        pump()
-        dialog.btn_all.click()
-        done, _ = dialog.apply_checked()
-        self.assertGreater(done, 0)
-        self.assertEqual(dialog.btn_again.text(), "Kontrollera igen", "kontrollerades om efter egna ändringar")
-        dialog.hide()
-
-    def test_no_plan_switcher_with_only_one_plan_loaded(self):
-        dialog = self.make(controller=self.controller)
-        self.assertIsNone(dialog._switcher, "ingen växlarrad när det bara finns en")
-
-    def test_the_plan_switcher_is_built_again_when_another_plan_has_been_loaded_since(self):
-        from rita_detaljplan.core.project import create_plan_project, load_plan
-        dialog = self.make(controller=self.controller)
-        self.assertIsNone(dialog._switcher)
-        other_gpkg, _ = create_plan_project(self.dir, "andra_planen", "Eskilstuna", "0482", 3006)
-        load_plan(other_gpkg, QgsProject.instance())
-        dialog.rebuild_switcher()
-        self.assertIsNotNone(dialog._switcher)
-        dialog.rebuild_switcher()
-        self.assertIsNotNone(dialog._switcher, "kan byggas om flera gånger")
-
-    def test_switching_the_active_plan_reloads_the_findings_for_the_new_one(self):
-        # self.make() fryser listan med förslag vid konstruktion (se dess analyze-closure): använder här
-        # self.controller.topology_changes direkt, precis som produktionskoden (PlanToolBar.check_topology), så
-        # att den verkligen läses om dynamiskt mot den plan som råkar vara aktiv.
-        from qgis.PyQt.QtWidgets import QComboBox
-        from rita_detaljplan.core.project import create_plan_project, find_plan_group, load_plan
-        other_gpkg, _ = create_plan_project(self.dir, "annan_plan", "Eskilstuna", "0482", 3006)
-        load_plan(other_gpkg, QgsProject.instance())  # blir aktiv: inget ritat, så inga avvikelser
-        dialog = TopologyPanel(self.controller.topology_changes, self.controller.apply_topology, None,
-                                controller=self.controller)
-        self.addCleanup(dialog.deleteLater)
-        self.assertEqual(dialog.changes, [], "annan_plan är tom")
-        combo = dialog._switcher.findChild(QComboBox)
-        combo.setCurrentIndex(combo.findText("plan"))
-        self.assertEqual(find_plan_group(QgsProject.instance()).name(), "plan")
-        self.assertTrue(dialog.changes, "bytte tillbaka till planen med avvikelser och läste om listan")
 
     def synthetic(self, distance, fid=1, table="anvandning_yta", kind=None):
         """Ett förslag med ett visst avstånd, för prov av avsnitten (verkliga förslag har sina egna avstånd)."""
@@ -601,7 +536,7 @@ class DialogTests(TopologyCase):
         dialog = self.make()
         self.assertEqual(self.analyses, [t.DEFAULT_TOLERANCE])
         dialog.tolerance.setValue(1.25)
-        dialog.btn_again.click()
+        dialog.reload()
         self.assertEqual(self.analyses[-1], 1.25)
 
     def test_show_calls_back_with_the_selected_suggestion(self):
@@ -1155,7 +1090,7 @@ class ToolBarTests(TopologyCase):
         from rita_detaljplan.gui.plan_toolbar import PlanToolBar
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
         self.addCleanup(self.toolbar.deleteLater)
-        self.addCleanup(self.toolbar.close_panels)  # panelen hör till huvudfönstret: städas som när pluginet stängs av
+        self.addCleanup(self.toolbar.close_panel)  # panelen hör till huvudfönstret: städas som när pluginet stängs av
 
     def save(self):
         self.assertEqual(self.controller.stop_editing(save=True), [])
@@ -1164,37 +1099,37 @@ class ToolBarTests(TopologyCase):
     def test_the_button_has_an_icon_and_needs_a_plan_area(self):
         import xml.etree.ElementTree as ET
         from rita_detaljplan.gui.plan_toolbar import ICONS
-        self.assertFalse(self.toolbar.act_topology.icon().isNull())
-        self.assertTrue(ET.parse(ICONS / "topology.svg").getroot().tag.endswith("svg"))
+        self.assertFalse(self.toolbar.act_validate.icon().isNull())
+        self.assertTrue(ET.parse(ICONS / "validate.svg").getroot().tag.endswith("svg"))
         self.save()
         self.toolbar.refresh()
-        self.assertTrue(self.toolbar.act_topology.isEnabled())
+        self.assertTrue(self.toolbar.act_validate.isEnabled())
         QgsProject.instance().clear()
         self.toolbar.refresh()
-        self.assertFalse(self.toolbar.act_topology.isEnabled())
+        self.assertFalse(self.toolbar.act_validate.isEnabled())
 
     def test_the_button_is_available_while_an_edit_session_is_running(self):
         self.assertTrue(self.controller.editing)
         self.toolbar.refresh()
-        self.assertTrue(self.toolbar.act_topology.isEnabled(), "förut grå medan man redigerade")
-        tip = self.toolbar.act_topology.toolTip()
+        self.assertTrue(self.toolbar.act_validate.isEnabled(), "förut grå medan man redigerade")
+        tip = self.toolbar.act_validate.toolTip()
         self.assertNotIn("beta", tip.lower())
         self.assertIn("medan du redigerar", tip)
         self.save()
         self.toolbar.refresh()
-        self.assertTrue(self.toolbar.act_topology.isEnabled())
+        self.assertTrue(self.toolbar.act_validate.isEnabled())
         self.controller.start_editing()
         self.toolbar.refresh()
-        self.assertTrue(self.toolbar.act_topology.isEnabled())
+        self.assertTrue(self.toolbar.act_validate.isEnabled())
 
     def test_the_check_opens_a_panel_at_the_bottom_during_an_edit_session_and_sees_unsaved_work(self):
         from qgis.PyQt.QtWidgets import QDockWidget
         self.assertTrue(self.controller.editing)
-        self.toolbar.check_topology()
-        panel, dock = self.toolbar._topology_panel, self.toolbar._topology_dock
+        self.toolbar.validate()
+        panel, dock = self.toolbar.check_panel.topology, self.toolbar.check_dock
         self.assertIsInstance(dock, QDockWidget)
-        self.assertIs(dock.widget(), panel)
-        area, added = self.iface.addTabifiedDockWidget.call_args.args[:2]
+        self.assertIs(dock.widget(), self.toolbar.check_panel)
+        area, added = self.iface.addDockWidget.call_args.args
         self.assertEqual(area, Qt.DockWidgetArea.BottomDockWidgetArea)
         self.assertIs(added, dock)
         panel.tolerance.setValue(TOL)
@@ -1203,20 +1138,20 @@ class ToolBarTests(TopologyCase):
         self.assertTrue(self.controller.editing, "kontrollen avslutar inte redigeringen")
 
     def test_the_panel_is_created_once_and_read_again_each_time_it_is_opened(self):
-        self.toolbar.check_topology()
-        panel = self.toolbar._topology_panel
+        self.toolbar.validate()
+        panel = self.toolbar.check_panel
         with mock.patch.object(panel, "reload") as reload_, mock.patch.object(panel, "rebuild_switcher") as switcher:
-            self.toolbar.check_topology()
+            self.toolbar.validate()
         reload_.assert_called_once()
         switcher.assert_called_once()
-        self.assertIs(self.toolbar._topology_panel, panel)
-        self.assertEqual(self.iface.addTabifiedDockWidget.call_count, 1)
+        self.assertIs(self.toolbar.check_panel, panel)
+        self.assertEqual(self.iface.addDockWidget.call_count, 1)
 
     def test_the_panels_buttons_start_editing_when_needed(self):
         self.save()
         self.assertFalse(self.controller.editing)
-        self.toolbar.check_topology()
-        panel = self.toolbar._topology_panel
+        self.toolbar.validate()
+        panel = self.toolbar.check_panel.topology
         done, _ = panel._apply(self.controller.topology_changes(TOL))
         self.assertGreater(done, 0)
         self.assertTrue(self.controller.editing, "redigeringen startades av ändringen")
@@ -1231,25 +1166,25 @@ class ToolBarTests(TopologyCase):
 
     def test_the_panel_gets_the_controllers_analysis_findings_and_tools(self):
         self.save()
-        self.toolbar.check_topology()
-        panel = self.toolbar._topology_panel
+        self.toolbar.validate()
+        panel = self.toolbar.check_panel.topology
         self.assertEqual(panel._findings(), self.controller.topology_findings())
         self.assertEqual(panel._describe, self.controller.area_label)
         self.assertIsNotNone(panel._remove_empty)
         self.assertEqual(panel._preview, self.toolbar._topology_preview.show)
 
     def test_the_preview_is_cleared_when_the_panel_is_hidden_and_the_panel_is_removed_on_unload(self):
-        self.toolbar.check_topology()
-        preview, dock = self.toolbar._topology_preview, self.toolbar._topology_dock
+        self.toolbar.validate()
+        preview, dock = self.toolbar._topology_preview, self.toolbar.check_dock
         preview.show(self.controller.topology_changes(TOL)[:2])
         self.assertFalse(preview.is_empty())
         dock.hide()
         pump()
         self.assertTrue(preview.is_empty(), "förhandsvisningen försvinner när panelen stängs")
-        self.toolbar.close_panels()
+        self.toolbar.close_panel()
         self.iface.removeDockWidget.assert_called_once_with(dock)
-        self.assertIsNone(self.toolbar._topology_panel)
-        self.toolbar.close_panels()  # går att anropa igen
+        self.assertIsNone(self.toolbar.check_panel)
+        self.toolbar.close_panel()  # går att anropa igen
         self.assertEqual(self.iface.removeDockWidget.call_count, 1)
 
     def test_showing_a_suggestion_selects_and_zooms_to_the_area(self):

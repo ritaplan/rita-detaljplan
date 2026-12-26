@@ -1,19 +1,17 @@
-"""Panelen "Kontrollera planen": avvikelser mot Lantmäteriets regler, med val att visa dem i kartan och att byta en
-bestämmelse till rätt variant. Den ligger i nederkant av QGIS och kan vara öppen medan man rättar (se ``CheckPanel``)."""
+"""Rutan "NGP-kontroll" i panelen Kontrollera planen (se ``plan_check_panel``): avvikelser mot Lantmäteriets regler, med
+val att visa dem i kartan och att byta en bestämmelse till rätt variant."""
 from __future__ import annotations
 
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QMessageBox, QPushButton, QWidget
+from qgis.PyQt.QtWidgets import QMessageBox, QPushButton
 
-from ..controller import PlanController
 from ..core import validation
 from ..core.assignments import AssignmentError
 from ..core.validation import ERROR, INFO, WARNING, WRONG_FORM_KIND, Issue
 from ..core.variants import Swap
 from .check_panel import CheckPanel
-from .plan_switcher import build_plan_switcher
 
 MARKS = {ERROR: "✘", WARNING: "▲", INFO: "•"}
 COLORS = {ERROR: "error", WARNING: "warning", INFO: "muted"}
@@ -29,14 +27,12 @@ class ValidationPanel(CheckPanel):
     FILTERS = ((ERROR, "Fel"), (WARNING, "Varningar"), (INFO, "Att fylla i"))
 
     def __init__(self, run: Callable[[], list[Issue]], show: Callable[[Issue], None], parent=None, *,
-                 controller: Optional[PlanController] = None, find_swaps: Optional[Callable[[], list[Swap]]] = None,
+                 find_swaps: Optional[Callable[[], list[Swap]]] = None,
                  apply_swaps: Optional[Callable[[list[Swap]], tuple[int, list[str]]]] = None):
         """``find_swaps`` och ``apply_swaps``: bestämmelser för fel användningsform som har en exakt motsvarighet för rätt
         form, och det som byter dem (se ``core.variants``). Utan dem visas inte knapparna."""
         super().__init__(run, show, parent)
         self._find_swaps, self._apply_swaps = find_swaps, apply_swaps
-        self._controller = controller
-        self._switcher: Optional[QWidget] = None
         self.swaps: dict[tuple, list[Swap]] = {}  # (tabell, yta) -> byten som går att göra
         self.filters[ERROR].setToolTip("Fel stoppar leveransen till NGP.")
         self.filters[WARNING].setToolTip("Varningar ger en varning hos NGP eller bör ses över.")
@@ -46,22 +42,7 @@ class ValidationPanel(CheckPanel):
         self.btn_swap_all.clicked.connect(self.swap_all)
         self.column.insertWidget(2, self.btn_swap)
         self.column.insertWidget(3, self.btn_swap_all)
-        self.rebuild_switcher()
-        if controller is not None:
-            controller.changed.connect(self.mark_stale)
         self.reload()
-
-    def rebuild_switcher(self) -> None:
-        """Raden för att byta aktiv plan (bara när fler än en plan är laddad). Byggs om varje gång panelen öppnas, eftersom
-        planer kan ha lagts till eller tagits bort sedan sist."""
-        if self._switcher is not None:
-            self.panel_layout.removeWidget(self._switcher)
-            self._switcher.deleteLater()
-            self._switcher = None
-        if self._controller is not None:
-            self._switcher = build_plan_switcher(self._controller, self.reload, self)
-            if self._switcher is not None:
-                self.panel_layout.insertWidget(0, self._switcher)
 
     def reload(self) -> None:
         self.swaps = {}
@@ -139,14 +120,14 @@ class ValidationPanel(CheckPanel):
     def _swap(self, found: list[Swap]) -> None:
         if not found or self._apply_swaps is None:
             return
-        self._busy = True
+        self.busy = True
         try:
             done, problems = self._apply_swaps(found)
         except AssignmentError as exc:
             self.result.setText(str(exc))
             return
         finally:
-            self._busy = False
+            self.busy = False
         self.reload()
         text = f"{done} {'bestämmelse bytt' if done == 1 else 'bestämmelser bytta'}. Avsluta redigeringen för att spara."
         if problems:

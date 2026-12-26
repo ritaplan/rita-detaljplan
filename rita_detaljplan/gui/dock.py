@@ -1,21 +1,19 @@
-"""Pluginets paneler i nederkant av QGIS. De ligger som flikar i samma ruta, så att kartan inte krymper för varje panel man
-öppnar. Filen är gemensam för Rita Detaljplan och Rita Översiktsplan."""
+"""Pluginets panel i nederkant av QGIS. Filen är gemensam för Rita Detaljplan och Rita Översiktsplan."""
 from __future__ import annotations
 
-from typing import Iterable, Optional
+from typing import Optional
 
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QDockWidget, QWidget
 
 
-def add_panel(iface, title: str, name: str, widget: QWidget, others: Iterable[str]) -> QDockWidget:
-    """En ny panel med ``widget`` i, som en flik bredvid ``others`` (namnen på pluginets andra paneler) om någon är öppen.
-    ``name`` är namnet som QGIS minns panelens plats under."""
+def add_panel(iface, title: str, name: str, widget: QWidget) -> QDockWidget:
+    """En ny panel med ``widget`` i. ``name`` är namnet som QGIS minns panelens plats under."""
     dock = QDockWidget(title)
     dock.setObjectName(name)
     dock.setWidget(widget)
-    iface.addTabifiedDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock, [o for o in others if o != name], True)
+    iface.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
     return dock
 
 

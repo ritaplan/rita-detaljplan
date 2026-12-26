@@ -62,7 +62,7 @@ class CheckPanel(QWidget):
         self.setWindowTitle("Kontrollera planen")
         self._run, self._show = run, show
         self.issues: list = []
-        self._busy = False  # något panelen gör själv pågår: det räknas inte som att planen ändrats
+        self.busy = False  # något panelen gör själv pågår: det räknas inte som att planen ändrats
         self._unseen = False  # raden man står på byttes av en ny kontroll och har inte visats än
 
         self.summary = QLabel()
@@ -131,16 +131,16 @@ class CheckPanel(QWidget):
     # -- kontrollen -----------------------------------------------------------------------
     def mark_stale(self) -> None:
         """Planen har ändrats efter kontrollen (man ritar eller redigerar medan panelen är öppen)."""
-        if not self._busy and self.isVisible():
+        if not self.busy and self.isVisible():
             set_stale(self.btn_again, True)
 
     def reload(self) -> None:
         """Kör kontrollen igen."""
-        self._busy = True
+        self.busy = True
         try:
             self.issues = self._run()
         finally:
-            self._busy = False
+            self.busy = False
         set_stale(self.btn_again, False)
         self.result.setText("")
         self._fill()

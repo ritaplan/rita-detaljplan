@@ -1,15 +1,21 @@
 # Kontrollera planen
 
-Pluginet har två kontroller:
+Knappen **Kontrollera planen** (grön sköld) öppnar en **panel i nederkant** av QGIS med två rutor:
 
-- **Kontrollera planen** granskar hela planen mot Lantmäteriets regler inför leverans.
+- **NGP-kontroll** granskar hela planen mot Lantmäteriets regler inför leverans.
 - **Topologikontroll** hittar små glapp och brytpunkter som nästan, men inte exakt, sammanfaller, och rättar dem.
 
 <!-- FILM: kontrollera | Kontrollera planen och rätta avvikelser, ca 3 min -->
 
-## Kontrollera planen
+Kartan syns ovanför panelen, som kan vara öppen **medan du redigerar**. Den läser också det du ritat men ännu inte sparat.
+Har planen ändrats sedan kontrollen står det på knappen **Kontrollera igen**. Klicka på den för att köra båda kontrollerna
+igen. Du kan dra i kanten mellan rutorna. Panelen stängs med korset i hörnet och kan flyttas som andra paneler i QGIS.
+Ligger den vid sidan hamnar rutorna under varandra.
 
-Kontrollen ligger som en **panel i nederkant** av QGIS och kan vara öppen medan du redigerar.
+Fel i täckning och överlapp visas i båda rutorna. NGP-kontrollen visar allt som stoppar leveransen, och topologikontrollen har
+knapparna som rättar.
+
+## NGP-kontroll
 
 1. Klicka på **Kontrollera planen** i verktygsfältet. Knappen finns också i den blå rutan i *Leverans och export*, som då
    stängs.
@@ -19,12 +25,11 @@ Kontrollen ligger som en **panel i nederkant** av QGIS och kan vara öppen medan
    - **Att fylla i** – uppgifter som saknas.
 3. Klicka på **Visa nästa** för att gå till nästa rad som finns i kartan. Ytan markeras och kartan zoomar dit. Rätta
    felet och klicka igen. Du kan också **dubbelklicka** på en rad.
-4. Har planen ändrats står det på knappen **Kontrollera igen**. Klicka på den för att läsa om listan. Du står kvar på
-   samma ställe.
+4. Klicka på **Kontrollera igen** när du har rättat. Du står kvar på samma ställe i listan.
 
 Kontrollen körs också automatiskt när du avslutar redigeringen. Resultatet visas då i meddelandefältet.
 
-<!-- BILD: kontrollera-planen.png | Panelen Kontrollera planen med fel, varningar och att fylla i -->
+<!-- BILD: kontrollera-planen.png | Panelen Kontrollera planen med rutorna NGP-kontroll och Topologikontroll -->
 
 ### Byt till rätt variant
 
@@ -61,27 +66,13 @@ Bland annat:
 
 Alla regler finns i [Regler från Lantmäteriets vägledning](../ngp-regler.md).
 
-## Planens bestämmelser
-
-**Planens bestämmelser** listar alla bestämmelser i planen, i samma ordning som i teckenförklaringen, med antalet ytor,
-linjer och punkter som har dem. Det är bra vid granskning.
-
-- **Klicka på en rad**, till exempel *e1*, så markeras alla ytor som har bestämmelsen och kartan zoomar till dem.
-- Överst står det som **saknar bestämmelse**.
-- **Sök** på beteckning eller text i fältet överst.
-- Listan följer planen medan du redigerar.
-
 ## Topologikontroll
 
 Två gränser som nästan, men inte exakt, ligger på varandra ritas båda. Då kan en gräns se olika tjock ut på olika
 ställen. Topologikontrollen hittar sådant och föreslår rättningar.
 
-Topologikontrollen ligger som en **panel i nederkant** av QGIS, så att kartan syns ovanför den. Den kan vara öppen **medan du
-redigerar** och läser då också det du ritat men ännu inte sparat. Ändrar du planen efter kontrollen står det på knappen
-*Kontrollera igen*, och klickar du på den läses listan om. Panelen stängs med korset i hörnet och kan flyttas som andra
-paneler i QGIS (till exempel till sidan).
-
-1. Klicka på **Topologikontroll** (brytpunkter med en cirkel). Knappen är tillgänglig så snart planområdet är ritat.
+1. Klicka på **Kontrollera planen**. Knappen är tillgänglig så snart planområdet är ritat. Topologikontrollen är den
+   högra rutan.
 2. Välj **tolerans**. Förvalet är 10 cm, som reglerna räknar med. Större avstånd ses som avsiktliga och lämnas orörda.
 3. Gå igenom listan. Den har tre avsnitt (se nedan). **Markerar du en rad** ritas dess ändringar direkt i kartan: en
    röd ring där brytpunkten ligger nu, en grön där den hamnar och en linje mellan dem. Ringarna har fast storlek, så att
@@ -92,7 +83,7 @@ paneler i QGIS (till exempel till sidan).
 6. Spara genom att avsluta redigeringen. Ändringarna görs i redigeringsbufferten (och redigeringen startas om den inte
    pågår), så de går att ångra tills du sparar.
 
-<!-- BILD: topologikontroll.png | Panelen Topologikontroll med förslag och Visa i kartan -->
+<!-- BILD: topologikontroll.png | Rutan Topologikontroll med förslag och Visa i kartan -->
 
 ### De tre avsnitten
 
@@ -122,7 +113,7 @@ ett ångra-steg per lager.
 
 ### Täckning och överlapp
 
-Under rubriken *Kräver ditt beslut* visas avvikelserna om täckning och överlapp. De är samma kontroller som i *Kontrollera planen*:
+Under rubriken *Kräver ditt beslut* visas avvikelserna om täckning och överlapp. De är samma kontroller som i rutan *NGP-kontroll*:
 
 - **Planområdet saknar användning** (fel). Knappen *Fyll återstoden med en användningsyta* fyller det som saknas, på
   samma sätt som *Fyll användning*. *Visa i kartan* markerar exakt den del som saknar användning.
@@ -133,7 +124,7 @@ Under rubriken *Kräver ditt beslut* visas avvikelserna om täckning och överla
   en ritning har lämnat efter sig. Den innehåller ingen information. Knappen **Ta bort tomma ytor** tar bort dem (ett
   ångra-steg per lager). Ytorna räknas inte med bland förslagen om att flytta brytpunkter.
 
-Att en yta saknar bestämmelse, eller att kvartersmark saknar egenskapsområden, visas inte här utan i *Kontrollera planen*.
+Att en yta saknar bestämmelse, eller att kvartersmark saknar egenskapsområden, visas bara i rutan *NGP-kontroll*.
 
 ### Det som förhindras redan när du ritar
 

@@ -569,33 +569,16 @@ class LivePlanTests(GuiCase):
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
 class DialogTests(GuiCase):
-    def make(self, issues, controller=None):
+    def make(self, issues):
         self.calls, self.shown = [], []
 
         def run():
             self.calls.append(1)
             return list(issues)
 
-        dialog = ValidationPanel(run, self.shown.append, controller=controller)
+        dialog = ValidationPanel(run, self.shown.append)
         self.addCleanup(dialog.deleteLater)
         return dialog
-
-    def test_no_plan_switcher_with_only_one_plan_loaded(self):
-        dialog = self.make([], controller=self.controller)
-        self.assertIs(dialog.layout().itemAt(0).layout(), dialog.top_row, "ingen växlarrad när det bara finns en")
-
-    def test_switching_the_active_plan_reruns_the_check_for_the_new_one(self):
-        from qgis.core import QgsProject
-        from qgis.PyQt.QtWidgets import QComboBox
-        from rita_detaljplan.core.project import create_plan_project, find_plan_group, load_plan
-        other_gpkg, _ = create_plan_project(self.dir, "annan_plan", "Eskilstuna", "0482", 3006)
-        load_plan(other_gpkg, QgsProject.instance())  # blir aktiv
-        dialog = self.make(self.ISSUES, controller=self.controller)
-        self.assertEqual(self.calls, [1])
-        combo = dialog.layout().itemAt(0).widget().findChild(QComboBox)
-        combo.setCurrentIndex(combo.findText("plan"))
-        self.assertEqual(find_plan_group(QgsProject.instance()).name(), "plan")
-        self.assertEqual(self.calls, [1, 1], "kontrollen kördes om efter bytet")
 
     ISSUES = [Issue("fel", "DP-0002", "Planområdet saknar användning.", "detaljplan", 1),
               Issue("varning", "DP-Krav-0014", "Ytan är smal.", "egenskap_yta", 2),
@@ -689,25 +672,25 @@ class ToolBarValidationTests(GuiCase):
         self.draw("detaljplan", PLAN)
         pump(.1)
         self.toolbar.act_validate.trigger()
-        self.addCleanup(self.toolbar.close_panels)
+        self.addCleanup(self.toolbar.close_panel)
         pump()
-        return self.toolbar._validation_panel
+        return self.toolbar.check_panel.validation
 
     def test_validate_opens_a_panel_that_does_not_block_the_map(self):
         panel = self.open_panel()
-        dock = self.toolbar._validation_dock
-        self.assertIs(dock.widget(), panel)
-        self.assertIs(self.iface.addTabifiedDockWidget.call_args.args[1], dock)
+        dock = self.toolbar.check_dock
+        self.assertIs(dock.widget(), self.toolbar.check_panel)
+        self.assertIs(self.iface.addDockWidget.call_args.args[1], dock)
         self.assertIn("DP-0002", [i.code for i in panel.issues])
         self.toolbar.validate()
-        self.assertIs(self.toolbar._validation_panel, panel, "samma panel läses om")
+        self.assertIs(self.toolbar.check_panel.validation, panel, "samma panel läses om")
 
     def test_the_panel_says_when_the_plan_has_changed_and_is_read_again_when_it_is_saved(self):
         panel = self.open_panel()
-        self.assertEqual(panel.btn_again.text(), "Kontrollera igen")
+        self.assertEqual(self.toolbar.check_panel.btn_again.text(), "Kontrollera igen")
         self.draw("anvandning_yta", LEFT)
         pump()
-        self.assertIn("planen har ändrats", panel.btn_again.text())
+        self.assertIn("planen har ändrats", self.toolbar.check_panel.btn_again.text())
         with mock.patch.object(self.toolbar, "_ask_save", return_value=QMessageBox.StandardButton.Save):
             self.toolbar.stop()
         self.assertEqual(self.layers["anvandning_yta"].featureCount(), 1)
