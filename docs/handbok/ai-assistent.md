@@ -7,17 +7,19 @@ Du använder ditt vanliga Claude-konto. Kopplingen använder MCP, ett öppet sä
 
 1. Installera Claude-appen från [claude.com/download](https://claude.com/download) och logga in.
 2. Öppna planen i QGIS och klicka på **AI-assistent** (stjärnorna) i verktygsfältet. En panel öppnas på kartan.
-3. Klicka på **Installera i Claude**. Claude-appen frågar om tillägget Rita Detaljplan ska installeras: svara ja.
+3. Klicka på **Installera**. Claude-appen frågar om tillägget Rita Detaljplan ska installeras: svara ja.
 
 Pluginet letar upp Claude-appen själv och lägger tillägget, `rita-detaljplan.mcpb`, i Hämtade filer. Kommer ingen fråga
 installerar du det för hand: öppna **Inställningar → Tillägg** (*Settings → Extensions*) i Claude-appen och dra dit filen, eller
 välj **Avancerade inställningar → Installera tillägg** (*Advanced settings → Install Extension*).
 
 När Claude-appen är igång och tillägget fungerar lyser punkten i panelen och stjärnorna i verktygsfältet
-**grönt**: *Claude är ansluten*. Är punkten grå och stjärnorna vita är Claude-appen inte igång eller
-tillägget inte installerat.
+**grönt**: *Claude är ansluten*. Då försvinner knapparna Koppla upp och Installera.
 
-Ibland behöver tillägget uppdateras. Då säger panelen till, och du klickar på **Installera i Claude** igen.
+Nästa gång räcker det att öppna panelen. Är Claude-appen inte igång klickar du på **Koppla upp**, som startar den. Säger panelen
+att Claude inte svarade: avsluta Claude-appen helt och klicka på Koppla upp igen. Hjälper inte det klickar du på Installera.
+
+Ibland behöver tillägget uppdateras. Då säger panelen till och knappen **Installera** visas igen.
 
 ## Rita
 

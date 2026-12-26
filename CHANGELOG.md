@@ -10,7 +10,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Du skriver i Claude-appen på datorn, med ditt vanliga Claude-konto, och ytorna och bestämmelserna läggs i planen i QGIS.
   - Panelen **AI-assistent** på kartan öppnar kopplingen, visar vad som görs och kan ångra hela omgången. Stjärnorna på
     knappen och en punkt i panelen blir gröna när Claude är ansluten.
-  - **Installera i Claude** letar upp Claude-appen och lägger tillägget i Hämtade filer, med steg att följa om appen inte frågar.
+  - **Installera** lägger till Rita Detaljplan i Claude-appen, en gång. **Koppla upp** startar appen när den inte är igång. Knapparna
+    försvinner när Claude är ansluten.
   - Samma regler gäller som när du ritar själv. Claude kan inte spara, leverera eller ta bort det du ritat.
   - Planens innehåll skickas till Anthropic när Claude läser planen, och bara medan panelen är öppen.
 

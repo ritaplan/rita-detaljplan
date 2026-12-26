@@ -138,7 +138,7 @@ NODE = shutil.which("node")
 
 
 class InstallTests(AiCase):
-    """Knappen Installera i Claude: filen hamnar i Hämtade filer och stegen för hand står alltid i panelen."""
+    """Knappen Installera: filen hamnar i Hämtade filer och stegen för hand står alltid i panelen."""
 
     def test_install_leaves_the_file_and_the_steps(self):
         panel = AssistantPanel(self.canvas, self.tools, self.toolbar.history, self.toolbar._plan_key, lambda: False, "x")
@@ -260,6 +260,32 @@ class ServerTests(AiCase):
         self.assertNotEqual(self.panel.lamp.styleSheet(), green)
         self.assertNotIn(OTHER_VERSION, self.panel.log.toPlainText())
 
+    def test_the_buttons_for_connecting_are_there_until_claude_is(self):
+        connect, install = self.panel.connect_button, self.panel.install_button
+
+        def shown():
+            return connect.isVisibleTo(self.panel), install.isVisibleTo(self.panel)
+
+        self.assertEqual(shown(), (True, True))
+        with mock.patch.object(claude_app, "start", return_value=False):
+            self.panel.connect_up()
+        self.assertIn("hittades inte", self.panel.log.toPlainText())
+        with mock.patch.object(claude_app, "start", return_value=True):
+            self.panel.connect_up()
+            self.assertFalse(connect.isEnabled())
+            self.panel._patience.timeout.emit()
+            self.assertTrue(connect.isEnabled())
+            self.assertIn("svarade inte", self.panel.log.toPlainText())
+            self.panel.connect_up()
+        self.panel.server.present.emit("Claude", False)
+        self.assertEqual(shown(), (False, False))
+        self.assertFalse(self.panel._patience.isActive())
+        self.panel.server.present.emit("Claude", True)
+        self.assertEqual(shown(), (False, True), "ett gammalt tillägg går att installera om")
+        self.panel.server.present.emit("", False)
+        self.assertEqual(shown(), (True, True))
+        self.assertTrue(connect.isEnabled())
+
     def test_the_map_cursor_is_not_used_over_the_panel(self):
         self.canvas.setCursor(Qt.CursorShape.OpenHandCursor)
         for widget in (self.panel, self.panel.status, self.panel.log, self.panel.log.viewport(), self.panel.install_button):
@@ -317,8 +343,11 @@ class ClaudeAppTests(unittest.TestCase):
             folder = Path(tmp)
             self._windows(folder, [])
             self.assertFalse(claude_app.open_bundle(folder / "x.mcpb"))
+            self.assertFalse(claude_app.start())
             program = self._program(folder / "AnthropicClaude" / "app-1.2.3")
-            self.assertEqual(claude_app.find(), program)
+            with mock.patch.object(claude_app.QProcess, "startDetached", return_value=(True, 1)) as start:
+                self.assertTrue(claude_app.start())
+            self.assertEqual(start.call_args.args, (str(program), []))
 
 
 class BundleTests(AiCase):

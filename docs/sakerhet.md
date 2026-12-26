@@ -35,7 +35,7 @@ låst med en kontrollsumma, de övriga delarna inte), och skickar inga filer vid
 | Fråga | Svar |
 | --- | --- |
 | Skickas data ut från datorn? | När användaren väljer det: hämta Boverkets planbestämmelsekatalog, leverera en plan till Lantmäteriet (eller en adress användaren skrivit in) eller kontrollera anslutningen. **Automatiskt i ett fall:** har användaren ställt in en nyckel för NGP frågar databashanteraren, när den öppnas, Lantmäteriets Sök-API om planerna finns där. Då skickas planernas objektidentiteter och kommunkoder. **AI-assistenten** (valfri): medan dess panel är öppen kan Claude-appen på samma dator läsa planen, och skickar då innehållet till Anthropic. Ingen telemetri, inga analysverktyg, inga uppdateringskontroller i pluginet. |
-| Vilka rättigheter behövs? | Inga särskilda. Pluginet körs i QGIS med den inloggade användarens rättigheter. Det installerar inget och ändrar inga systeminställningar. Det startar inga program, förutom att webbläsaren eller filhanteraren öppnas när användaren klickar på en länk (hemsidan, en sparad fil eller mapp), och att Claude-appen öppnas med tillägget när användaren klickar på Installera i Claude. På Windows letas appen upp i registret (bara läsning) och startas direkt med Qt:s `QProcess` (`core/claude_app.py`). |
+| Vilka rättigheter behövs? | Inga särskilda. Pluginet körs i QGIS med den inloggade användarens rättigheter. Det installerar inget och ändrar inga systeminställningar. Det startar inga program, förutom att webbläsaren eller filhanteraren öppnas när användaren klickar på en länk (hemsidan, en sparad fil eller mapp), och att Claude-appen startas när användaren klickar på Koppla upp eller Installera i panelen AI-assistent. På Windows letas appen upp i registret (bara läsning) och startas direkt med Qt:s `QProcess` (`core/claude_app.py`). |
 | Körs kod som hämtats utifrån? | Nej. Koden använder inte `eval`, `exec`, `subprocess`, `pickle` eller liknande. |
 | Vilka beroenden finns? | Bara QGIS (med dess Python, Qt och GDAL). Se materiallistan (SBOM) som följer med varje release. |
 | Var lagras lösenord och nycklar? | I QGIS autentiseringsdatabas, aldrig av pluginet. Databaslösenord hanteras av QGIS egna anslutningar. |
@@ -117,7 +117,7 @@ Pluginet skriver:
 - en taggad Word-fil, en CSV-översikt och en utbytesfil från taggningsprogrammet, på den plats användaren väljer
   (originalfilen skrivs inte över),
 - arkivpaket (en ny mapp med kopior och metadata) under en mapp användaren väljer,
-- tillägget `rita-detaljplan.mcpb` i Hämtade filer när användaren klickar på Installera i Claude (en tidigare fil med samma
+- tillägget `rita-detaljplan.mcpb` i Hämtade filer när användaren klickar på Installera (en tidigare fil med samma
   namn ersätts),
 - inställningar via `QgsSettings` (det fristående taggningsprogrammet använder Qts `QSettings` under namnet *Planbeskrivning*).
 
