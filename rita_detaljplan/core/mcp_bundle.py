@@ -3,6 +3,7 @@
 Filen byggs när användaren klickar på Installera, ur samma lista som pluginet använder, så att de alltid stämmer överens."""
 from __future__ import annotations
 
+import hashlib
 import json
 import zipfile
 from pathlib import Path
@@ -18,6 +19,13 @@ def plugin_version() -> str:
         if line.startswith("version="):
             return line.partition("=")[2].strip()
     raise ValueError("Versionen saknas i metadata.txt.")
+
+
+def fingerprint() -> str:
+    """Ändras bara när tillägget gör det, så att användaren inte behöver installera om det för varje ny version av pluginet."""
+    content = json.dumps([INSTRUCTIONS, TOOLS], ensure_ascii=False).encode("utf-8")
+    script = (PLUGIN / "mcp" / "index.js").read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(content + script).hexdigest()[:12]
 
 
 def manifest() -> dict:
@@ -38,7 +46,7 @@ def manifest() -> dict:
 def build(folder: Path) -> Path:
     """Skriver tillägget i mappen och returnerar filen."""
     target = Path(folder) / FILE_NAME
-    listing = {"version": plugin_version(), "instructions": INSTRUCTIONS, "tools": TOOLS}
+    listing = {"version": plugin_version(), "build": fingerprint(), "instructions": INSTRUCTIONS, "tools": TOOLS}
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("manifest.json", json.dumps(manifest(), ensure_ascii=False, indent=2))
         bundle.writestr("tools.json", json.dumps(listing, ensure_ascii=False, indent=2))

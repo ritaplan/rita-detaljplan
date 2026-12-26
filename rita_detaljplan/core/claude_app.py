@@ -56,20 +56,10 @@ def find() -> Optional[Path]:
     return None
 
 
-def _start(program: Path, arguments: list) -> bool:
-    started, _pid = QProcess.startDetached(str(program), arguments)
-    return started
-
-
 def open_bundle(bundle: Path) -> bool:
     """Startar Claude-appen med tillägget. False om appen inte hittades eller inte gick att starta."""
     program = find()
-    return program is not None and _start(program, [str(bundle)])
-
-
-def show_in_folder(bundle: Path) -> bool:
-    """Visar filen markerad i Utforskaren, så att den går att dra till Claude."""
-    if sys.platform != "win32":
+    if program is None:
         return False
-    explorer = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "explorer.exe"
-    return _start(explorer, ["/select,", str(bundle)])
+    started, _pid = QProcess.startDetached(str(program), [str(bundle)])
+    return started

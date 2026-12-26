@@ -20,11 +20,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_case import INSIDE, LEFT, PLAN, RIGHT, pump  # noqa: E402
 from test_toolbar import GuiCase  # noqa: E402
 
+from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from rita_detaljplan.core import claude_app  # noqa: E402
 from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E402
-from rita_detaljplan.core.mcp_bundle import build, plugin_version  # noqa: E402
+from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
 from rita_detaljplan.core.mcp_server import ToolServer  # noqa: E402
+from rita_detaljplan.gui import theme  # noqa: E402
 from rita_detaljplan.gui.assistant_panel import OTHER_VERSION, AssistantPanel  # noqa: E402
 from rita_detaljplan.gui.plan_toolbar import PlanToolBar  # noqa: E402
 
@@ -145,14 +147,12 @@ class InstallTests(AiCase):
         for found in (True, False):
             with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "platform", "win32"), \
                     mock.patch("rita_detaljplan.gui.assistant_panel.QStandardPaths.writableLocation", return_value=tmp), \
-                    mock.patch.object(claude_app, "open_bundle", return_value=found) as opened, \
-                    mock.patch.object(claude_app, "show_in_folder") as shown:
+                    mock.patch.object(claude_app, "open_bundle", return_value=found) as opened:
                 panel.log.clear()
                 panel.install()
                 bundle = Path(tmp) / "rita-detaljplan.mcpb"
                 self.assertTrue(bundle.is_file())
                 opened.assert_called_once_with(bundle)
-                shown.assert_called_once_with(bundle)
                 text = panel.log.toPlainText()
                 self.assertEqual("hittades inte" in text, not found)
                 self.assertIn("Hämtade filer", text)
@@ -186,7 +186,7 @@ class ServerTests(AiCase):
         return json.loads(answer) if answer else None
 
     def call(self, tool, **data):
-        return self.send(json.dumps({"version": plugin_version(), "client": "Claude", "tool": tool,
+        return self.send(json.dumps({"build": fingerprint(), "client": "Claude", "tool": tool,
                                      "arguments": data}).encode() + b"\n")
 
     def half(self):
@@ -239,13 +239,39 @@ class ServerTests(AiCase):
         self.panel.start()
         self.assertFalse(self.call("las_planen")["error"])
 
+    def test_the_lamp_is_green_while_claude_is_there(self):
+        green = theme.text_style("good")
+        self.assertNotEqual(self.panel.lamp.styleSheet(), green)
+        sockets = []
+        for name in ("claude-ai", "Claude"):
+            sockets.append(QLocalSocket())
+            sockets[-1].connectToServer(self.channel)
+            sockets[-1].waitForConnected(500)
+            sockets[-1].write(json.dumps({"build": fingerprint(), "client": name, "hello": True}).encode() + b"\n")
+        self.settle()
+        self.assertEqual(self.panel.lamp.styleSheet(), green)
+        self.assertEqual(self.panel.status.text(), "Claude är ansluten.")
+        self.assertFalse(self.call("las_planen")["error"], "hälsningen är inte i vägen för anropen")
+        sockets[0].abort()
+        self.settle()
+        self.assertEqual(self.panel.lamp.styleSheet(), green, "ett annat fönster är kvar")
+        sockets[1].abort()
+        self.settle()
+        self.assertNotEqual(self.panel.lamp.styleSheet(), green)
+        self.assertNotIn(OTHER_VERSION, self.panel.log.toPlainText())
+
+    def test_the_map_cursor_is_not_used_over_the_panel(self):
+        self.canvas.setCursor(Qt.CursorShape.OpenHandCursor)
+        for widget in (self.panel, self.panel.status, self.panel.log, self.panel.log.viewport(), self.panel.install_button):
+            self.assertEqual(widget.cursor().shape(), Qt.CursorShape.ArrowCursor)
+
     def test_a_second_window_does_not_take_over_the_channel(self):
         self.assertIn("annat QGIS-fönster", ToolServer(self.tools, self.channel).open())
         self.assertFalse(self.call("las_planen")["error"])
 
     def test_an_old_extension_is_pointed_out_once(self):
         for _ in range(2):
-            self.send(b'{"version": "0.0.1", "tool": "las_planen"}\n')
+            self.send(b'{"build": "0", "tool": "las_planen"}\n')
         self.assertEqual(self.panel.log.toPlainText().count(OTHER_VERSION), 1)
 
 
@@ -308,9 +334,16 @@ class BundleTests(AiCase):
         with mock.patch("rita_detaljplan.core.mcp_server.channel_name", return_value=f"rita-{uuid.uuid4().hex[:12]}"):
             self.toolbar.toggle_assistant()
         self.assertTrue(self.toolbar.assistant.server.listening)
+        off = self.toolbar.act_ai.icon().cacheKey()
+        self.toolbar.assistant.server.present.emit("Claude", False)
+        self.assertNotEqual(self.toolbar.act_ai.icon().cacheKey(), off)
+        self.assertIn("ansluten", self.toolbar.act_ai.toolTip())
         self.toolbar.toggle_assistant()
         self.assertFalse(self.toolbar.assistant.server.listening)
         self.assertTrue(self.toolbar.assistant.isHidden())
+        self.assertNotIn("ansluten", self.toolbar.act_ai.toolTip())
+        actions = self.toolbar.actions()
+        self.assertTrue(actions[actions.index(self.toolbar.act_ai) - 1].isSeparator())
 
     @unittest.skipUnless(NODE, "Node behövs (följer med Claude-appen)")
     def test_the_bridge_reaches_the_plan(self):
@@ -342,12 +375,16 @@ class BundleTests(AiCase):
         self.assertIn("AI-assistent", closed[3]["result"]["content"][0]["text"])
         self.assertTrue(closed[3]["result"]["isError"])
         self.assertEqual(server.open(), "")
+        greetings = []
+        server.present.connect(lambda *greeting: greetings.append(greeting))
         got = ask({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "x"}}},
                   {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list"}, read)
         self.assertEqual(got[1]["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual(got[2]["result"]["tools"], TOOLS)
         self.assertIn("Planområde 10000.0 m2", got[3]["result"]["content"][0]["text"])
         self.assertFalse(got[3]["result"]["isError"])
+        self.settle()
+        self.assertEqual(greetings, [("x", False), ("", False)], "ansluten medan appen är igång, sedan inte")
 
 
 if __name__ == "__main__":

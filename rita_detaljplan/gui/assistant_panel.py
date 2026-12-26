@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import QEvent, QStandardPaths, Qt, QUrl
+from qgis.PyQt.QtCore import QEvent, QStandardPaths, Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QTextBrowser, QToolButton, QVBoxLayout
 
@@ -20,11 +20,11 @@ from .richtext import esc, plain
 
 WIDTH, HEIGHT, MARGIN = 320, 260, 14
 PAUSE = 120  # sekunder utan anrop innan nästa ändring räknas som en ny omgång, som ångras för sig
-WAITING = "Öppen. Väntar på Claude."
+WAITING = "Väntar på Claude. Är Claude-appen igång med tillägget installerat?"
 HELP = ("Skriv i Claude-appen vad som ska ritas, till exempel \"Läs planen i QGIS och lägg prickmark 4,5 meter från gränsen på den "
         "markerade ytan\". Klicka först på pennan. Första gången: klicka på Installera i Claude.")
 PRIVACY = "Planens ytor och bestämmelser, även hjälplagren, skickas till Claude när Claude läser planen."
-OTHER_VERSION = "Tillägget i Claude har en annan version än pluginet. Klicka på Installera i Claude igen."
+OTHER_VERSION = "Tillägget i Claude behöver uppdateras. Klicka på Installera i Claude igen."
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
 ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i katalogen", "rita": "Ritade",
@@ -33,6 +33,8 @@ ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i kataloge
 
 
 class AssistantPanel(QFrame):
+    connected = pyqtSignal(bool)  # Claude är ansluten: knappen i verktygsfältet byter färg
+
     def __init__(self, canvas, tools: PlanTools, history: UndoHistory, plan_key: Callable[[], Optional[str]],
                  undo: Callable[[], bool], channel: str = ""):
         super().__init__(canvas)
@@ -45,6 +47,7 @@ class AssistantPanel(QFrame):
         self.setAutoFillBackground(True)
         self.setStyleSheet("#DetaljplanAssistantPanel { background-color: palette(window); "
                            "border: 1px solid rgba(0, 0, 0, 90); border-radius: 6px; }")
+        self.setCursor(Qt.CursorShape.ArrowCursor)  # annars ärvs kartans hand eller hårkors
         self.close_button = QToolButton()
         self.close_button.setText("✕")
         self.close_button.setAutoRaise(True)
@@ -55,11 +58,20 @@ class AssistantPanel(QFrame):
         top.addWidget(self.close_button)
         self.status = plain(QLabel())
         self.status.setWordWrap(True)
+        self.lamp = QLabel("●")  # grön när Claude är ansluten; texten bredvid säger samma sak
+        font = self.lamp.font()
+        font.setPointSizeF(font.pointSizeF() * 1.5)
+        self.lamp.setFont(font)
+        self.lamp.setFixedHeight(self.status.fontMetrics().height())  # i höjd med textens första rad
+        state = QHBoxLayout()
+        state.addWidget(self.lamp, 0, Qt.AlignmentFlag.AlignTop)
+        state.addWidget(self.status, 1)
         self.log = QTextBrowser()
         self.log.setOpenLinks(False)
+        self.log.viewport().setCursor(Qt.CursorShape.ArrowCursor)
         self.install_button = QPushButton("Installera i Claude")
         self.install_button.setToolTip("Letar upp Claude-appen och öppnar tillägget där. Filen läggs i Hämtade filer. Behövs en gång, och "
-                                       "igen när pluginet har uppdaterats.")
+                                       "igen när panelen ber om det.")
         self.install_button.clicked.connect(lambda _checked=False: self.install())
         self.undo_button = QPushButton()
         self.undo_button.setToolTip("Tar tillbaka det Claude gjort i den senaste omgången. Knappen Ångra i verktygsfältet tar ett "
@@ -72,13 +84,14 @@ class AssistantPanel(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 8, 10, 10)
         layout.addLayout(top)
-        layout.addWidget(self.status)
+        layout.addLayout(state)
         layout.addWidget(self.log, 1)
         layout.addLayout(bottom)
         self._note(HELP)
         self._note(PRIVACY)
 
         self.server = ToolServer(tools, channel, self)
+        self.server.present.connect(self._show_presence)
         self.server.starting.connect(self._before_call)
         self.server.done.connect(self._after_call)
         history.changed.connect(self._refresh)
@@ -95,6 +108,7 @@ class AssistantPanel(QFrame):
 
     def stop(self) -> None:
         self.server.close()
+        self._set_status(WAITING, "muted")
         self.hide()
 
     def install(self) -> None:
@@ -107,7 +121,6 @@ class AssistantPanel(QFrame):
             return
         if sys.platform == "win32":
             opened = claude_app.open_bundle(bundle)
-            claude_app.show_in_folder(bundle)
         else:
             opened = QDesktopServices.openUrl(QUrl.fromLocalFile(str(bundle)))
         if opened:
@@ -115,6 +128,16 @@ class AssistantPanel(QFrame):
         else:
             self._note("Claude-appen hittades inte. Finns den inte på datorn hämtar du den från claude.com/download.", "warning")
         self._note(MANUAL.format(name=bundle.name))
+
+    def _show_presence(self, client: str, other_version: bool) -> None:
+        self._set_status(f"{client} är ansluten." if client else WAITING, "good" if client else "muted")
+        if other_version:
+            self._warn_version()
+
+    def _warn_version(self) -> None:
+        if not self._warned:
+            self._warned = True
+            self._note(OTHER_VERSION, "warning")
 
     def _before_call(self) -> None:
         self._history.flush()
@@ -131,9 +154,8 @@ class AssistantPanel(QFrame):
         self._set_status(f"{client} är ansluten. Senast {clock}.", "good")
         text = ACTIVITY.get(tool, "Okänt verktyg")
         self._note(f"{clock}  {text}{': gick inte' if failed else ''}", "warning" if failed else "muted")
-        if other_version and not self._warned:
-            self._warned = True
-            self._note(OTHER_VERSION, "warning")
+        if other_version:
+            self._warn_version()
         self._refresh()
 
     # -- ångra omgången -------------------------------------------------------------------------
@@ -162,7 +184,9 @@ class AssistantPanel(QFrame):
     # -- rutan --------------------------------------------------------------------------------
     def _set_status(self, text: str, kind: str) -> None:
         self.status.setText(text)
-        self.status.setStyleSheet(theme.text_style(kind))
+        for label in (self.status, self.lamp):
+            label.setStyleSheet(theme.text_style(kind))
+        self.connected.emit(kind == "good")
 
     def _note(self, text: str, kind: str = "muted") -> None:
         self.log.append(f'<span style="{theme.text_style(kind)}">{esc(text)}</span>')

@@ -106,6 +106,7 @@ START_TIP = "Börja rita planbestämmelser: alla planlager öppnas för redigeri
 STOP_TIP = "Avsluta redigeringen och spara (eller kasta) ändringarna."
 COPY_TIP = ("Kopiera bestämmelser: klicka på en egenskapsyta (eller egenskapslinje) och sedan på ytan som ska få samma "
             "bestämmelser. Verktyget ligger kvar så att du kan kopiera till flera ytor; högerklick eller Esc väljer en ny källa.")
+AI_ON_TIP = "AI-assistent: Claude är ansluten. Klicka för att stänga panelen och kopplingen."
 AI_TIP = ("AI-assistent: låter Claude-appen läsa och rita i planen. Öppnar en panel som visar vad som görs. Claude når planen "
           "bara medan panelen är öppen.")
 ASSIGN_TIP = "Planbestämmelser: klicka på en yta för att tilldela den en eller flera bestämmelser."
@@ -296,6 +297,9 @@ class PlanToolBar(QToolBar):
         self.act_copy.setCheckable(True)
         self.act_copy.setToolTip(COPY_TIP)
         self.addAction(self.act_copy)
+        self.addSeparator()
+
+        self._ai_connected = False
         self.act_ai = QAction(icon("ai.svg"), "AI-assistent", self)
         self.act_ai.setToolTip(AI_TIP)
         self.addAction(self.act_ai)
@@ -619,7 +623,7 @@ class PlanToolBar(QToolBar):
         self._release_if_unusable(self.act_assign, assign_ok)
         copy_ok = assign_ok and has_use  # att kopiera bestämmelser kräver färdiga planobjekt, inte bara hjälpobjekt
         self.act_ai.setEnabled(has_plan)
-        self.act_ai.setToolTip(AI_TIP if has_plan else NO_PLAN)
+        self._show_ai()
         self.act_copy.setEnabled(copy_ok)
         self.act_copy.setToolTip(COPY_TIP if copy_ok else (assign_reason if not assign_ok else
                                                            "Rita planområdet och användningsytor först."))
@@ -998,10 +1002,20 @@ class PlanToolBar(QToolBar):
         if self.assistant is None:
             self.assistant = AssistantPanel(self.iface.mapCanvas(), PlanTools(self.controller, self.catalog_provider),
                                             self.history, self._plan_key, self.undo_actions.undo)
+            self.assistant.connected.connect(self._ai_changed)
         if self.assistant.isHidden():
             self.assistant.start()
         else:
             self.assistant.stop()
+
+    def _ai_changed(self, connected: bool) -> None:
+        if connected != self._ai_connected:
+            self._ai_connected = connected
+            self.act_ai.setIcon(icon("ai-on.svg" if connected else "ai.svg"))
+            self._show_ai()
+
+    def _show_ai(self) -> None:
+        self.act_ai.setToolTip(AI_ON_TIP if self._ai_connected else AI_TIP if self.act_ai.isEnabled() else NO_PLAN)
 
     def close_assistant(self) -> None:
         """Tar bort panelen när pluginet stängs av (den hör till kartduken, inte till verktygsfältet)."""
@@ -1009,6 +1023,7 @@ class PlanToolBar(QToolBar):
             self.assistant.close_down()
             sip.delete(self.assistant)
             self.assistant = None
+            self._ai_changed(False)
 
     def close_panel(self) -> None:
         """Tar bort panelen när pluginet stängs av (den hör till huvudfönstret, inte till verktygsfältet)."""
