@@ -29,7 +29,7 @@ from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
 from rita_detaljplan.core.mcp_server import ToolServer  # noqa: E402
 from rita_detaljplan.gui import theme  # noqa: E402
-from rita_detaljplan.gui.assistant_panel import OTHER_VERSION, AssistantPanel  # noqa: E402
+from rita_detaljplan.gui.assistant_panel import OTHER_VERSION, START_APP, AssistantPanel  # noqa: E402
 from rita_detaljplan.gui.plan_toolbar import PlanToolBar  # noqa: E402
 
 
@@ -325,31 +325,17 @@ class ServerTests(AiCase):
         self.assertNotIn(green, self.panel.lamp.styleSheet())
         self.assertNotIn(OTHER_VERSION, rows(self.panel))
 
-    def test_the_user_chooses_which_app_to_connect(self):
-        connect = self.panel.connect_button.menu()
-        self.assertEqual([a.text() for a in connect.actions()], ["Claude", "ChatGPT"])
-        claude, chatgpt = connect.actions()
-        with mock.patch.object(claude_app, "start", return_value=False):
-            claude.trigger()
-        self.assertIn("Claude-appen hittades inte", rows(self.panel))
-        with mock.patch.object(chatgpt_app, "start", return_value=True):
-            chatgpt.trigger()
-            self.assertEqual(self.panel.status.text(), "Kopplar upp …")
-            self.panel._patience.timeout.emit()
-            self.assertEqual(self.panel.status.text(), "Inte ansluten")
-            self.assertIn("ChatGPT svarade inte", rows(self.panel))
-            self.panel.server.present.emit("Claude", False)
-            chatgpt.trigger()
-            self.assertEqual(self.panel.status.text(), "Claude", "den andra appen är kvar")
-            self.assertTrue(self.panel._patience.isActive())
+    def test_the_panel_says_which_apps_are_connected_and_what_to_do_otherwise(self):
+        self.assertEqual((self.panel.status.text(), self.panel.hint.text()), ("Inte ansluten", START_APP))
+        self.assertEqual([a.text() for a in self.panel.install_button.menu().actions()], ["Claude", "ChatGPT"])
         self.panel.server.present.emit("Claude, ChatGPT", False)
-        self.assertFalse(self.panel._patience.isActive())
-        self.assertEqual(self.panel.status.text(), "Claude och ChatGPT")
-        self.assertFalse(claude.isEnabled() or chatgpt.isEnabled())
+        self.assertEqual((self.panel.status.text(), self.panel.hint.text()), ("Claude och ChatGPT", ""))
         self.panel.server.present.emit("ChatGPT", True)
-        self.assertTrue(claude.isEnabled())
+        self.assertEqual(self.panel.status.text(), "ChatGPT")
         self.assertIn(OTHER_VERSION, rows(self.panel))
-        self.assertTrue(self.panel.connect_button.isVisibleTo(self.panel) and self.panel.install_button.isVisibleTo(self.panel))
+        self.assertTrue(self.panel.install_button.isVisibleTo(self.panel), "behövs när kopplingen ska uppdateras")
+        self.panel.server.present.emit("", False)
+        self.assertEqual(self.panel.hint.text(), START_APP)
 
     def test_the_connection_stays_open_when_the_panel_is_minimized(self):
         self.canvas.resize(900, 600)
@@ -487,11 +473,10 @@ class ClaudeAppTests(unittest.TestCase):
             folder = Path(tmp)
             self._windows(folder, [])
             self.assertFalse(claude_app.open_bundle(folder / "x.mcpb"))
-            self.assertFalse(claude_app.start())
             program = self._program(folder / "AnthropicClaude" / "app-1.2.3")
             with mock.patch.object(claude_app.QProcess, "startDetached", return_value=(True, 1)) as start:
-                self.assertTrue(claude_app.start())
-            self.assertEqual(start.call_args.args, (str(program), []))
+                self.assertTrue(claude_app.open_bundle(folder / "x.mcpb"))
+            self.assertEqual(start.call_args.args, (str(program), [str(folder / "x.mcpb")]))
 
 
 class BundleTests(AiCase):

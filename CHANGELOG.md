@@ -11,7 +11,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Panelen **AI-assistent** på kartan öppnar kopplingen och visar vad som görs och vilken bestämmelse det gäller. Markera en
     ändring i listan för att ångra eller göra om den och dem som hör ihop med den.
   - En grön punkt i panelen visar vilken app som är ansluten. Panelen går att minimera utan att kopplingen stängs.
-  - **Installera** lägger till Rita Detaljplan i Claude eller ChatGPT, en gång. **Koppla upp** startar appen.
+  - **Installera** lägger till Rita Detaljplan i Claude eller ChatGPT, en gång. Sedan ansluter appen själv.
   - Samma regler gäller som när du ritar själv. AI:n kan inte spara, leverera eller ta bort det du ritat.
   - Planens innehåll skickas till Anthropic eller OpenAI när AI:n läser planen, och bara medan panelen är öppen.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable, Hashable, Optional
 
 from qgis.core import QgsApplication
-from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
@@ -42,24 +42,19 @@ STYLE = """
 """
 ICONS = Path(__file__).resolve().parent.parent / "icons"
 WAITING = "Inte ansluten"
-CONNECTING = "Kopplar upp …"
-CONNECT_MS = 20000  # så länge får appen på sig att starta
-CONNECT_TIP = "Koppla upp: startar Claude eller ChatGPT. Appen ansluter sedan själv om tillägget är installerat."
+START_APP = "Starta Claude eller ChatGPT"
 INSTALL_TIP = "Installera kopplingen i Claude eller ChatGPT. Behövs en gång för varje app, och igen när panelen ber om det."
-NO_ANSWER = ("{app} svarade inte. Är kopplingen installerad? Klicka annars på Installera (kugghjulet). Är det redan gjort: avsluta "
-             "{app}-appen helt och klicka på Koppla upp (kontakten) igen.")
-NOT_FOUND = "{app}-appen hittades inte. Finns den inte på datorn hämtar du den från {link}."
-LINKS = {CLAUDE: "claude.com/download", CHATGPT: "chatgpt.com/download"}
+NOT_FOUND = "Claude-appen hittades inte. Finns den inte på datorn hämtar du den från claude.com/download."
 HELP = ("Skriv i Claude eller ChatGPT vad som ska ritas, till exempel \"Läs planen i QGIS och lägg prickmark 4,5 meter från "
-        "gränsen på den markerade ytan\". Klicka först på pennan. Första gången: klicka på Installera (kugghjulet). Sedan räcker det "
-        "med Koppla upp (kontakten).")
+        "gränsen på den markerade ytan\". Klicka först på pennan. Första gången: klicka på Installera (kugghjulet). Sedan "
+        "ansluter appen själv när den är igång och panelen är öppen.")
 PRIVACY = ("Planens ytor och bestämmelser, även hjälplagren, skickas till Anthropic (Claude) eller OpenAI (ChatGPT) när appen "
            "läser planen.")
 OTHER_VERSION = "Kopplingen i AI-appen behöver uppdateras. Klicka på Installera (kugghjulet)."
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
-CHATGPT_DONE = ("Rita Detaljplan är inlagt i ChatGPT-appens inställningar. Avsluta ChatGPT helt om den är igång och klicka på "
-                "Koppla upp (kontakten). Skriv sedan i en Codex-chatt på den här datorn: vanliga chattar når kanske inte QGIS.")
+CHATGPT_DONE = ("Rita Detaljplan är inlagt i ChatGPT-appens inställningar. Avsluta ChatGPT helt om den är igång och starta "
+                "den igen. Skriv sedan i en Codex-chatt på den här datorn: vanliga chattar når kanske inte QGIS.")
 ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i katalogen", "rita": "Ritade",
             "rita_indragen": "Ritade med avstånd till gränsen", "fyll_resten": "Fyllde resten",
             "tilldela": "Tilldelade en bestämmelse", "ta_bort": "Tog bort en egen yta", "kontrollera": "Kontrollerade planen"}
@@ -150,7 +145,6 @@ class AssistantPanel(QFrame):
         self._calling = False  # ett verktyg körs: ändringarna är AI:ns
         self._told = False
         self._apps: list[str] = []  # apparna som är anslutna
-        self._expected = ""  # appen som håller på att startas
         self._warned = False
         self.setObjectName("DetaljplanAssistantPanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -195,14 +189,14 @@ class AssistantPanel(QFrame):
         self.log.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.log.viewport().setCursor(Qt.CursorShape.ArrowCursor)
         self.log.itemSelectionChanged.connect(self._refresh)
-        self.connect_button = self._app_button("connect.svg", "Koppla upp", CONNECT_TIP, self.connect_up)
         self.install_button = self._app_button("install.svg", "Installera", INSTALL_TIP, self.install)
         self.undo_button = self._button("undo.svg", "Ångra", self.undo)
         self.redo_button = self._button("redo.svg", "Gör om", self.redo)
         bottom = QHBoxLayout()
-        bottom.addWidget(self.connect_button)
         bottom.addWidget(self.install_button)
-        bottom.addStretch(1)
+        self.hint = QLabel(START_APP)  # bara när ingen app är ansluten
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        bottom.addWidget(self.hint, 1)
         bottom.addWidget(self.undo_button)
         bottom.addWidget(self.redo_button)
         layout = QVBoxLayout(self)
@@ -219,10 +213,6 @@ class AssistantPanel(QFrame):
         layout.addWidget(self.body, 1)
         self._hidden_when_small = (title, self.lamp, self.status, self.minimize_button, self.close_button, self.body)
         self.minimize(False)
-        self._patience = QTimer(self)
-        self._patience.setSingleShot(True)
-        self._patience.setInterval(CONNECT_MS)
-        self._patience.timeout.connect(self._no_answer)
         self._note(HELP)
         self._note(PRIVACY)
 
@@ -285,20 +275,8 @@ class AssistantPanel(QFrame):
 
     def stop(self) -> None:
         self.server.close()
-        self._patience.stop()
         self._show_apps([])
         self.hide()
-
-    def connect_up(self, app: str) -> None:
-        if not self._open():
-            return
-        if not (claude_app if app == CLAUDE else chatgpt_app).start():
-            self._note(NOT_FOUND.format(app=app, link=LINKS[app]), "warning")
-            return
-        self._expected = app
-        self._patience.start()
-        if not self._apps:
-            self._set_status(CONNECTING, "muted")
 
     def _open(self) -> bool:
         problem = self.server.open()
@@ -306,10 +284,6 @@ class AssistantPanel(QFrame):
             self._set_status(WAITING, "error", problem)
             self._note(problem, "error")
         return not problem
-
-    def _no_answer(self) -> None:
-        self._show_apps(self._apps)
-        self._note(NO_ANSWER.format(app=self._expected), "warning")
 
     def install(self, app: str) -> None:
         if app == CLAUDE:
@@ -337,7 +311,7 @@ class AssistantPanel(QFrame):
         if opened:
             self._note("Claude-appen öppnas. Frågar den om Rita Detaljplan ska installeras: svara ja.")
         else:
-            self._note(NOT_FOUND.format(app=CLAUDE, link=LINKS[CLAUDE]), "warning")
+            self._note(NOT_FOUND, "warning")
         self._note(MANUAL.format(name=bundle.name))
 
     def _show_presence(self, clients: str, other_version: bool) -> None:
@@ -347,16 +321,11 @@ class AssistantPanel(QFrame):
 
     def _show_apps(self, apps: list[str]) -> None:
         self._apps = apps
-        if self._expected in apps:
-            self._patience.stop()
         if apps:
             names = " och ".join(apps)
             self._set_status(names, "good", f"{names} är {'anslutna' if len(apps) > 1 else 'ansluten'}.")
         else:
-            self._set_status(WAITING, "muted")
-        for action, app in zip(self.connect_button.menu().actions(), (CLAUDE, CHATGPT)):
-            action.setEnabled(app not in apps)
-            action.setText(f"{app} (ansluten)" if app in apps else app)
+            self._set_status(WAITING, "muted", f"{START_APP}.")
 
     def _warn_version(self) -> None:
         if not self._warned:
@@ -500,6 +469,8 @@ class AssistantPanel(QFrame):
         self.status.setToolTip(detail)
         self.status.setStyleSheet(theme.text_style(kind))
         self.lamp.setStyleSheet(f"background-color: {theme.colour(kind)}; border-radius: {LAMP // 2}px;")
+        self.hint.setText("" if kind == "good" else START_APP)
+        self.hint.setStyleSheet(theme.text_style("muted"))
         self._show_tip()
         self.connected.emit(kind == "good")
 

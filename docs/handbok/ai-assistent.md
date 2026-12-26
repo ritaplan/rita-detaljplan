@@ -21,16 +21,16 @@ Installera tillägg** (*Advanced settings → Install Extension*).
    äldre appen *ChatGPT Classic* går inte att använda.
 2. Klicka på **Installera** (kugghjulet) i panelen och välj ChatGPT. Pluginet skriver in Rita Detaljplan i appens inställningsfil,
    `.codex/config.toml` i din hemmapp. Resten av filen ändras inte, och originalet sparas bredvid.
-3. Avsluta ChatGPT-appen helt och klicka på **Koppla upp**.
+3. Avsluta ChatGPT-appen helt och starta den igen.
 4. Skriv i en **Codex**-chatt på den egna datorn. Vanliga chattar, webben och mobilen når kanske inte QGIS.
 
-## Koppla upp
+## Anslut
 
 När appen är igång och når QGIS blir punkten i panelen **grön**, och appens namn står bredvid. Annars är den grå.
 ChatGPT ansluter först när en Codex-chatt öppnas.
 
-Nästa gång räcker det att öppna panelen. Är appen inte igång klickar du på **Koppla upp** (kontakten), som startar den. Säger
-panelen att appen inte svarade: avsluta den helt och klicka på Koppla upp igen. Hjälper inte det klickar du på Installera.
+Nästa gång räcker det att ha panelen öppen och appen igång: då ansluter den själv, oavsett vilken du öppnar först. Gör den inte
+det, avsluta appen helt och starta den igen. Hjälper inte det klickar du på **Installera** igen.
 
 Ibland behöver kopplingen uppdateras, till exempel när QGIS har uppdaterats. Då säger panelen till, och du klickar på
 **Installera** igen.

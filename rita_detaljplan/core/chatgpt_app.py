@@ -12,9 +12,6 @@ import sys
 import tomllib
 from pathlib import Path
 
-from qgis.PyQt.QtCore import QUrl
-from qgis.PyQt.QtGui import QDesktopServices
-
 from .mcp_bundle import PLUGIN, fingerprint, listing
 
 NAME = "rita-detaljplan"
@@ -109,8 +106,3 @@ def needs_update() -> bool:
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return False
     return build != fingerprint(SCRIPT) or not Path(entry["command"]).is_file()
-
-
-def start() -> bool:
-    """Öppnar en ny lokal chatt i ChatGPT-appen. False om appen inte finns."""
-    return QDesktopServices.openUrl(QUrl("codex://threads/new"))

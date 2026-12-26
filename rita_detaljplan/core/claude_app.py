@@ -1,4 +1,4 @@
-"""Startar Claude-appen, och hittar den på Windows för att öppna tillägget i den.
+"""Hittar Claude-appen på Windows och öppnar tillägget i den.
 
 Dagens installation av Claude på Windows är ett apppaket som inte alltid kopplar sig till ``.mcpb``-filer. Då vet Windows inte
 vad filen ska öppnas med, så programmet letas upp här och får filen direkt."""
@@ -54,14 +54,6 @@ def find() -> Optional[Path]:
         except OSError:
             continue
     return None
-
-
-def start() -> bool:
-    """Startar Claude-appen, eller tar fram dess fönster. False om appen inte hittades eller inte gick att starta."""
-    if sys.platform == "darwin":
-        return QProcess.startDetached("/usr/bin/open", ["-a", "Claude"])[0]
-    program = find()
-    return program is not None and QProcess.startDetached(str(program), [])[0]
 
 
 def open_bundle(bundle: Path) -> bool:
