@@ -14,12 +14,12 @@ installerar du det för hand: öppna **Inställningar → Tillägg** (*Settings 
 välj **Avancerade inställningar → Installera tillägg** (*Advanced settings → Install Extension*).
 
 När Claude-appen är igång och tillägget fungerar lyser punkten i panelen och stjärnorna i verktygsfältet
-**grönt**: *Claude är ansluten*. Då försvinner knapparna Koppla upp och Installera.
+**grönt**: *Ansluten*, och Koppla upp är inaktiv. Annars är de gråa.
 
 Nästa gång räcker det att öppna panelen. Är Claude-appen inte igång klickar du på **Koppla upp** (kontakten), som startar den. Säger panelen
 att Claude inte svarade: avsluta Claude-appen helt och klicka på Koppla upp igen. Hjälper inte det klickar du på Installera.
 
-Ibland behöver tillägget uppdateras. Då säger panelen till och knappen **Installera** visas igen.
+Ibland behöver tillägget uppdateras. Då säger panelen till, och du klickar på **Installera** igen.
 
 ## Rita
 

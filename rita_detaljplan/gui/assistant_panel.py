@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable, Hashable, Optional
 
 from qgis.PyQt.QtCore import QEvent, QRect, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QPainter, QPalette
+from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
@@ -21,12 +21,12 @@ from . import theme
 from .richtext import plain
 
 WIDTH, HEIGHT, MARGIN = 340, 340, 14
-SMALL_WIDTH = 290  # minimerad: bara rubriken med stjärnorna och läget
 LAMP, SCROLL_WIDTH = 8, 8
 PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslaget
 CLOCK = Qt.ItemDataRole.UserRole
+OPACITY = 0.88  # kartan skymtar igenom, men texten går att läsa
 STYLE = """
-#DetaljplanAssistantPanel { background-color: palette(base); border: 1px solid rgba(128, 128, 128, 110); border-radius: 10px; }
+#DetaljplanAssistantPanel { background-color: BACKGROUND; border: 1px solid rgba(128, 128, 128, 110); border-radius: 10px; }
 #DetaljplanAssistantPanel QListWidget { border: none; background: transparent; }
 #DetaljplanAssistantPanel QToolButton { border: none; border-radius: 6px; padding: 4px; }
 #DetaljplanAssistantPanel QToolButton:hover { background-color: rgba(128, 128, 128, 50); }
@@ -38,8 +38,10 @@ STYLE = """
 #AssistantLine { background-color: rgba(128, 128, 128, 70); }
 """
 ICONS = Path(__file__).resolve().parent.parent / "icons"
-WAITING = "Inte ansluten till Claude."
+CONNECTED = "Ansluten"
+WAITING = "Inte ansluten"
 CONNECTING = "Kopplar upp …"
+CONNECT_TIP = "Koppla upp: startar Claude-appen. Den ansluter sedan själv om tillägget är installerat."
 CONNECT_MS = 20000  # så länge får Claude-appen på sig att starta
 NO_ANSWER = ("Claude svarade inte. Är tillägget installerat? Klicka annars på Installera (pilen). Är det redan gjort: avsluta "
              "Claude-appen helt och klicka på Koppla upp (kontakten) igen.")
@@ -143,7 +145,7 @@ class AssistantPanel(QFrame):
         self._warned = False
         self.setObjectName("DetaljplanAssistantPanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(STYLE)
+        self._set_background()
         self.setCursor(Qt.CursorShape.ArrowCursor)  # annars ärvs kartans hand eller hårkors
         self.close_button = QToolButton()
         self.close_button.setText("✕")
@@ -160,23 +162,17 @@ class AssistantPanel(QFrame):
             font.setPointSizeF(font.pointSizeF() * 1.15)
         title.setFont(font)
         self.status = plain(QLabel())
-        self.status.setWordWrap(True)
         self.lamp = QLabel()  # en rund punkt, grön när Claude är ansluten; texten bredvid säger samma sak
         self.lamp.setFixedSize(LAMP, LAMP)
-        state = QHBoxLayout()
-        state.setSpacing(6)
-        state.addWidget(self.lamp)
-        state.addWidget(self.status, 1)
-        heading = QVBoxLayout()
-        heading.setSpacing(1)
-        heading.addWidget(title)
-        heading.addLayout(state)
         top = QHBoxLayout()
-        top.setSpacing(10)
+        top.setSpacing(6)
         top.addWidget(self.stars)
-        top.addLayout(heading, 1)
-        top.addWidget(self.minimize_button, 0, Qt.AlignmentFlag.AlignTop)
-        top.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignTop)
+        top.addWidget(title)
+        top.addSpacing(6)
+        top.addWidget(self.lamp)
+        top.addWidget(self.status, 1)
+        top.addWidget(self.minimize_button)
+        top.addWidget(self.close_button)
         self.log = QListWidget()
         self.log.setItemDelegate(RowDelegate(self.log))
         self.log.setMouseTracking(True)
@@ -187,7 +183,6 @@ class AssistantPanel(QFrame):
         self.log.viewport().setCursor(Qt.CursorShape.ArrowCursor)
         self.log.itemSelectionChanged.connect(self._refresh)
         self.connect_button = self._button("connect.svg", "Koppla upp", self.connect_up)
-        self.connect_button.setToolTip("Koppla upp: startar Claude-appen. Den ansluter sedan själv om tillägget är installerat.")
         self.install_button = self._button("install.svg", "Installera", self.install)
         self.install_button.setToolTip("Installera tillägget i Claude-appen. Filen läggs i Hämtade filer. Behövs en gång, och igen "
                                        "när panelen ber om det.")
@@ -214,7 +209,6 @@ class AssistantPanel(QFrame):
         layout.addWidget(self.body, 1)
         self.minimized = False
         self.minimize(False)
-        self._outdated = False  # tillägget i Claude är en annan version
         self._patience = QTimer(self)
         self._patience.setSingleShot(True)
         self._patience.setInterval(CONNECT_MS)
@@ -260,8 +254,9 @@ class AssistantPanel(QFrame):
 
     # -- kopplingen ---------------------------------------------------------------------------
     def start(self) -> None:
-        problem = self.server.open()
-        self._set_status(problem or WAITING, "error" if problem else "muted")
+        self._set_background()  # temat kan ha bytts
+        self._set_status(WAITING, "muted")
+        self._open()
         self._refresh()  # planen kan ha sparats eller bytts medan panelen var stängd
         self.show()
         self.reposition()
@@ -272,14 +267,20 @@ class AssistantPanel(QFrame):
         self.hide()
 
     def connect_up(self) -> None:
-        problem = self.server.open()
-        if problem:
-            self._set_status(problem, "error")
-        elif not claude_app.start():
+        if not self._open():
+            return
+        if not claude_app.start():
             self._note(NOT_FOUND, "warning")
         else:
             self._set_status(CONNECTING, "muted")
             self._patience.start()
+
+    def _open(self) -> bool:
+        problem = self.server.open()
+        if problem:
+            self._set_status(WAITING, "error", problem)
+            self._note(problem, "error")
+        return not problem
 
     def _no_answer(self) -> None:
         self._set_status(WAITING, "muted")
@@ -305,10 +306,12 @@ class AssistantPanel(QFrame):
 
     def _show_presence(self, client: str, other_version: bool) -> None:
         self._check_version(other_version)
-        self._set_status(f"{client} är ansluten." if client else WAITING, "good" if client else "muted")
+        if client:
+            self._set_status(CONNECTED, "good", f"{client} är ansluten.")
+        else:
+            self._set_status(WAITING, "muted")
 
     def _check_version(self, other_version: bool) -> None:
-        self._outdated = other_version
         if other_version and not self._warned:
             self._warned = True
             self._note(OTHER_VERSION, "warning")
@@ -322,7 +325,7 @@ class AssistantPanel(QFrame):
         self._calling = False
         clock = time.strftime("%H:%M")
         self._check_version(other_version)
-        self._set_status(f"{client} är ansluten.", "good")
+        self._set_status(CONNECTED, "good", f"{client} är ansluten.")
         text = ACTIVITY.get(tool, "Okänt verktyg") + ": gick inte" if failed else self._tools.did or ACTIVITY.get(tool, "")
         if not self._add_new_changes(text):
             self._note(text, "warning" if failed else "muted", clock)
@@ -433,19 +436,24 @@ class AssistantPanel(QFrame):
         self._refresh()
 
     # -- rutan --------------------------------------------------------------------------------
-    def _set_status(self, text: str, kind: str) -> None:
+    def _set_background(self) -> None:
+        colour = QGuiApplication.palette().color(QPalette.ColorRole.Base)
+        rgba = f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {round(OPACITY * 255)})"
+        self.setStyleSheet(STYLE.replace("BACKGROUND", rgba))
+
+    def _set_status(self, text: str, kind: str, detail: str = "") -> None:
         self.status.setText(text)
-        if self.minimized:
-            self.reposition()  # texten kan behöva fler rader
+        self.status.setToolTip(detail)
         self.status.setStyleSheet(theme.text_style(kind))
         self.lamp.setStyleSheet(f"background-color: {theme.colour(kind)}; border-radius: {LAMP // 2}px;")
         connected = kind == "good"
-        self.stars.setPixmap(QIcon(str(ICONS / ("ai-on.svg" if connected else "ai.svg"))).pixmap(QSize(28, 28)))
+        self.stars.setPixmap(QIcon(str(ICONS / ("ai-on.svg" if connected else "ai.svg"))).pixmap(QSize(22, 22)))
         if text != CONNECTING:
             self._patience.stop()
-        self.connect_button.setVisible(not connected)
-        self.connect_button.setEnabled(text != CONNECTING)
-        self.install_button.setVisible(not connected or self._outdated)
+        self.connect_button.setEnabled(text == WAITING)
+        self.connect_button.setToolTip("Claude är redan ansluten." if connected else CONNECT_TIP)
+        if self.minimized:
+            self.reposition()  # texten kan ha blivit längre
         self.connected.emit(connected)
 
     def _note(self, text: str, kind: str = "muted", clock: str = "") -> None:
@@ -461,14 +469,14 @@ class AssistantPanel(QFrame):
         self.log.scrollToBottom()
 
     def reposition(self) -> None:
-        width = min(SMALL_WIDTH if self.minimized else WIDTH, max(self._canvas.width() - 2 * MARGIN, 0))
-        height = min(self._small_height(width) if self.minimized else HEIGHT, max(self._canvas.height() - 2 * MARGIN, 0))
+        size = QSize(WIDTH, HEIGHT)
+        if self.minimized:  # bara rubriken med stjärnorna och läget
+            self.layout().activate()
+            size = self.layout().sizeHint()
+        width = min(size.width(), max(self._canvas.width() - 2 * MARGIN, 0))
+        height = min(size.height(), max(self._canvas.height() - 2 * MARGIN, 0))
         self.setGeometry(self._canvas.width() - width - MARGIN, MARGIN, width, height)
         self.raise_()
-
-    def _small_height(self, width: int) -> int:
-        self.layout().activate()
-        return max(self.layout().heightForWidth(width), self.layout().sizeHint().height())
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt-namn
         if obj is self._canvas and event.type() == QEvent.Type.Resize:

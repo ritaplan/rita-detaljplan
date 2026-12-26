@@ -213,7 +213,7 @@ class ServerTests(AiCase):
 
     def test_a_marked_change_is_undone_with_the_later_ones_and_redone(self):
         self.two_changes()
-        self.assertIn("Claude är ansluten", self.panel.status.text())
+        self.assertEqual(self.panel.status.text(), "Ansluten")
         own, first, second = self.changes()
         self.assertEqual(own.text(), "Du ändrade planområde")
         self.assertIn("Ritade", first.text())
@@ -314,7 +314,7 @@ class ServerTests(AiCase):
             sockets[-1].write(json.dumps({"build": fingerprint(), "client": name, "hello": True}).encode() + b"\n")
         self.settle()
         self.assertIn(green, self.panel.lamp.styleSheet())
-        self.assertEqual(self.panel.status.text(), "Claude är ansluten.")
+        self.assertEqual((self.panel.status.text(), self.panel.status.toolTip()), ("Ansluten", "Claude är ansluten."))
         self.assertFalse(self.call("las_planen")["error"], "hälsningen är inte i vägen för anropen")
         sockets[0].abort()
         self.settle()
@@ -324,11 +324,12 @@ class ServerTests(AiCase):
         self.assertNotIn(green, self.panel.lamp.styleSheet())
         self.assertNotIn(OTHER_VERSION, rows(self.panel))
 
-    def test_the_buttons_for_connecting_are_there_until_claude_is(self):
+    def test_the_buttons_for_connecting_are_always_there(self):
         connect, install = self.panel.connect_button, self.panel.install_button
 
         def shown():
-            return connect.isVisibleTo(self.panel), install.isVisibleTo(self.panel)
+            self.assertTrue(connect.isVisibleTo(self.panel) and install.isVisibleTo(self.panel))
+            return connect.isEnabled(), install.isEnabled()
 
         self.assertEqual(shown(), (True, True))
         with mock.patch.object(claude_app, "start", return_value=False):
@@ -342,10 +343,11 @@ class ServerTests(AiCase):
             self.assertIn("svarade inte", rows(self.panel))
             self.panel.connect_up()
         self.panel.server.present.emit("Claude", False)
-        self.assertEqual(shown(), (False, False))
+        self.assertEqual(shown(), (False, True))
         self.assertFalse(self.panel._patience.isActive())
         self.panel.server.present.emit("Claude", True)
-        self.assertEqual(shown(), (False, True), "ett gammalt tillägg går att installera om")
+        self.assertEqual(shown(), (False, True))
+        self.assertIn(OTHER_VERSION, rows(self.panel))
         self.panel.server.present.emit("", False)
         self.assertEqual(shown(), (True, True))
         self.assertTrue(connect.isEnabled())
@@ -357,7 +359,7 @@ class ServerTests(AiCase):
         self.assertLess(self.panel.height(), full / 3)
         self.assertFalse(self.panel.log.isVisibleTo(self.panel))
         self.assertFalse(self.call("las_planen")["error"])
-        self.assertIn("Claude är ansluten", self.panel.status.text())
+        self.assertEqual(self.panel.status.text(), "Ansluten")
         QTest.mouseClick(self.panel, Qt.MouseButton.LeftButton)
         self.assertEqual(self.panel.height(), full)
         self.assertIn("Läste planen", rows(self.panel))

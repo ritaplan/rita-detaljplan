@@ -12,8 +12,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
     ändring i listan för att ångra eller göra om den och dem som hör ihop med den. Stjärnorna på
     knappen och en punkt i panelen blir gröna när Claude är ansluten. Panelen går att minimera utan att kopplingen
     stängs.
-  - **Installera** lägger till Rita Detaljplan i Claude-appen, en gång. **Koppla upp** startar appen när den inte är igång. Knapparna
-    försvinner när Claude är ansluten.
+  - **Installera** lägger till Rita Detaljplan i Claude-appen, en gång. **Koppla upp** startar appen när den inte är igång.
   - Samma regler gäller som när du ritar själv. Claude kan inte spara, leverera eller ta bort det du ritat.
   - Planens innehåll skickas till Anthropic när Claude läser planen, och bara medan panelen är öppen.
 
