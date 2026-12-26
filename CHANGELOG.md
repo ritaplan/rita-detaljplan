@@ -2,11 +2,11 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet]
+## [0.2.6] – AI-assistenten har fått resten av verktygen
 
 ### Nytt
 
-- **AI-assistenten har fått resten av verktygen**
+- **AI-assistenten har verktyg för det mesta i Rita Detaljplan**
   - AI:n kan nu utöka och minska ytor, också planområdet, och slå ihop, dela, flytta, vrida, utvidga och ta bort dem.
   - Texterna på kartan går att flytta och vrida, till exempel längs en gata.
   - Bestämmelser går att kopiera, ta bort och höjdsätta. AI:n kan rita hjälplinjer och göra dem till en del av planen.
