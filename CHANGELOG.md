@@ -15,6 +15,16 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Samma regler gäller som när du ritar själv. AI:n kan inte spara, leverera eller ta bort det du ritat.
   - Planens innehåll skickas till Anthropic eller OpenAI när AI:n läser planen, och bara medan panelen är öppen.
 
+## [0.2.4] – kontrollen lämnar inte kvar röda ytor i kartan
+
+### Rättat
+
+- **Kontrollen lämnar inte kvar röda ytor i kartan**
+  - *Visa nästa* och *Visa i kartan* ritade en röd yta över den del som felet gällde. Den låg kvar tills nästa fel visades,
+    också när felet var rättat eller panelen stängd.
+  - Nu visas delen med en röd kontur, utan fyllning, och konturen försvinner av sig själv efter ett par sekunder.
+  - Topologikontrollens röda och gröna ringar försvinner när planen ändras.
+
 ## [0.2.3] – ångra hela åtgärden, en panel för kontrollerna
 
 ### Nytt

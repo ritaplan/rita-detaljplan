@@ -137,7 +137,7 @@ class TopologyPanel(QWidget):
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt-namn
         """En förhandsvisning hör till en öppen panel: den rensas när panelen stängs eller döljs."""
-        self._clear_preview()
+        self.clear_preview()
         super().hideEvent(event)
 
     # -- listan ---------------------------------------------------------------------------
@@ -148,7 +148,7 @@ class TopologyPanel(QWidget):
         for change in self.changes:
             by_area.setdefault((change.tier, change.table, change.fid), []).append(change)
         self.groups = list(by_area.values())
-        self._clear_preview()
+        self.clear_preview()
         self._fill()
 
     def _issues(self) -> list[Issue]:
@@ -271,7 +271,7 @@ class TopologyPanel(QWidget):
         if self._preview is not None:
             self._preview(list(self.groups[selected[1]]) if selected is not None and selected[0] == CHANGE_KIND else [])
 
-    def _clear_preview(self) -> None:
+    def clear_preview(self) -> None:
         if self._preview is not None:
             self._preview([])
 
