@@ -240,8 +240,8 @@ class ServerTests(AiCase):
         self.assertFalse(self.call("las_planen")["error"])
 
     def test_the_lamp_is_green_while_claude_is_there(self):
-        green = theme.text_style("good")
-        self.assertNotEqual(self.panel.lamp.styleSheet(), green)
+        green = theme.colour("good")
+        self.assertNotIn(green, self.panel.lamp.styleSheet())
         sockets = []
         for name in ("claude-ai", "Claude"):
             sockets.append(QLocalSocket())
@@ -249,15 +249,15 @@ class ServerTests(AiCase):
             sockets[-1].waitForConnected(500)
             sockets[-1].write(json.dumps({"build": fingerprint(), "client": name, "hello": True}).encode() + b"\n")
         self.settle()
-        self.assertEqual(self.panel.lamp.styleSheet(), green)
+        self.assertIn(green, self.panel.lamp.styleSheet())
         self.assertEqual(self.panel.status.text(), "Claude är ansluten.")
         self.assertFalse(self.call("las_planen")["error"], "hälsningen är inte i vägen för anropen")
         sockets[0].abort()
         self.settle()
-        self.assertEqual(self.panel.lamp.styleSheet(), green, "ett annat fönster är kvar")
+        self.assertIn(green, self.panel.lamp.styleSheet(), "ett annat fönster är kvar")
         sockets[1].abort()
         self.settle()
-        self.assertNotEqual(self.panel.lamp.styleSheet(), green)
+        self.assertNotIn(green, self.panel.lamp.styleSheet())
         self.assertNotIn(OTHER_VERSION, self.panel.log.toPlainText())
 
     def test_the_buttons_for_connecting_are_there_until_claude_is(self):

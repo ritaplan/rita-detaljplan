@@ -19,6 +19,7 @@ from . import theme
 from .richtext import esc, plain
 
 WIDTH, HEIGHT, MARGIN = 320, 260, 14
+LAMP = 12
 PAUSE = 120  # sekunder utan anrop innan nästa ändring räknas som en ny omgång, som ångras för sig
 WAITING = "Inte ansluten till Claude."
 CONNECTING = "Kopplar upp …"
@@ -63,13 +64,10 @@ class AssistantPanel(QFrame):
         top.addWidget(self.close_button)
         self.status = plain(QLabel())
         self.status.setWordWrap(True)
-        self.lamp = QLabel("●")  # grön när Claude är ansluten; texten bredvid säger samma sak
-        font = self.lamp.font()
-        font.setPointSizeF(font.pointSizeF() * 1.5)
-        self.lamp.setFont(font)
-        self.lamp.setFixedHeight(self.status.fontMetrics().height())  # i höjd med textens första rad
+        self.lamp = QLabel()  # en rund punkt, grön när Claude är ansluten; texten bredvid säger samma sak
+        self.lamp.setFixedSize(LAMP, LAMP)
         state = QHBoxLayout()
-        state.addWidget(self.lamp, 0, Qt.AlignmentFlag.AlignTop)
+        state.addWidget(self.lamp)
         state.addWidget(self.status, 1)
         self.log = QTextBrowser()
         self.log.setOpenLinks(False)
@@ -211,8 +209,8 @@ class AssistantPanel(QFrame):
     # -- rutan --------------------------------------------------------------------------------
     def _set_status(self, text: str, kind: str) -> None:
         self.status.setText(text)
-        for label in (self.status, self.lamp):
-            label.setStyleSheet(theme.text_style(kind))
+        self.status.setStyleSheet(theme.text_style(kind))
+        self.lamp.setStyleSheet(f"background-color: {theme.colour(kind)}; border-radius: {LAMP // 2}px;")
         connected = kind == "good"
         if text != CONNECTING:
             self._patience.stop()
