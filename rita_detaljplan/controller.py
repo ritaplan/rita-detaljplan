@@ -1924,6 +1924,12 @@ class PlanController(QObject):
         self._modify(lambda: assignments.set_height(self.project, row_fid, lower, upper))
         self._changed()
 
+    def set_secondary(self, fid: int, on: bool) -> None:
+        """Ger en egenskapsyta sekundär egenskapsgräns, eller vanlig."""
+        layer = self.layer("egenskap_yta")
+        self._modify(lambda: apply_attributes(layer, [fid], {"sekundar": 1 if on else None}))
+        self._changed()
+
     def plan_identity(self) -> Optional[str]:
         """Den aktiva planens egen identitet (UUID), eller None om planområdet inte är ritat."""
         feature = self.plan_feature()

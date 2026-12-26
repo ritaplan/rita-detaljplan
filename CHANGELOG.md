@@ -2,6 +2,19 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Nytt
+
+- **AI-assistenten har fått resten av verktygen**
+  - AI:n kan nu utöka och minska ytor, också planområdet, och slå ihop, dela, flytta, vrida, utvidga och ta bort dem.
+  - Texterna på kartan går att flytta och vrida, till exempel längs en gata.
+  - Bestämmelser går att kopiera, ta bort och höjdsätta. AI:n kan rita hjälplinjer och göra dem till en del av planen.
+  - AI:n kan läsa andra lager i QGIS, tända och släcka lager, markera, ångra, fylla i planens uppgifter, spara och öppna
+    fönstren i verktygsfältet. Leveransen gör du själv.
+  - Claude ombeds ta över datorn bara när inget verktyg klarar uppgiften.
+  - Kopplingen måste installeras om: klicka på **Installera** (kugghjulet) i panelen.
+
 ## [0.2.5] – be Claude eller ChatGPT rita i planen
 
 ### Nytt

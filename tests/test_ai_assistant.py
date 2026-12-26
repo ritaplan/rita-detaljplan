@@ -21,7 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_case import INSIDE, LEFT, PLAN, RIGHT, pump  # noqa: E402
 from test_toolbar import GuiCase  # noqa: E402
 
-from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.core import QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsPointXY, QgsVectorLayer  # noqa: E402
+from qgis.PyQt.QtCore import Qt, QTimer  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from rita_detaljplan.core import chatgpt_app, claude_app  # noqa: E402
@@ -29,6 +30,7 @@ from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
 from rita_detaljplan.core.mcp_server import ToolServer  # noqa: E402
 from rita_detaljplan.gui import theme  # noqa: E402
+from rita_detaljplan.gui.assistant_host import OPEN_MS, AssistantHost  # noqa: E402
 from rita_detaljplan.gui.assistant_panel import OTHER_VERSION, START_APP, AssistantPanel  # noqa: E402
 from rita_detaljplan.gui.plan_toolbar import PlanToolBar  # noqa: E402
 
@@ -41,7 +43,7 @@ class AiCase(GuiCase):
         self.addCleanup(self.toolbar.deleteLater)
         self.addCleanup(self.toolbar.undo_actions.close)
         self.controller.start_editing()
-        self.tools = PlanTools(self.controller, lambda: self.catalog)
+        self.tools = PlanTools(self.controller, lambda: self.catalog, AssistantHost(self.toolbar))
         self.settle()
 
     def settle(self):
@@ -65,7 +67,7 @@ class ToolTests(AiCase):
     def test_every_tool_has_a_method_and_only_known_input_is_accepted(self):
         for tool in TOOLS:
             self.assertTrue(callable(getattr(self.tools, "_" + tool["name"])))
-        for name, data in (("spara", {}), ("rita", {"sort": "anvandning"}), ("las_planen", {"fil": "x"}),
+        for name, data in (("finns_inte", {}), ("rita", {"sort": "anvandning"}), ("las_planen", {"fil": "x"}),
                            ("rita", {"sort": "anvandning", "koordinater": "0 0"}),
                            ("fyll_resten", {"sort": "anvandning", "x": True, "y": 1}), ("las_planen", None)):
             with self.assertRaises(ToolError, msg=name):
@@ -101,14 +103,19 @@ class ToolTests(AiCase):
         strip = self.run_tool("rita_indragen", yta=reference, avstand=4.5, **{"del": "kant"})
         self.assertIn(f"{5000 - 41 * 91:.1f} m2", strip)
 
-    def test_only_its_own_areas_can_be_removed(self):
+    def test_areas_can_be_removed_and_that_can_be_undone(self):
         self.draw("detaljplan", PLAN)
-        own = self.reference(self.run_tool("rita", sort="anvandning", koordinater=[[0, 0], [20, 0], [20, 20]]))
-        users = self.draw("anvandning_yta", "MultiPolygon(((50 0, 100 0, 100 100, 50 100, 50 0)))")
-        with self.assertRaisesRegex(ToolError, "användaren ritat"):
-            self.run_tool("ta_bort", yta=f"anvandning_yta:{users.id()}")
-        self.run_tool("ta_bort", yta=own)
-        self.assertEqual([f.id() for f in self.features("anvandning_yta")], [users.id()])
+        users = self.draw("anvandning_yta", LEFT)
+        self.toolbar.history.flush()
+        self.run_tool("ta_bort", yta=f"anvandning_yta:{users.id()}")
+        self.assertEqual(self.features("anvandning_yta"), [])
+        self.toolbar.history.flush()
+        self.run_tool("angra")
+        self.assertEqual(len(self.features("anvandning_yta")), 1)
+        self.run_tool("gor_om")
+        self.assertEqual(self.features("anvandning_yta"), [])
+        with self.assertRaisesRegex(ToolError, "inget att göra"):
+            self.run_tool("gor_om")
 
     def test_an_assignment_needs_a_real_provision_with_its_values(self):
         self.draw("detaljplan", PLAN)
@@ -134,6 +141,216 @@ class ToolTests(AiCase):
         self.assertRegex(answer, r"anvandning_yta:-?\d+ .*MARKERAD \| saknar bestämmelse")
         self.assertIn("kontroll", TOOLS[-1]["name"])
         self.assertIn("Användning", self.run_tool("kontrollera"))
+
+
+class ReshapeTests(AiCase):
+    """Verktygen som ändrar det som redan finns."""
+
+    def setUp(self):
+        super().setUp()
+        self.plan = self.draw("detaljplan", PLAN)
+        self.left = self.draw("anvandning_yta", LEFT)
+        self.right = self.draw("anvandning_yta", RIGHT)
+
+    def ref(self, table, feature):
+        return f"{table}:{feature.id()}"
+
+    def area(self, table, feature):
+        return self.layers[table].getFeature(feature.id()).geometry().area()
+
+    def housing(self, feature, word="bostäder"):
+        reference = self.ref("anvandning_yta", feature)
+        self.run_tool("tilldela", yta=reference, bestammelse=self.entry(self.run_tool("sok_bestammelse", text=word, yta=reference)))
+
+    def test_the_plan_area_grows_and_the_use_follows(self):
+        self.housing(self.right)
+        bit = [[100, 0], [130, 0], [130, 100], [100, 100]]
+        answer = self.run_tool("andra_form", yta=self.ref("detaljplan", self.plan), satt="lagg_till", koordinater=bit)
+        self.assertIn("13000.0 m2", answer)
+        self.assertEqual(len(self.features("detaljplan")), 1)
+        self.assertIn("8000.0 m2", self.run_tool("andra_form", yta=self.ref("anvandning_yta", self.right), satt="lagg_till",
+                                                koordinater=bit))
+        self.assertEqual(len(self.controller.rows_of("anvandning_yta", self.right.id())), 1, "bestämmelsen ligger kvar")
+        self.assertIn("täcker 100.0%", self.run_tool("las_planen"))
+
+    def test_rounded_coordinates_do_not_leave_a_gap(self):
+        layer = self.layers["detaljplan"]
+        layer.changeGeometry(self.plan.id(), QgsGeometry.fromWkt(
+            "MultiPolygon(((0 0, 100.00432 0.00377, 100.00381 99.99613, 0 100, 0 0)))"))
+        self.settle()
+        self.run_tool("andra_form", yta=self.ref("detaljplan", self.plan), satt="lagg_till",
+                      koordinater=[[100.01, 0], [130, 0], [130, 100], [100.01, 100]])
+        geometry = layer.getFeature(self.plan.id()).geometry()
+        self.assertEqual((len(geometry.asMultiPolygon()), len(geometry.asMultiPolygon()[0])), (1, 1))
+
+    def test_a_border_between_two_uses_is_moved(self):
+        bit = [[40, 0], [50, 0], [50, 100], [40, 100]]
+        self.run_tool("andra_form", yta=self.ref("anvandning_yta", self.left), satt="dra_bort", koordinater=bit)
+        self.run_tool("andra_form", yta=self.ref("anvandning_yta", self.right), satt="lagg_till", koordinater=bit)
+        self.assertAlmostEqual(self.area("anvandning_yta", self.left), 4000, delta=0.1)
+        self.assertAlmostEqual(self.area("anvandning_yta", self.right), 6000, delta=0.1)
+
+    def test_a_hole_is_shown_and_not_lost(self):
+        reference = self.ref("anvandning_yta", self.left)
+        self.assertIn("hål:", self.run_tool("andra_form", yta=reference, satt="dra_bort",
+                                            koordinater=[[10, 10], [20, 10], [20, 20], [10, 20]]))
+        with self.assertRaisesRegex(ToolError, "hål"):
+            self.run_tool("andra_form", yta=reference, satt="ersatt", koordinater=[[0, 0], [40, 0], [40, 100], [0, 100]])
+
+    def test_what_does_not_change_or_falls_apart_is_an_error(self):
+        reference = self.ref("anvandning_yta", self.left)
+        for way, bit in (("lagg_till", [[70, 10], [80, 10], [80, 20]]), ("lagg_till", [[10, 10], [20, 10], [20, 20]]),
+                         ("dra_bort", [[70, 10], [80, 10], [80, 20]]), ("dra_bort", [[-1, -1], [60, -1], [60, 101], [-1, 101]]),
+                         ("dra_bort", [[-1, 40], [60, 40], [60, 50], [-1, 50]]), ("lagg_till", [[0, 0], [1, 1]])):
+            with self.assertRaises(ToolError, msg=(way, bit)):
+                self.run_tool("andra_form", yta=reference, satt=way, koordinater=bit)
+        self.assertAlmostEqual(self.area("anvandning_yta", self.left), 5000, delta=0.01)
+
+    def test_merging_keeps_the_first_areas_provisions_and_tells_what_was_lost(self):
+        self.housing(self.left)
+        self.housing(self.right, "industri")
+        answer = self.run_tool("sla_ihop", ytor=[self.ref("anvandning_yta", self.left), self.ref("anvandning_yta", self.right)])
+        self.assertIn("10000.0 m2", answer)
+        self.assertRegex(answer, "inte följde med: .*Industri")
+        merged, = self.features("anvandning_yta")
+        self.assertEqual(merged.id(), self.left.id())
+        self.assertRegex(answer, "1. .*Bostäder")
+
+    def test_only_areas_of_one_kind_that_touch_are_merged(self):
+        apart = self.draw("egenskap_yta", INSIDE)
+        for refs in ([self.ref("anvandning_yta", self.left)], [self.ref("anvandning_yta", self.left)] * 2,
+                     [self.ref("anvandning_yta", self.left), self.ref("egenskap_yta", apart)]):
+            with self.assertRaises(ToolError):
+                self.run_tool("sla_ihop", ytor=refs)
+        self.assertEqual(len(self.features("anvandning_yta")), 2)
+
+    def test_a_split_touches_only_the_chosen_area_and_keeps_provisions_and_marks(self):
+        self.housing(self.left)
+        layer = self.layers["anvandning_yta"]
+        layer.selectByIds([self.right.id()])
+        answer = self.run_tool("dela", yta=self.ref("anvandning_yta", self.left), koordinater=[[0, 50], [50, 50]])
+        self.assertEqual(answer.count("Bostäder"), 2)
+        self.assertEqual(len(self.features("anvandning_yta")), 3)
+        self.assertEqual(layer.selectedFeatureIds(), [self.right.id()])
+        with self.assertRaisesRegex(ToolError, "tvärs över"):
+            self.run_tool("dela", yta=self.ref("anvandning_yta", self.right), koordinater=[[60, 50], [70, 50]])
+
+    def test_the_text_is_moved_turned_along_a_street_and_reset(self):
+        reference = self.ref("anvandning_yta", self.left)
+        value = lambda name: self.layers["anvandning_yta"].getFeature(self.left.id())[name]  # noqa: E731
+        self.assertIn("text vid 25.00 50.00, vriden 0 grader", self.run_tool("las_planen"))
+        self.run_tool("placera_text", yta=reference, x=20, y=30, grader=90)
+        self.assertEqual((value("label_x"), value("label_y"), value("label_rot")), (20, 30, 90))
+        for ends in ([[0, 0], [10, 10]], [[10, 10], [0, 0]]):  # uppåt åt höger är moturs, och aldrig upp och ned
+            self.run_tool("placera_text", yta=reference, langs=ends)
+            self.assertAlmostEqual(value("label_rot"), 315)
+        self.assertEqual(value("label_x"), 20, "vrids på sin plats")
+        self.run_tool("placera_text", yta=reference, automatiskt="ja")
+        self.assertFalse(value("label_rot"))
+        for wrong in ({}, {"x": 1}, {"grader": 1, "langs": [[0, 0], [1, 1]]}, {"langs": [[0, 0]]}, {"x": float("nan"), "y": 1}):
+            with self.assertRaises(ToolError, msg=wrong):
+                self.run_tool("placera_text", yta=reference, **wrong)
+
+    def test_a_provision_is_removed_by_its_number_and_copied(self):
+        self.housing(self.left)
+        first, second = self.draw("egenskap_yta", INSIDE), self.draw("egenskap_yta", "MultiPolygon(((5 50, 15 50, 15 60, 5 60, 5 50)))")
+        refs = [self.ref("egenskap_yta", f) for f in (first, second)]
+        found = self.entry(self.run_tool("sok_bestammelse", text="byggnadsarea", yta=refs[0]))
+        self.run_tool("tilldela", yta=refs[0], bestammelse=found, varden=["20"])
+        self.run_tool("kopiera_bestammelser", fran=refs[0], till=refs[1])
+        self.assertEqual(len(self.controller.rows_of("egenskap_yta", second.id())), 1)
+        self.run_tool("satt_hojd", yta=refs[1], nummer=1, underkant=5, overkant=12.5)
+        row = self.controller.rows_of("egenskap_yta", second.id())[0]
+        self.assertEqual(sorted(v for v in self.controller.bestammelse_height(row["_fid"]).values() if v is not None), [5, 12.5])
+        with self.assertRaises(ToolError):
+            self.run_tool("ta_bort_bestammelse", yta=refs[1], nummer=2)
+        self.run_tool("ta_bort_bestammelse", yta=refs[1], nummer=1)
+        self.assertEqual(self.controller.rows_of("egenskap_yta", second.id()), [])
+
+    def test_move_widen_and_secondary_border(self):
+        prop = self.draw("egenskap_yta", "MultiPolygon(((10 10, 30 10, 30 20, 10 20, 10 10)))")
+        reference = self.ref("egenskap_yta", prop)
+        self.assertIn("264.0 m2", self.run_tool("utvidga", yta=reference, avstand=1))
+        self.run_tool("utvidga", yta=reference, avstand=-1)
+        self.run_tool("flytta", yta=reference, dx=5, dy=20, grader=90)
+        box = self.layers["egenskap_yta"].getFeature(prop.id()).geometry().boundingBox()
+        self.assertEqual([round(v, 2) for v in (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())], [20, 25, 30, 45])
+        self.assertIn("sekundär", self.run_tool("satt_sekundar", yta=reference, sekundar="ja"))
+        self.assertNotIn("sekundär", self.run_tool("satt_sekundar", yta=reference, sekundar="nej"))
+        with self.assertRaises(ToolError):
+            self.run_tool("utvidga", yta=reference, avstand=-50)
+
+    def test_a_helper_area_becomes_part_of_the_plan(self):
+        self.housing(self.left)
+        reference = self.reference(self.run_tool("rita", sort="hjalpyta", koordinater=[[10, 10], [20, 10], [20, 20], [10, 20]]))
+        self.assertTrue(reference.startswith("hjalp"), reference)
+        found = self.entry(self.run_tool("sok_bestammelse", text="byggnadsarea", yta=reference))
+        self.assertIn("egenskap_yta:", self.run_tool("tilldela", yta=reference, bestammelse=found,
+                                                       varden=["20"]))
+        self.assertEqual(len(self.features("egenskap_yta")), 1)
+
+
+class WindowToolTests(AiCase):
+    def setUp(self):
+        super().setUp()
+        self.plan = self.draw("detaljplan", PLAN)
+
+    def test_marking_and_layers(self):
+        area = self.draw("anvandning_yta", LEFT)
+        self.run_tool("markera", ytor=[f"anvandning_yta:{area.id()}"], zooma="ja")
+        self.assertIn("MARKERAD", self.run_tool("las_planen"))
+        self.assertTrue(self.iface.mapCanvas().extent().contains(area.geometry().boundingBox()))
+        self.run_tool("markera", ytor=[])
+        self.assertNotIn("MARKERAD", self.run_tool("las_planen"))
+        self.run_tool("visa_lager", lager="texter", synligt="nej")
+        self.assertTrue(self.toolbar.act_hide_labels.isChecked())
+        self.run_tool("visa_lager", lager="texter", synligt="ja")
+
+    def test_another_layer_is_read_near_the_plan_in_its_coordinates(self):
+        layer = QgsVectorLayer("Point?crs=EPSG:4326&field=namn:string", "Fastigheter", "memory")
+        back = QgsCoordinateTransform(self.layers["detaljplan"].crs(), layer.crs(), self.controller.project)
+        rows_ = []
+        for name, x in (("Kvarn 1", 120), ("Långt bort", 5000)):
+            feature = QgsFeature(layer.fields())
+            feature.setGeometry(QgsGeometry.fromPointXY(back.transform(QgsPointXY(x, 50))))
+            feature["namn"] = name
+            rows_.append(feature)
+        layer.dataProvider().addFeatures(rows_)
+        self.controller.project.addMapLayer(layer)
+        self.addCleanup(self.controller.project.removeMapLayer, layer.id())
+        self.assertIn(layer.id(), self.run_tool("las_lager"))
+        answer = self.run_tool("las_lager", lager=layer.id())
+        self.assertRegex(answer, r"namn: Kvarn 1 \| (120.00|119.99|120.01) (50.00|49.99|50.01)")
+        self.assertNotIn("Långt bort", answer)
+        self.run_tool("visa_lager", lager=layer.id(), synligt="nej")
+        self.assertFalse(self.controller.project.layerTreeRoot().findLayer(layer.id()).isVisible())
+        with self.assertRaises(ToolError):
+            self.run_tool("las_lager", lager="finns_inte")
+
+    def test_the_plans_facts_are_read_and_changed(self):
+        self.assertIn("Återstår före leverans", self.run_tool("planens_uppgifter"))
+        self.run_tool("planens_uppgifter", namn="Kvarnen", typ="detaljplan")
+        self.assertEqual(self.controller.plan_values()["namn"], "Kvarnen")
+        with self.assertRaises(ToolError):
+            self.run_tool("planens_uppgifter", status="påhittad")
+
+    def test_saving_goes_on_editing_and_borders_are_tidied(self):
+        self.run_tool("ratta_granser")
+        self.run_tool("spara")
+        self.assertTrue(self.controller.editing)
+        self.assertFalse(self.controller.has_edits())
+        self.controller.stop_editing(False)
+        self.run_tool("borja_rita")
+        self.assertTrue(self.controller.editing)
+
+    def test_a_window_opens_after_the_answer(self):
+        with mock.patch.object(QTimer, "singleShot") as later:
+            self.assertIn("öppnas", self.run_tool("oppna_fonster", fonster="planens_uppgifter"))
+        later.assert_any_call(OPEN_MS, self.toolbar.act_info.trigger)
+        self.layers["detaljplan"].deleteFeature(self.plan.id())
+        self.settle()
+        with self.assertRaises(ToolError):
+            self.run_tool("oppna_fonster", fonster="planens_uppgifter")
 
 
 def rows(panel):

@@ -52,7 +52,7 @@ stjärnorna. Klicka på dem för att ta fram panelen igen.
 - Klicka på en ändring i listan för att ångra den. De ändringar som gjorts efter den markeras också, eftersom de bygger på den.
 - Det som är ångrat är överstruket. Klicka på en överstruken ändring för att göra om allt till och med den.
 - Det som är sparat går inte att ångra.
-- AI:n ser inte att du ångrat. Be den läsa planen igen.
+- AI:n ser inte att du ångrat. Be den läsa planen igen. Du kan också be AI:n ångra.
 
 ## Bra att veta
 
@@ -61,12 +61,28 @@ fastighetsgränser.
 
 ## Vad AI:n kan och inte kan
 
-- AI:n kan läsa planen, söka i Boverkets katalog, rita, tilldela bestämmelser och kontrollera planen. Samma regler gäller som
-  när du ritar själv.
-- AI:n kan inte spara, leverera, fylla i planens uppgifter eller ta bort det du har ritat.
+AI:n har verktyg för det mesta som finns i Rita Detaljplan. Samma regler gäller som när du ritar själv.
+
+- **Rita och ändra:** rita ytor, linjer, punkter och hjälplinjer. Utöka eller minska en yta, också planområdet. Slå ihop, dela,
+  flytta, vrida, utvidga, krympa och ta bort.
+- **Bestämmelser:** söka i Boverkets katalog, tilldela, kopiera, ta bort och sätta höjd (3D). Sekundär egenskapsgräns.
+- **Text:** flytta och vrida texterna på kartan, till exempel längs en gata.
+- **Kartan i QGIS:** markera och zooma, tända och släcka lager, och läsa andra vektorlager vid planen, till exempel
+  fastighetsgränser.
+- **Planen:** ångra och göra om, rätta gränser, kontrollera, fylla i namn, beteckning, syfte, status och typ, och spara.
+- **Fönster:** öppna Ny detaljplan, Databashanteraren, Planens uppgifter, Leverans och export med flera. Du fyller i och
+  bekräftar själv.
+
+Några saker att tänka på:
+
+- AI:n ska bara ta bort och spara när du bett om det. Det mesta går att ångra, men inte det som är sparat.
+- Leveransen till Lantmäteriet gör du själv.
+- Claude kan be om att få **ta över datorn**, alltså använda mus och tangentbord. Det ska bara behövas när inget verktyg klarar
+  uppgiften. Säg nej om du är osäker, och be AI:n använda verktygen i Rita Detaljplan.
 - Kontrollera alltid det som ritats. AI:n kan missförstå eller välja fel bestämmelse.
 
 ## Vad som skickas
 
 När AI:n läser planen skickas dess ytor, koordinater och bestämmelser till Anthropic (Claude) eller OpenAI (ChatGPT), även
-hjälplagren. Apparna når planen bara medan panelen är öppen. Stäng den när du är klar.
+hjälplagren. Ber du AI:n läsa ett annat lager i QGIS skickas lagrets objekt vid planen, med alla uppgifter. AI:n ser också namnen
+på projektets lager. Tänk på det om lagren innehåller personuppgifter. Apparna når planen bara medan panelen är öppen. Stäng den när du är klar.
