@@ -41,6 +41,7 @@ from .delivery_dialog import DeliveryDialog
 from .check_shield import CheckShield
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
+from . import icons
 from .icons import icon
 from .ngp_dialog import ARCHIVE, FILE, NgpDialog, NgpRequest
 from .label_tool import LabelTool
@@ -1003,6 +1004,23 @@ class PlanToolBar(QToolBar):
     def _show_ai(self) -> None:
         self.act_ai.setToolTip(AI_ON_TIP if self._ai_connected else AI_TIP if self.act_ai.isEnabled() else NO_PLAN)
 
+    def theme_changed(self, *_) -> None:
+        """QGIS har bytt tema: ikoner och färger följer med utan omstart."""
+        icons.refresh(self, self.iface.mainWindow())
+        self.bottom_toolbar.follow_theme()
+        if self.assistant is not None:
+            self.assistant.follow_theme()
+        self._drop_assign_window()
+
+    def _drop_assign_window(self) -> None:
+        """Fönstret byggs på nytt nästa gång det behövs."""
+        window, self.assign_window = self.assign_window, None
+        if window is not None:
+            window.hide()
+            window.deleteLater()
+        self.assign_panel = None
+        self.assign_tool.clear_highlight()
+
     def close_assistant(self) -> None:
         """Tar bort panelen när pluginet stängs av (den hör till kartduken, inte till verktygsfältet)."""
         if self.assistant is not None:
@@ -1020,12 +1038,7 @@ class PlanToolBar(QToolBar):
         self._topology_preview.clear()
         remove_panel(self.iface, self.check_dock)
         self.check_panel = self.check_dock = None
-        window, self.assign_window = self.assign_window, None
-        if window is not None:
-            window.hide()
-            window.deleteLater()
-        self.assign_panel = None
-        self.assign_tool.clear_highlight()
+        self._drop_assign_window()
 
     def _show_item(self, item):
         """Markerar och zoomar till ytan ett förslag (``Change``) eller en avvikelse (``Issue``) gäller."""

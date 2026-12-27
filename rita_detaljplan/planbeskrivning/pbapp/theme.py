@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .qt import IN_QGIS
 from .qt.QtCore import Qt
-from .qt.QtGui import QGuiApplication, QPalette
+from .qt.QtGui import QGuiApplication
 
 from ..pbkarna import planbeskrivning as pb
 
@@ -43,7 +43,8 @@ C: dict = dict(LIGHT)  # aktuella färger
 def is_dark() -> bool:
     """Mörkt läge: i QGIS följer vi QGIS eget tema (färgpaletten), fristående följer vi Windows."""
     if IN_QGIS:
-        return QGuiApplication.palette().color(QPalette.ColorRole.Window).lightness() < 128
+        from ...gui import theme as plugin_theme
+        return plugin_theme.is_dark()
     try:
         return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
     except AttributeError:

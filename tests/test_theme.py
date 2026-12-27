@@ -57,6 +57,41 @@ class ThemeTests(unittest.TestCase):
         self.use("#323232")
         self.assertEqual(theme.colour("error"), theme.COLOURS["error"][1])
 
+    def test_icons_already_shown_follow_when_the_theme_changes(self):
+        from unittest import mock
+
+        from qgis.PyQt.QtWidgets import QToolBar
+
+        from rita_detaljplan.gui import icons
+        bar = QToolBar()
+        self.addCleanup(bar.deleteLater)
+        ours, foreign = bar.addAction(icons.icon("open.svg"), "Öppna"), bar.addAction("Annan")
+        def shown():
+            return ours.icon().pixmap(24, 24).toImage()
+        before = shown()
+        with mock.patch.object(theme, "is_dark", return_value=True):
+            icons.refresh(bar)
+            dark = shown()
+            self.assertEqual(dark, icons.icon("open.svg").pixmap(24, 24).toImage())
+        self.assertNotEqual(before, dark)
+        self.assertTrue(foreign.icon().isNull())
+        icons.refresh(bar)
+        self.assertEqual(shown(), before)
+
+    def test_the_qgis_theme_goes_before_a_palette_that_does_not_match(self):
+        import tempfile
+        from unittest import mock
+
+        from qgis.core import QgsApplication
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        (Path(folder.name) / "variables.qss").write_text("@background: #323232\n@text: #aaa\n", encoding="utf-8")
+        self.use("#efefef")
+        with mock.patch.object(QgsApplication, "themeName", return_value="Night Mapping"), \
+                mock.patch.object(QgsApplication, "uiThemes", return_value={"Night Mapping": folder.name}):
+            self.assertTrue(theme.is_dark())
+        self.assertFalse(theme.is_dark())
+
     def test_muted_text_is_not_disabled(self):
         label = theme.mute(QLabel("Förklaring"))
         self.assertTrue(label.isEnabled())

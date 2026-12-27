@@ -18,7 +18,7 @@ from ..core import chatgpt_app, claude_app, mcp_bundle
 from ..core.ai_tools import PlanTools
 from ..core.mcp_server import CHATGPT, CLAUDE, ToolServer
 from ..core.undo import Step, UndoHistory
-from . import theme
+from . import icons, theme
 from .icons import icon
 from .richtext import plain
 
@@ -508,6 +508,11 @@ class AssistantPanel(QFrame):
         """Minimerad visar panelen bara stjärnorna: då säger tipset om en app är ansluten."""
         state = self.status.toolTip() or f"{self.status.text()}."
         self.stars.setToolTip(f"{state} Klicka för att visa panelen." if self.minimized else "")
+
+    def follow_theme(self) -> None:
+        self._set_background()
+        icons.refresh(self)
+        self.stars.setPixmap(icon("ai.svg").pixmap(QSize(22, 22)))
 
     def _set_background(self) -> None:
         colour = QGuiApplication.palette().color(QPalette.ColorRole.Window) if theme.is_dark() else QColor(GREY)

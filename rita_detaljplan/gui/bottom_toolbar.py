@@ -37,6 +37,13 @@ class BottomToolBar(QToolBar):
         # QToolBar ritar inte ut stylesheetens bakgrund/kant själv (till skillnad från t.ex. QFrame) om man inte
         # sätter WA_StyledBackground – annars syns bara knapparna flytande ovanpå kartan, ingen bakgrund/kant.
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.follow_theme()
+
+        canvas.installEventFilter(self)
+        self.hide()  # osynlig tills PlanToolBar visar den (en geometri vald att rita)
+        self.reposition()
+
+    def follow_theme(self) -> None:
         # halvgenomskinlig, i temats färg: ikonerna för mörkt tema är ljusa och syns inte mot en ljus rad
         background, border = ("50, 50, 50, 215", "255, 255, 255, 70") if theme.is_dark() else ("245, 245, 245, 190", "0, 0, 0, 60")
         self.setStyleSheet(
@@ -46,10 +53,6 @@ class BottomToolBar(QToolBar):
             "  border-radius: 6px;"
             "}"
         )
-
-        canvas.installEventFilter(self)
-        self.hide()  # osynlig tills PlanToolBar visar den (en geometri vald att rita)
-        self.reposition()
 
     def add_action(self, action) -> None:
         """Lägger till en knapp för ``action`` längst till höger i raden."""

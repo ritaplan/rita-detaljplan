@@ -28,6 +28,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Alla ikoner är omritade i samma stil och har en egen variant för mörkt tema. Den gula färgen är samma som Bostäder har på
     plankartan.
   - Det flytande verktygsfältet i kartan är mörkt i mörkt tema.
+  - Ikonerna byts direkt när du byter tema i QGIS. Du behöver inte starta om.
 
 ## [0.2.9] – rättat fel i AI-assistentens panel
 

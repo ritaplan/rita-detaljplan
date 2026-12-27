@@ -122,8 +122,11 @@ class DetaljplanPlugin:
         self.iface.addPluginToMenu(MENU, self._separator())
         self._add_action("Om Rita Detaljplan…", self.open_about)
         self._brand_menu()
+        self.iface.currentThemeChanged.connect(self.toolbar.theme_changed)
 
     def unload(self):
+        if self.toolbar is not None:
+            self.iface.currentThemeChanged.disconnect(self.toolbar.theme_changed)
         if self.statusbar_guard is not None:
             self.statusbar_guard.release()
             self.statusbar_guard = None

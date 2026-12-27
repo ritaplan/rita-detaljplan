@@ -5,6 +5,12 @@ väljs efter temats egen bakgrund när en dialog öppnas. Alla har minst kontras
 gemensam för Rita Detaljplan och Rita Översiktsplan."""
 from __future__ import annotations
 
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Optional
+
+from qgis.core import QgsApplication
 from qgis.PyQt.QtGui import QBrush, QColor, QGuiApplication, QPalette
 from qgis.PyQt.QtWidgets import QLabel
 
@@ -20,7 +26,25 @@ REQUIRED = ("background-color: #fff3cd; color: #1f1f1f;", "background-color: #54
 INVALID = ("background-color: #f8d7da; color: #1f1f1f;", "background-color: #5e2529; color: #ffffff;")  # rött: felskrivet
 
 
+@lru_cache(maxsize=None)
+def _background(folder: str) -> Optional[str]:
+    """Bakgrundsfärgen i ett av QGIS egna teman, ur temats formatmall."""
+    try:
+        text = (Path(folder) / "variables.qss").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    found = re.search(r"^@background:\s*(#[0-9a-fA-F]{6})", text, re.M)
+    return found.group(1) if found else None
+
+
 def is_dark() -> bool:
+    """QGIS teman färgar fönstren med en formatmall, och den stämmer inte alltid med programmets palett. Därför gäller temat
+    i första hand. Standardtemat har ingen formatmall och följer paletten."""
+    name = QgsApplication.themeName()
+    folder = QgsApplication.uiThemes().get(name, "") if name and name != "default" else ""
+    background = _background(folder) if folder else None
+    if background is not None:
+        return QColor(background).lightness() < 128
     return QGuiApplication.palette().color(QPalette.ColorRole.Window).lightness() < 128
 
 
