@@ -9,11 +9,12 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout,
+from qgis.PyQt.QtWidgets import (QCheckBox, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout,
                                  QWidget)
 
 from . import theme
 from .dialog_window import panel_style
+from .icons import icon
 from .richtext import plain
 
 AGAIN_TEXT = "Kontrollera igen"
@@ -44,6 +45,27 @@ class Notice(QLabel):
     def setText(self, text: str) -> None:  # noqa: N802 - Qt-namn
         super().setText(text)
         self.setVisible(bool(text))
+
+
+def again_button() -> QPushButton:
+    button = QPushButton(icon("refresh.svg"), AGAIN_TEXT)
+    button.setIconSize(QSize(18, 18))
+    return button
+
+
+def check_grid(header: QHBoxLayout, items: QWidget, corner: QWidget, buttons: QWidget) -> QGridLayout:
+    """Resultatet och filtren rakt ovanför listan, och knapparna i en kolumn bredvid den."""
+    grid = QGridLayout()
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setHorizontalSpacing(8)
+    grid.setVerticalSpacing(4)
+    grid.addLayout(header, 0, 0)
+    grid.addWidget(corner, 0, 1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    grid.addWidget(items, 1, 0)
+    grid.addWidget(buttons, 1, 1, Qt.AlignmentFlag.AlignTop)
+    grid.setColumnStretch(0, 1)
+    grid.setRowStretch(1, 1)
+    return grid
 
 
 def dress_panel(panel: QWidget) -> None:
@@ -83,34 +105,28 @@ class CheckPanel(QWidget):
         self.btn_next = QPushButton("Visa nästa")
         self.btn_next.setToolTip("Går till nästa rad som finns i kartan och visar den. Rätta den och klicka igen.")
         self.btn_show = QPushButton("Visa i kartan")
-        self.btn_again = QPushButton(AGAIN_TEXT)
+        self.btn_again = again_button()
         self.result = Notice()
 
         self.top_row = QHBoxLayout()
-        self.top_row.setSpacing(4)
+        self.top_row.setSpacing(8)
         self.top_row.addWidget(self.summary, 1)
-        self.top_row.addWidget(self.btn_again)
-        self.top_row.addSpacing(12)
         for severity, label in self.FILTERS:
             box = QCheckBox(label)
             box.setChecked(True)
             box.toggled.connect(self._fill)
             self.filters[severity] = box
             self.top_row.addWidget(box)
-        self.column = QVBoxLayout()
-        self.column.setSpacing(2)
+        side = QWidget()
+        self.column = QVBoxLayout(side)
+        self.column.setContentsMargins(0, 0, 0, 0)
+        self.column.setSpacing(4)
         self.column.addWidget(self.btn_next)
         self.column.addWidget(self.btn_show)
-        self.column.addStretch(1)
-        body = QHBoxLayout()
-        body.setSpacing(6)
-        body.addWidget(self.list, 1)
-        body.addLayout(self.column)
         self.panel_layout = QVBoxLayout(self)
-        self.panel_layout.setContentsMargins(4, 2, 4, 2)
-        self.panel_layout.setSpacing(2)
-        self.panel_layout.addLayout(self.top_row)
-        self.panel_layout.addLayout(body, 1)
+        self.panel_layout.setContentsMargins(6, 4, 6, 6)
+        self.panel_layout.setSpacing(4)
+        self.panel_layout.addLayout(check_grid(self.top_row, self.list, self.btn_again, side), 1)
         self.panel_layout.addWidget(self.result)
 
         self.btn_again.clicked.connect(self.reload)

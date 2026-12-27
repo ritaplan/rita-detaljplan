@@ -11,18 +11,22 @@ from typing import Optional
 
 from qgis import utils
 from qgis.core import QgsSettings
-from qgis.PyQt.QtCore import QPoint, QRectF, QSize, Qt
+from qgis.PyQt.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPen
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
-                                 QLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QToolButton,
-                                 QVBoxLayout, QWidget)
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QBoxLayout, QDateTimeEdit, QDialog, QDialogButtonBox,
+                                 QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLayout,
+                                 QLineEdit, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpacerItem, QStackedWidget,
+                                 QToolButton, QVBoxLayout, QWidget)
 
 from . import theme
 
 GREY = ("#f5f5f7", "#2b2b2d")  # fönstrets yta i (ljust tema, mörkt tema), samma som AI-assistentens panel
 WIDTH, SMALL = 900, 640  # så breda öppnas dialogerna, och de som bara har några fält
 FEW_FIELDS = 540  # en dialog som inte behöver vara bredare än så öppnas i den mindre bredden
+UNLIMITED = 16777215  # Qt:s största höjd: fältet har ingen egen gräns
 SHARE = 0.92  # på en smal skärm görs en dialog inte bredare än den här delen av skärmen
+BESIDE = 12  # luften mellan en dialog och kartans kanter
+ENOUGH = 360  # en dialog kläms inte lägre än så för att rymmas i kartan
 TOP = 60  # plats för QGIS meddelanderad, som visas överst i kartan
 RADIUS, EDGE, ICON = 8, 6, 22
 SIZES = __name__.partition(".")[0] + "/fonsterstorlek"  # här sparas storleken på de fönster som användaren har dragit i
@@ -185,6 +189,57 @@ def dress_group(group: QGroupBox) -> None:
     group.style().polish(group)
 
 
+EXPANDING = (QSizePolicy.Policy.Expanding, QSizePolicy.Policy.MinimumExpanding)
+
+
+def _grows(item, hidden: bool = False) -> bool:
+    """Om något i layouten har nytta av mer höjd, som en lista eller ett textfält. Med ``hidden`` räknas även det som är
+    dolt just nu."""
+    if item.layout() is not None:
+        inner = item.layout()
+        return any(_grows(inner.itemAt(index), hidden) for index in range(inner.count()))
+    if item.spacerItem() is not None:
+        return bool(item.expandingDirections() & Qt.Orientation.Vertical)
+    widget = item.widget()
+    if widget is None or widget.maximumHeight() < UNLIMITED or widget.isHidden() and not hidden:
+        return False
+    return widget.sizePolicy().verticalPolicy() in EXPANDING or (
+        widget.layout() is not None and _grows(widget.layout(), hidden))
+
+
+def _filler() -> QSpacerItem:
+    return QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
+
+
+def gather(window: QWidget) -> None:
+    """Håller ihop innehållet när fönstret görs större. Qt sprider annars ut den höjd som blir över mellan fälten."""
+    for widget in window.findChildren(QWidget):
+        policy = widget.sizePolicy()
+        if widget.minimumHeight() == widget.maximumHeight() and policy.verticalPolicy() in EXPANDING:
+            policy.setVerticalPolicy(QSizePolicy.Policy.Fixed)
+            widget.setSizePolicy(policy)
+    pages = [window]
+    for area in window.findChildren(QScrollArea):
+        pages.append(area.widget())
+    for stack in window.findChildren(QStackedWidget):  # även sidorna i en QTabWidget
+        pages.extend(stack.widget(index) for index in range(stack.count()))
+    for page in pages:
+        layout = page.layout() if page is not None else None
+        if layout is None or _grows(layout):
+            continue
+        if isinstance(layout, QBoxLayout) and layout.direction() == QBoxLayout.Direction.TopToBottom:
+            last = layout.itemAt(layout.count() - 1)
+            buttons = last is not None and isinstance(last.widget(), QDialogButtonBox)  # knapparna ligger kvar längst ned
+            for index in range(layout.count()):
+                if _grows(layout.itemAt(index), True) and layout.stretch(index) == 0:
+                    layout.setStretch(index, 1)  # visas listan senare får den höjden
+            layout.insertItem(layout.count() - 1 if buttons else layout.count(), _filler())
+        elif isinstance(layout, QFormLayout):
+            layout.addItem(_filler())
+        elif isinstance(layout, QGridLayout):
+            layout.setRowStretch(layout.rowCount(), 1)
+
+
 def line(parent=None) -> QFrame:
     """En tunn linje, som den under rubrikraden."""
     rule = QFrame(parent)
@@ -321,31 +376,48 @@ class _Styled:
         for spin in self.findChildren(QAbstractSpinBox):
             if not isinstance(spin, QDateTimeEdit) and spin.findChild(QLineEdit) is not None:
                 spin.findChild(QLineEdit).setTextMargins(4, 0, 0, 0)  # formatmallens luft når inte fältet inuti
+        gather(self)
         if self.RESIZABLE and layout.sizeConstraint() != QLayout.SizeConstraint.SetFixedSize:
             self._handles = tuple(_edges(self))
             self._set_size(layout)
 
     def _set_size(self, layout: QLayout) -> None:
-        """Storleken som dialogen har valt, eller den innehållet vill ha. Qt:s egen storlek går inte över två tredjedelar av
-        skärmens höjd, och då kläms innehållet ihop."""
+        """Storleken som dialogen har valt, eller den innehållet vill ha. Den ryms i kartan om innehållet gör det, så att
+        panelerna bredvid syns. Qt:s egen storlek går inte över två tredjedelar av skärmens höjd, och då kläms innehållet."""
         chosen = self.testAttribute(Qt.WidgetAttribute.WA_Resized)
         size = self.size() if chosen else self.sizeHint().expandedTo(self.minimumSize())  # en dialog kan ha fält som heter width
-        room = self.screen().availableGeometry().size()
+        room, field = self.screen().availableGeometry().size(), self._field().size()
+        least = layout.totalMinimumSize().expandedTo(self.minimumSize())
         kept = self.remembered_size()
         if kept is not None:  # så stor som användaren gjorde den senast, men innehållet ska alltid få plats
-            least = layout.totalMinimumSize()
             width = min(max(kept.width(), least.width()), room.width())
-            needed = layout.totalMinimumHeightForWidth(width) if layout.hasHeightForWidth() else least.height()
-            self.resize(width, min(max(kept.height(), needed), room.height()))
+            self.resize(width, min(max(kept.height(), self._least_height(width)), room.height()))
             return
         width = roomy(size.width(), room)
+        width = min(max(min(width, field.width()), least.width(), min(width, FEW_FIELDS)), room.width())
         height = size.height() + (self.title_bar.sizeHint().height() if chosen else 0)
         if layout.hasHeightForWidth():
             needed = layout.totalHeightForWidth(width)
             height = max(height, needed) if chosen else max(needed, self.minimumHeight())  # bredare: färre rader text
         else:
             height = max(height, layout.totalMinimumSize().height())
+        height = max(min(height, field.height()), self._least_height(width), min(height, ENOUGH))
         self.resize(width, min(height, room.height()))
+
+    def _least_height(self, width: int) -> int:
+        """Lägsta höjden som innehållet får plats i, med rubrikraden."""
+        layout = self.layout()
+        if not layout.hasHeightForWidth():
+            return layout.totalMinimumSize().height()
+        return max(layout.minimumHeightForWidth(width) + self.title_bar.sizeHint().height(), self.minimumHeight())
+
+    def _field(self) -> QRect:
+        """Ytan som dialogen helst håller sig inom: kartan, nedanför QGIS meddelanden. Syns ingen karta är det skärmen."""
+        over = self._over()
+        if over is None or not over.isVisible():
+            return self.screen().availableGeometry()
+        whole = QRect(over.mapToGlobal(QPoint(0, 0)), over.size()).intersected(over.screen().availableGeometry())
+        return whole.adjusted(BESIDE, TOP, -BESIDE, -BESIDE)
 
     def _over(self) -> Optional[QWidget]:
         """Det som dialogen öppnas över: kartan, eller fönstret som den hör till, till exempel layouten."""
@@ -432,6 +504,75 @@ class DialogWindow(_Styled, QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._style_window()
+
+
+class AppWindow(_Styled, QMainWindow):
+    """Ett större fönster med egna steg, som Tagga planbeskrivning. Det ser ut som dialogerna, men kan även minimeras och fylla
+    skärmen. ``set_header`` får raden överst, som fönstret flyttas i."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._grabbed = None
+        self._header: Optional[QWidget] = None
+        self._style_window()
+        self.setContentsMargins(1, 1, 1, RADIUS)  # innehållet ligger innanför de rundade hörnen
+
+    def set_header(self, header: QFrame) -> None:
+        self._header = header
+        header.installEventFilter(self)
+        for text, name, tip, action in (("–", "windowMinimize", "Minimera", self.showMinimized),
+                                        ("□", "windowMaximize", "Fyll skärmen, eller återställ storleken", self.toggle_full),
+                                        ("✕", CLOSE, "Stäng", self.close)):
+            button = QToolButton()
+            button.setObjectName(name)
+            button.setText(text)
+            button.setToolTip(tip)
+            button.setAccessibleName("Stäng fönstret" if name == CLOSE else tip)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(lambda _checked=False, act=action: act())
+            header.layout().addWidget(button)
+
+    def toggle_full(self) -> None:
+        if self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt-namn
+        if watched is self._header:
+            if event.type() == QEvent.Type.MouseButtonDblClick:
+                self.toggle_full()
+                return True
+            if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                handle = self.windowHandle()
+                if handle is None or not handle.startSystemMove():
+                    self._grabbed = event.globalPosition().toPoint() - self.pos()
+            elif event.type() == QEvent.Type.MouseMove and self._grabbed is not None:
+                self.move(event.globalPosition().toPoint() - self._grabbed)
+            elif event.type() == QEvent.Type.MouseButtonRelease:
+                self._grabbed = None
+        return super().eventFilter(watched, event)
+
+    def _dress(self) -> None:
+        if self._handles:
+            return
+        super().setStyleSheet(self.styleSheet())  # sidor som lades till innan de fick ett fönster har inte fått sin stil
+        self._handles = tuple(_edges(self))
+        room, kept = self.screen().availableGeometry().size(), self.remembered_size()
+        self.resize((kept or self.size()).expandedTo(self.minimumSizeHint()).boundedTo(room))
+
+    def place(self) -> None:
+        if not self.isMaximized():
+            super().place()
+
+    def _remember_size(self) -> None:
+        if not self.isMaximized():
+            super()._remember_size()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        for edge in self._handles:
+            edge.setVisible(not self.isMaximized())
 
 
 class MessageBox(_Styled, QMessageBox):

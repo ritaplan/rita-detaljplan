@@ -362,6 +362,10 @@ def upgrade_symbology(project: QgsProject) -> bool:
     use_layer = find_layer(project, "anvandning_yta")
     if use_layer is not None and use_layer not in stale and not symbology.has_current_colours(use_layer):
         stale.append(use_layer)  # sparat med äldre färger (kommunens mall, 0.1.81)
+    for table in ("hjalplinje", "hjalpyta", "hjalppunkt"):
+        layer = find_layer(project, table)
+        if layer is not None and layer not in stale and not symbology.has_current_helper_colour(layer):
+            stale.append(layer)  # sparat när hjälplagren var cyan
     use, prop = find_layer(project, "anvandning_yta"), find_layer(project, "egenskap_yta")
     group = find_plan_group(project)
     if use is not None and prop is not None and group is not None:

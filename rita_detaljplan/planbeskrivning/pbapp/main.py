@@ -7,11 +7,12 @@ from pathlib import Path
 from .qt.QtCore import QByteArray, QSettings, QSize, Qt
 from .qt.QtGui import QIcon, QPainter, QPixmap
 from .qt.QtSvg import QSvgRenderer
-from .qt.QtWidgets import QApplication, QButtonGroup, QFrame, QMainWindow, QStackedWidget, QWidget
+from .qt.QtWidgets import QApplication, QButtonGroup, QFrame, QStackedWidget, QWidget
 
 from . import APP_NAME, SETTINGS_NAME, VERSION
 from . import session as ss
 from . import theme
+from .qt.dialogs import AppWindow
 from .pages import ExportPage, FilesPage, MotivPage, TagPage
 from .widgets import Toast, box, button, label
 
@@ -22,8 +23,7 @@ STEPS = ("Filer", "Taggning", "Motiv", "Kontroll och export")
 
 def logo_pixmap(size: int = 28) -> QPixmap:
     """Programmets ikon: verktygsfältets ikon för Tagga planbeskrivning (``rita_detaljplan/icons/planbeskrivning.svg``)."""
-    source = ICON_FILE.parent / "dark" / ICON_FILE.name if theme.is_dark() else ICON_FILE
-    renderer = QSvgRenderer(QByteArray(source.read_bytes()))
+    renderer = QSvgRenderer(QByteArray(ICON_FILE.read_bytes()))
     pixmap = QPixmap(QSize(size, size) * 2)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
@@ -43,7 +43,7 @@ def settings_store() -> ss.Store:
     return ss.Store(get, lambda key, value: settings.setValue(key, value))
 
 
-class MainWindow(QMainWindow):
+class MainWindow(AppWindow):
     def __init__(self, session: ss.Session, parent=None):
         super().__init__(parent)
         self.session = session
@@ -71,7 +71,8 @@ class MainWindow(QMainWindow):
         version = label(f"v{VERSION}", "hint")
         bar = QFrame()
         bar.setObjectName("topbar")
-        bar.setLayout(box("h", brand, 24, steps, None, self.file_hint, 12, version, margins=(16, 10, 16, 10)))
+        bar.setLayout(box("h", brand, 24, steps, None, self.file_hint, 12, version, margins=(14, 8, 8, 8)))
+        self.set_header(bar)
 
         self.files = FilesPage(session, self.show_toast)
         self.tag = TagPage(session, self.show_toast)

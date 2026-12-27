@@ -19,7 +19,7 @@ from ..core.ai_tools import PlanTools
 from ..core.mcp_server import CHATGPT, CLAUDE, ToolServer
 from ..core.undo import Step, UndoHistory
 from . import theme
-from .dialog_window import GREY, TOKENS, TOP
+from .dialog_window import MARGINS, TOP, fill, style
 from .icons import icon
 from .richtext import plain
 
@@ -30,21 +30,12 @@ PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslag
 CLOCK = Qt.ItemDataRole.UserRole
 BOXED = Qt.ItemDataRole.UserRole + 1  # raden ritas som en inforuta, med kant och ett i
 BOX_INSET, INFO_SIZE = 4, 16
-OPACITY = 0.85  # kartan skymtar igenom, men texten går att läsa
 STYLE = """
-#DetaljplanAssistantPanel { background-color: BACKGROUND; border: 1px solid rgba(128, 128, 128, 110); border-radius: 8px; }
-#DetaljplanAssistantPanel QWidget { color: TEXTCOLOUR; }
-#DetaljplanAssistantPanel QListWidget { border: none; background: transparent; }
-#DetaljplanAssistantPanel QToolButton { background: transparent; border: none; border-radius: 6px; padding: 4px; }
-#DetaljplanAssistantPanel QToolButton::menu-indicator { image: none; }
-#DetaljplanAssistantPanel QToolButton:hover { background-color: rgba(128, 128, 128, 50); }
-#DetaljplanAssistantPanel QToolButton:pressed { background-color: rgba(128, 128, 128, 90); }
-#DetaljplanAssistantPanel QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
-#DetaljplanAssistantPanel QScrollBar::handle:vertical { background: rgba(128, 128, 128, 120); border-radius: 4px; min-height: 24px; }
-#DetaljplanAssistantPanel QScrollBar::add-line:vertical, #DetaljplanAssistantPanel QScrollBar::sub-line:vertical { height: 0; }
-#DetaljplanAssistantPanel QScrollBar::add-page:vertical, #DetaljplanAssistantPanel QScrollBar::sub-page:vertical { background: none; }
-#AssistantLine { background-color: rgba(128, 128, 128, 70); }
-"""
+#DetaljplanAssistantPanel { background-color: @WINDOW; border: 1px solid @BORDER; border-radius: 8px; }
+#DetaljplanAssistantPanel QListWidget { background-color: @CARD; border: 1px solid @LINE; border-radius: 7px;
+    padding: 4px; }
+#AssistantLine { background-color: @LINE; }
+"""  # läggs till efter dialogernas gemensamma formatmall
 WAITING = "Inte ansluten"
 START_APP = "Starta Claude eller ChatGPT"
 INSTALL_TIP = "Installera kopplingen i Claude eller ChatGPT. Behövs en gång för varje app, och igen när panelen ber om det."
@@ -240,16 +231,21 @@ class AssistantPanel(QFrame):
         bottom.addWidget(self.undo_button)
         bottom.addWidget(self.redo_button)
         layout = QVBoxLayout(self)
-        layout.setSpacing(8)
+        layout.setContentsMargins(1, 1, 1, 1)  # innanför kantlinjen
+        layout.setSpacing(0)
+        self._top = top
         layout.addLayout(top)
         self.body = QWidget()  # allt som göms när panelen minimeras
         inner = QVBoxLayout(self.body)
         inner.setContentsMargins(0, 0, 0, 0)
-        inner.setSpacing(8)
-        inner.addWidget(self._line())
-        inner.addWidget(self.log, 1)
-        inner.addWidget(self._line())
-        inner.addLayout(bottom)
+        inner.setSpacing(0)
+        inner.addWidget(self._line())  # rubrikraden skiljs av med ett streck, som i dialogerna
+        content = QVBoxLayout()
+        content.setContentsMargins(MARGINS[0], MARGINS[1], MARGINS[2], 8)
+        content.setSpacing(8)
+        content.addWidget(self.log, 1)
+        content.addLayout(bottom)
+        inner.addLayout(content, 1)
         layout.addWidget(self.body, 1)
         self._hidden_when_small = (title, self.lamp, self.status, self.minimize_button, self.close_button, self.body)
         self.minimize(False)
@@ -281,7 +277,7 @@ class AssistantPanel(QFrame):
         self.minimized = small
         for widget in self._hidden_when_small:
             widget.setVisible(not small)
-        self.layout().setContentsMargins(*((8, 8, 8, 8) if small else (12, 10, 10, 8)))
+        self._top.setContentsMargins(*((8, 8, 8, 8) if small else (MARGINS[0], 9, 8, 7)))
         self._show_tip()
         self.reposition()
 
@@ -514,9 +510,7 @@ class AssistantPanel(QFrame):
         self._set_background()
 
     def _set_background(self) -> None:
-        colour = QColor(GREY[theme.is_dark()])
-        rgba = f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {round(OPACITY * 255)})"
-        self.setStyleSheet(STYLE.replace("BACKGROUND", rgba).replace("TEXTCOLOUR", TOKENS["TEXT"][theme.is_dark()]))
+        self.setStyleSheet(style() + fill(STYLE))
 
     def _set_status(self, text: str, kind: str, detail: str = "") -> None:
         self.status.setText(text)

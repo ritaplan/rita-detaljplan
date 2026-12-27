@@ -13,12 +13,12 @@ try:
     start_app()
     from qgis.core import QgsSettings
     from qgis.PyQt.QtCore import Qt
-    from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QLabel, QLineEdit, QListWidget,
-                                     QMainWindow, QMessageBox, QVBoxLayout)
+    from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                                     QListWidget, QMainWindow, QMessageBox, QToolButton, QVBoxLayout, QWidget)
 
     from rita_detaljplan.gui import dialog_window
-    from rita_detaljplan.gui.dialog_window import (SHARE, SMALL, TOP, WIDTH, DialogWindow, InputDialog, MessageBox,
-                                                   style)
+    from rita_detaljplan.gui.dialog_window import (BESIDE, SHARE, SMALL, TOP, WIDTH, AppWindow, DialogWindow, InputDialog,
+                                                   MessageBox, style)
     from rita_detaljplan.gui.side_tabs import SideTabs
     HAVE_QGIS = True
 except ImportError:
@@ -161,7 +161,75 @@ class DialogWindowTests(unittest.TestCase):
         for dialog in (few, more, question):
             self.assertEqual(dialog.y(), below)
         share = int(room.width() * SHARE)
-        self.assertEqual([d.width() for d in (few, more, large)], [min(SMALL, share), min(WIDTH, share), room.width()])
+        self.assertEqual([d.width() for d in (few, more, large)], [min(SMALL, share), min(WIDTH, share), room.width() - 2 * BESIDE])
+
+    def test_a_dialog_stays_inside_the_map_when_its_content_fits_there(self):
+        """Panelerna bredvid kartan ska synas. Ryms inte innehållet i kartan går dialogen utanför, men aldrig utanför skärmen."""
+        window = QMainWindow()
+        self.addCleanup(window.deleteLater)
+        middle, canvas = QWidget(), QLabel()
+        row = QHBoxLayout(middle)
+        side = QLabel("Lager")
+        side.setFixedWidth(200)
+        row.addWidget(side)
+        row.addWidget(canvas, 1)
+        window.setCentralWidget(middle)
+        window.show()
+        window.setGeometry(window.screen().availableGeometry())
+        row.activate()
+        iface = mock.Mock()
+        iface.mapCanvas.return_value, iface.mainWindow.return_value = canvas, window
+        wide, needs_more = DialogWindow(window), DialogWindow(window)
+        QVBoxLayout(wide).addWidget(QLabel("Text"))
+        wide.resize(5000, 5000)
+        field = QLineEdit()
+        field.setMinimumWidth(canvas.width() + 40)
+        QVBoxLayout(needs_more).addWidget(field)
+        with mock.patch("qgis.utils.iface", iface):
+            wide.show()
+            needs_more.show()
+        left = canvas.mapToGlobal(canvas.rect().topLeft()).x()
+        self.assertGreaterEqual(wide.x(), left)
+        self.assertLessEqual(wide.geometry().right(), left + canvas.width())
+        self.assertLessEqual(wide.geometry().bottom(), canvas.mapToGlobal(canvas.rect().bottomLeft()).y())
+        self.assertGreater(needs_more.width(), canvas.width())
+        self.assertTrue(window.screen().availableGeometry().contains(needs_more.geometry()))
+
+    def test_a_remembered_size_works_for_a_dialog_with_wrapped_text(self):
+        with mock.patch.object(dialog_window, "SIZES", f"prov_{os.getpid()}"):
+            self.addCleanup(QgsSettings().remove, dialog_window.SIZES)
+            QgsSettings().setValue(f"{dialog_window.SIZES}/DialogWindow", "500x5")
+            dialog = self.dialog()
+            text = QLabel("En lång förklaring. " * 30)
+            text.setWordWrap(True)
+            dialog.layout().insertWidget(0, text)
+            dialog.show()
+            self.assertEqual(dialog.width(), 500)
+            self.assertGreaterEqual(dialog.height(), text.heightForWidth(text.width()) + self.buttons.height())
+
+    def test_the_fields_stay_together_when_the_window_is_made_higher(self):
+        dialog = self.dialog()
+        first, second = QLineEdit(), QLineEdit()
+        dialog.layout().insertWidget(1, first)
+        dialog.layout().insertWidget(2, second)
+        dialog.show()
+        before = second.y() - first.y()
+        dialog.resize(dialog.width(), dialog.height() + 200)
+        dialog.layout().activate()
+        self.assertEqual(second.y() - first.y(), before)
+
+    def test_a_larger_window_has_the_same_style_and_its_buttons_in_the_header(self):
+        window = AppWindow()
+        self.addCleanup(window.deleteLater)
+        header = QFrame()
+        QHBoxLayout(header)
+        window.set_header(header)
+        window.setCentralWidget(header)
+        window.show()
+        self.assertTrue(window.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        self.assertTrue(window.styleSheet().startswith(style()))
+        header.findChild(QToolButton, dialog_window.CLOSE).click()
+        self.assertTrue(window.isHidden())
 
     def test_a_group_becomes_a_box_unless_it_holds_a_list(self):
         dialog = self.dialog()

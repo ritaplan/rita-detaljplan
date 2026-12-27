@@ -918,10 +918,11 @@ class AssignWindow(DialogWindow):
         bottom = self.screen().availableGeometry().bottom() - self.MARGIN
         top = min(self._top(), bottom - self.minimumSizeHint().height())
         inner, scroll = self.panel.inner, self.panel.scroll
-        self.panel.set_wide(bottom - top < self.TALL)
+        field = self._field()
+        self.panel.set_wide(field.height() < self.TALL)  # två spalter hellre än att skymma panelerna runt kartan
         room = self.screen().availableGeometry().size()
         kept = self.remembered_size()
-        normal = roomy(WIDTH, room) if kept is None else min(max(kept.width(), self.minimumSizeHint().width()), room.width())
+        normal = max(min(roomy(WIDTH, room), field.width()), self.minimumSizeHint().width()) if kept is None else min(max(kept.width(), self.minimumSizeHint().width()), room.width())
         if kept is not None and not self._placed:
             self._least = kept.height()
         self._fitting = True

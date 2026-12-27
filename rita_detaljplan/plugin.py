@@ -109,12 +109,12 @@ class DetaljplanPlugin:
         self.statusbar_guard = StatusBarHeightGuard.install(self.iface.mainWindow())
 
         self._add_action("Ny detaljplan…", self.new_plan, icon("new.svg"))  # samma ikon som i verktygsfältet
-        self._add_action("Öppna detaljplan (GeoPackage)…", self.open_plan)
+        self._add_action("Öppna detaljplan (GeoPackage)…", self.open_plan, icon("open.svg"))
         self._add_action("Databashanteraren…", self.open_database_manager, icon("database.svg"))
-        self._add_action("Importera leverans (JSON)…", self.import_plan)
-        self._add_action("Importera geometrier…", self.import_geometry)
-        self._add_action("Byt aktiv plan…", self.switch_plan)  # flera planer kan vara laddade samtidigt
-        self._add_action("Stäng aktiv plan", self.close_plan)
+        self._add_action("Importera leverans (JSON)…", self.import_plan, icon("import_plan.svg"))
+        self._add_action("Importera geometrier…", self.import_geometry, icon("import_geometry.svg"))
+        self._add_action("Byt aktiv plan…", self.switch_plan, icon("switch_plan.svg"))  # flera planer kan vara laddade samtidigt
+        self._add_action("Stäng aktiv plan", self.close_plan, icon("close_plan.svg"))
         self.iface.addPluginToMenu(MENU, self._separator())
         tools = self.toolbar.toggleViewAction()
         # samma åtgärd visas i QGIS lista över verktygsfält: den behåller verktygsfältets namn, Rita Detaljplan
@@ -123,14 +123,14 @@ class DetaljplanPlugin:
         more_tools = self.toolbar.bottom_toolbar.toggleViewAction()
         self.iface.addPluginToMenu(MENU, more_tools)
         self.actions.append(more_tools)
-        self._add_action("Uppdatera planbestämmelsekatalogen…", self.update_catalog)
-        self._add_action("Inställning anslutning NGP…", self.open_settings)
-        self._add_action("Skapa exempellayout för plankarta…", self.create_example_sheet)
+        self._add_action("Uppdatera planbestämmelsekatalogen…", self.update_catalog, icon("refresh.svg"))
+        self._add_action("Inställning anslutning NGP…", self.open_settings, icon("install.svg"))
+        self._add_action("Skapa exempellayout för plankarta…", self.create_example_sheet, icon("layout.svg"))
         self.iface.addPluginToMenu(MENU, self._separator())
-        self._add_action("Skapa arkivpaket…", lambda _checked=False: self.open_archive())
-        self._add_action("Kontrollera arkivpaket…", self.verify_archive)
+        self._add_action("Skapa arkivpaket…", lambda _checked=False: self.open_archive(), icon("archive.svg"))
+        self._add_action("Kontrollera arkivpaket…", self.verify_archive, icon("archive_check.svg"))
         self.iface.addPluginToMenu(MENU, self._separator())
-        self._add_action("Om Rita Detaljplan…", self.open_about)
+        self._add_action("Om Rita Detaljplan…", self.open_about, icon("about.svg"))
         self._brand_menu()
         self.iface.currentThemeChanged.connect(self.toolbar.theme_changed)
 

@@ -24,6 +24,18 @@ class IconTests(unittest.TestCase):
     def test_there_is_one_file_for_each_icon(self):
         self.assertFalse((ICONS / "dark").exists())
 
+    def test_every_entry_in_the_plugin_menu_has_an_icon(self):
+        import re
+        source = (ROOT / "rita_detaljplan" / "plugin.py").read_text(encoding="utf-8")
+        entries = re.findall(r'self\._add_action\("([^"]+)", .*', source)
+        self.assertGreater(len(entries), 10)
+        for line in re.findall(r'self\._add_action\("[^"]+", .*', source):
+            if "shield.add(" in source.split(line)[0][-30:]:
+                continue  # skölden visar hur den senaste kontrollen gick
+            name = re.search(r'icon\("([\w-]+\.svg)"\)', line)
+            self.assertIsNotNone(name, line)
+            self.assertTrue((ICONS / name.group(1)).is_file(), line)
+
     @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
     def test_nothing_is_cut_off_at_the_edge_of_an_icon(self):
         """Den vita kanten är bredare än teckningen och kan annars hamna utanför bilden, som den gjorde för hjälplinjen."""

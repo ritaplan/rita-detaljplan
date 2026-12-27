@@ -536,15 +536,35 @@ class HelperPluginTests(GuiCase):
 
 @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
 class HelperSymbologyTests(GuiCase):
-    def test_helper_areas_are_drawn_with_a_thin_cyan_outline_and_a_faint_fill(self):
+    def test_helper_areas_are_drawn_with_a_thin_outline_and_a_faint_fill(self):
         symbol = self.layers["hjalpyta"].renderer().symbol()
         layer = symbol.symbolLayer(0)
-        self.assertEqual(layer.strokeColor().name(), "#00ffff")
+        self.assertEqual(layer.strokeColor().name(), "#0097a7")
         self.assertLess(layer.fillColor().alpha(), 60)
 
-    def test_helper_points_are_a_cyan_cross(self):
+    def test_helper_points_are_a_cross(self):
         layer = self.layers["hjalppunkt"].renderer().symbol().symbolLayer(0)
-        self.assertEqual(layer.color().name(), "#00ffff")
+        self.assertEqual(layer.color().name(), "#0097a7")
+
+    def test_the_lines_have_the_colour_of_their_icon(self):
+        symbol = self.layers["hjalplinje"].renderer().symbol()
+        self.assertEqual((symbol.color().name(), symbol.opacity()), ("#0097a7", 1))
+        icons = Path(__file__).resolve().parent.parent / "rita_detaljplan" / "icons"
+        for name in ("helper.svg", "helper_area.svg", "helper_point.svg"):
+            self.assertIn("#0097a7", (icons / name).read_text(encoding="utf-8"), name)
+
+    def test_a_saved_plan_gets_the_new_colour_but_a_chosen_colour_is_kept(self):
+        from qgis.PyQt.QtGui import QColor
+        for table in ("hjalplinje", "hjalpyta", "hjalppunkt"):
+            layer = self.layers[table]
+            for colour, expected in (("#00ffff", "#0097a7"), ("#ff8800", "#ff8800")):
+                part = layer.renderer().symbol().symbolLayer(0)
+                part.setColor(QColor(colour))
+                if table != "hjalplinje":
+                    part.setStrokeColor(QColor(colour))
+                self.assertEqual(upgrade_symbology(QgsProject.instance()), colour != expected, table)
+                part = layer.renderer().symbol().symbolLayer(0)
+                self.assertEqual((part.color() if table == "hjalplinje" else part.strokeColor()).name(), expected, table)
 
     def test_all_three_helper_layers_have_their_labels_off(self):
         for table in ("hjalppunkt", "hjalplinje", "hjalpyta"):

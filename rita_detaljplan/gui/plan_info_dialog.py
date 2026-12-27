@@ -9,7 +9,7 @@ att något saknas (man kan fylla i resten senare), bara av värden som är felak
 är ett datum."""
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import Qt, QTimer
+from qgis.PyQt.QtCore import QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QGuiApplication
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
@@ -61,6 +61,16 @@ TAB_KEYS = (("kommun", "namn", "syfte", "status", "typ", "beteckning", "genomfor
             ("digitaliseringsniva", "anvandbarhet"), ("datumPaborjat",), ("planbeskrivning", "beslutshandling"), ("motiv",))
 
 
+class PurposeEdit(QPlainTextEdit):
+    """Syftet: tre rader, och fler när dialogen görs större. Längre text rullas."""
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt-namn
+        return QSize(super().sizeHint().width(), 3 * self.fontMetrics().lineSpacing() + 14)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(super().minimumSizeHint().width(), self.sizeHint().height())
+
+
 class PlanInfoDialog(DialogWindow):
     def __init__(self, controller: PlanController, parent=None):
         super().__init__(parent)
@@ -73,9 +83,8 @@ class PlanInfoDialog(DialogWindow):
         self.beteckning.setPlaceholderText("Kommunens beteckning på planen (krävs vid laga kraft)")
         self.namn = QLineEdit()
         self.namn.setPlaceholderText("Planens namn, t.ex. fastighetsbeteckning eller kvartersnamn")
-        self.syfte = QPlainTextEdit()
+        self.syfte = PurposeEdit()
         self.syfte.setPlaceholderText("Vad detaljplanen ska möjliggöra och hur den förhåller sig till platsen")
-        self.syfte.setFixedHeight(3 * self.syfte.fontMetrics().lineSpacing() + 14)  # tre rader; längre text rullas
         self.syfte_count = QLabel()
         theme.mute(self.syfte_count)
         self.status = QComboBox()
@@ -296,6 +305,7 @@ class PlanInfoDialog(DialogWindow):
         problems = self.decision.problems()
         scale_ok = self.scale_value() is not None
         self.scale_error.setText("" if scale_ok else "Ange en skala som 1:1000.")
+        self.scale_error.setVisible(not scale_ok)
         self.tabs.setTabText(2, "Beslut ✘" if problems else "Beslut")
         self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(not problems and scale_ok)
 
