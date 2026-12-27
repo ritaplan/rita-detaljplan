@@ -121,8 +121,8 @@ Några saker att tänka på:
 
 - **AI kan göra fel.** Den kan missförstå, rita på fel ställe, välja fel bestämmelse eller hitta på uppgifter, även när svaret
   låter säkert. Kontrollen i Rita Detaljplan hittar inte alla sådana fel. Du ansvarar för planen: gå igenom allt AI:n gjort innan
-  planen används, beslutas eller levereras. AI-assistenten används på egen risk. En påminnelse om det ligger
-  överst i panelen varje gång du öppnar den.
+  planen används, beslutas eller levereras. AI-assistenten används på egen risk. En påminnelse om det syns
+  i panelen varje gång du öppnar den.
 - AI:n ska bara ta bort och spara när du bett om det. Det mesta går att ångra, men inte det som är sparat.
 - Medan ett fönster väntar på svar är planen låst, precis som när du arbetar själv. AI:n får då göra klart fönstret först.
 - Claude kan be om att få **ta över datorn**, alltså använda mus och tangentbord. Det ska bara behövas när inget verktyg klarar

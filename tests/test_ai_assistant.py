@@ -26,6 +26,7 @@ from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
+from qgis.PyQt.QtWidgets import QToolButton  # noqa: E402
 from rita_detaljplan.core import chatgpt_app, claude_app  # noqa: E402
 from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E402
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
@@ -427,12 +428,63 @@ class ServerTests(AiCase):
         self.assertFalse(self.call("fyll_resten", sort="anvandning", x=70, y=50)["error"])
         self.assertEqual(self.areas(), [4000, 6000])
 
+    def test_the_three_boxes_are_visible_when_the_panel_opens(self):
+        self.canvas.resize(1000, 700)
+        self.canvas.show()
+        for _ in range(2):  # också när panelen stängs och öppnas igen, och det har kommit rader under rutorna
+            self.panel.start()
+            self.settle()
+            log = self.panel.log
+            self.assertEqual([log.item(row).text().split("\n")[0] for row in range(3)],
+                             ["Hur du använder assistenten", "Tips", "AI kan göra fel"])
+            for row in range(3):
+                self.assertTrue(log.viewport().rect().contains(log.visualItemRect(log.item(row)).adjusted(1, 0, -1, 0)), row)
+                cross = log.itemWidget(log.item(row)).findChild(QToolButton)
+                corner = cross.mapTo(log.viewport(), cross.rect().topRight())
+                box = log.visualItemRect(log.item(row))
+                self.assertLess(box.right() - corner.x(), 12)
+                self.assertLess(abs(corner.y() - box.top()), 12)
+            for _ in range(20):
+                self.panel._note("Något hände.")
+            self.panel.stop()
+
+    def test_a_box_is_closed_with_its_cross_until_the_panel_opens_again(self):
+        self.panel.start()
+        self.settle()
+        for left in (2, 1, 0):
+            self.panel.log.itemWidget(self.panel.log.item(0)).findChild(QToolButton).click()
+            self.settle()
+            self.assertEqual(self.panel.log.count(), left)
+        self.panel.stop()
+        self.panel.start()
+        self.assertEqual(self.panel.log.count(), 3)
+        self.assertIn("egen risk", self.panel.log.item(2).text())
+
+    def test_an_old_connection_is_a_box_of_its_own_until_it_is_updated(self):
+        def first():
+            return self.panel.log.item(0).text().split("\n")[0]
+        self.panel.start()
+        self.panel._after_call("Claude", "las_planen", False, True)
+        self.settle()
+        self.assertEqual(first(), "Kopplingen behöver uppdateras")
+        self.assertEqual(self.panel.log.verticalScrollBar().value(), 0)
+        self.panel.log.itemWidget(self.panel.log.item(0)).findChild(QToolButton).click()
+        self.settle()
+        self.panel._after_call("Claude", "las_planen", False, True)
+        self.assertEqual(first(), "Hur du använder assistenten", "stängd, och tjatar inte")
+        self.panel.stop()
+        self.panel.start()
+        self.panel._show_presence("Claude", True)
+        self.assertEqual(first(), "Kopplingen behöver uppdateras")
+        self.panel._show_presence("Claude", False)
+        self.assertEqual(first(), "Hur du använder assistenten")
+
     def test_the_panel_always_says_that_ai_can_be_wrong(self):
         self.canvas.resize(800, 600)
         self.canvas.show()
         self.panel.show()
-        # inforutan ligger överst, och syns när panelen öppnas igen
-        self.assertIn("egen risk", self.panel.log.item(0).text())
+        # rutan ligger bland de översta, och syns när panelen öppnas igen
+        self.assertIn("egen risk", self.panel.log.item(2).text())
         for _ in range(20):
             self.panel._note("Något hände.")
         self.settle()

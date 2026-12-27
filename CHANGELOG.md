@@ -13,6 +13,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
     ändra en rad. Bara du kan klicka på **Importera**.
   - De importerade bestämmelserna finns under **Från pdf** i Tilldela bestämmelser. Pdf:ens beteckning behålls när det går.
   - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
+- **Rutor i AI-assistenten:** hur du använder den, ett tips och ansvarstexten. Alla syns när panelen öppnas, och varje ruta går att
+  stänga med ett kryss. Behöver kopplingen uppdateras står det i en egen röd ruta överst.
 - AI-assistenten kan söka i katalogen utan att en yta är ritad, och efter flera bestämmelser på en gång.
 
 ## [0.2.10] – nya dialoger, senaste planer under Öppna och förlopp som går att avbryta
