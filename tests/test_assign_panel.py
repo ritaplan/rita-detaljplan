@@ -138,16 +138,13 @@ class AssignWindowTests(GuiCase):
         self.draw("egenskap_yta", INSIDE)
         self.click(20, 20)
         width = self.window.width()
-        self.assertFalse(self.panel.wide)
-        with mock.patch.object(type(self.window), "TALL", 5000):
-            self.window.fit()
-            self.settle()
-            self.assertTrue(self.panel.wide)
-            self.assertEqual(self.window.width(), width)
-            self.assertEqual(self.hidden_part(), 0)
-        self.window.fit()
-        self.assertFalse(self.panel.wide)
-        self.assertEqual(self.window.width(), width)
+        for tall, wide in ((0, False), (5000, True), (0, False)):
+            with mock.patch.object(type(self.window), "TALL", tall):
+                self.window.fit()
+                self.settle()
+                self.assertEqual(self.panel.wide, wide)
+                self.assertEqual(self.window.width(), width)
+                self.assertEqual(self.hidden_part(), 0)
 
     def test_the_list_has_room_for_some_rows_from_the_start(self):
         self.click(20, 50)
