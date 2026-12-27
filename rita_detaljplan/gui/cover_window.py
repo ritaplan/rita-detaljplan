@@ -22,6 +22,7 @@ CARD, SPACE, INSIDE = 440, 24, 26  # kortets bredd, luften runt det och i det
 LOGO = 76
 NARROW = 800  # smalare än så görs fönstret bara om skärmen är smalare
 SHADE = QColor(15, 17, 20)
+TINT_STRENGTH = 0.7
 SHEET = """
 QFrame#coverCard { background-color: @WINDOW; border: 1px solid @LINE; border-radius: 7px; }
 QLabel[cover="name"] { color: #ffffff; font-size: 36px; font-weight: bold; }
@@ -60,6 +61,8 @@ def side_by_side(*columns: QBoxLayout) -> QHBoxLayout:
 
 class CoverWindow(DialogWindow):
     """``set_content`` tar emot fälten och knapparna. Fönstret flyttas genom att man drar i kartan eller i rubriken."""
+
+    TINT = ""  # färgen som läggs över kartan
 
     def __init__(self, name: str, parent=None):
         super().__init__(parent)
@@ -151,7 +154,11 @@ class CoverWindow(DialogWindow):
         if width < 900:  # en smal skärm: namnet får plats bredvid kortet
             self.setStyleSheet(SHEET.replace("36px", "26px"))
         self.setMinimumSize(min(NARROW, room.width()), min(420, room.height()))
-        self.resize(width, min(max(HEIGHT, self._needed()), room.height()))
+        height = max(HEIGHT, self._needed())
+        kept = self.remembered_size()
+        if kept is not None:
+            width, height = max(self.minimumWidth(), kept.width()), max(self.minimumHeight(), kept.height())
+        self.resize(min(width, room.width()), min(height, room.height()))
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt-namn
         if watched is self._fields and event.type() == QEvent.Type.LayoutRequest and self.isVisible():
@@ -189,6 +196,12 @@ class CoverWindow(DialogWindow):
         if not self._picture.isNull():  # kartan fyller fönstret, och det som inte får plats faller utanför
             size = QSize(self._picture.size()).scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding)
             painter.drawPixmap(QRectF(0, 0, size.width(), size.height()), self._picture, QRectF(self._picture.rect()))
+        if self.TINT:  # som färgat glas: linjerna i kartan syns lika bra
+            tint = QColor(self.TINT)
+            tint.setAlphaF(TINT_STRENGTH)
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
+            painter.fillRect(self.rect(), tint)
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         if theme.is_dark():
             painter.fillRect(self.rect(), QColor(0, 0, 0, 45))
         shade = QLinearGradient(QPointF(0, self.height()), QPointF(0, self.height() * 0.34))

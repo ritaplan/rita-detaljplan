@@ -1,4 +1,5 @@
 """Fönstret Tilldela bestämmelser: det ligger kvar medan man klickar från yta till yta och följer planen."""
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -10,10 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_case import HAVE_QGIS, INSIDE, filled, pick, pump  # noqa: E402
 
 try:
-    from qgis.core import QgsPointXY
+    from qgis.core import QgsPointXY, QgsSettings
     from qgis.gui import QgsMapToolPan
 
-    from rita_detaljplan.gui.assign_panel import MAX_USED_BUTTONS, AssignPanel
+    from rita_detaljplan.gui import dialog_window
+    from rita_detaljplan.gui.assign_panel import MAX_USED_BUTTONS, AssignPanel, AssignWindow
     from rita_detaljplan.gui.plan_toolbar import PlanToolBar
     from test_toolbar import GuiCase  # noqa: E402
 except ImportError:
@@ -24,6 +26,10 @@ except ImportError:
 class AssignWindowTests(GuiCase):
     def setUp(self):
         super().setUp()
+        patcher = mock.patch.object(dialog_window, "SIZES", f"prov_{os.getpid()}")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(QgsSettings().remove, dialog_window.SIZES)
         for layer in self.layers.values():
             layer.rollBack()
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
@@ -118,6 +124,18 @@ class AssignWindowTests(GuiCase):
             self.panel.rows_list.addItem(f"Rad {number}")
         self.wait_for_fit()
         self.assertGreater(self.window.height(), 600)
+
+    def test_the_size_the_user_has_dragged_is_used_in_the_next_session(self):
+        self.click(20, 50)
+        self.window.user_resizes()
+        self.window.resize(self.window.width() - 40, 600)
+        self.wait_for_fit()
+        width = self.window.width()
+        self.toolbar.close_panel()
+        other = AssignWindow(AssignPanel(self.controller, lambda: self.catalog), self.canvas)
+        self.addCleanup(other.deleteLater)
+        other.show()
+        self.assertEqual((other.width(), other.height()), (width, 600))
 
     def wait_for_fit(self):
         import time

@@ -10,13 +10,13 @@ from pathlib import Path
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsTask
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QCursor, QIcon
-from qgis.PyQt.QtWidgets import QAction, QApplication, QMenu
+from qgis.PyQt.QtWidgets import QAction, QMenu
 
 from .controller import PlanController
 from .core import catalog as cat
 from .core.catalog_store import CatalogError, CatalogService
 from .core import (archive, checkout, example_sheet, example_sheet_layout, importer, legend_layout, mosaic,
-                   storage)
+                   progress, storage)
 from .core import import_ngp as import_ngp_module
 from .core.recent_plans import RecentPlan, RecentPlans
 from .core.project import (activate_plan_group, collapse_plan_group, create_plan_project, create_postgis_plan_project,
@@ -35,6 +35,7 @@ from .gui.layout_legend import LayoutLegendTool
 from .gui.mosaic_dialog import MosaicDialog
 from .gui.plan_info_dialog import PlanInfoDialog
 from .gui.plan_toolbar import PlanToolBar
+from .gui.progress_window import busy
 from .gui.recent_menu import RecentMenu
 from .gui.richtext import plain
 from .gui.database_manager_dialog import DatabaseManagerDialog
@@ -257,14 +258,15 @@ class DetaljplanPlugin:
         dialog = ArchiveDialog(self.controller, parent or self.iface.mainWindow())
         if not dialog.exec():
             return None
-        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
-            package = build_archive(self.controller, dialog.options())
+            with busy(parent or self.iface.mainWindow(), "Skapar arkivpaketet", cancellable=True):
+                package = build_archive(self.controller, dialog.options(), progress=progress.report)
+        except progress.Cancelled:
+            self._info("Avbröt arkivpaketet. Inget sparades.")
+            return None
         except archive.ArchiveError as exc:
             self._error(str(exc))
             return None
-        finally:
-            QApplication.restoreOverrideCursor()
         self._info(f"Arkivpaketet {package.folder.name} är skapat med {len(package.records)} filer i "
                    f"{package.folder.parent}.")
         if package.notes:
@@ -504,8 +506,11 @@ class DetaljplanPlugin:
         if freeze:
             canvas.freeze(True)
         try:
-            results = [self._open_one_postgis(connection, schema, plan_id, want_checkout)
-                       for connection, schema, plan_id in selections]
+            results = []
+            for connection, schema, plan_id in selections:
+                results.append(self._open_one_postgis(connection, schema, plan_id, want_checkout))
+                if want_checkout and self.toolbar is not None and self.toolbar.checkout.cancelled:
+                    break  # avbröt utcheckningen: hämta inte resten heller
         finally:
             if freeze:
                 canvas.freeze(False)
@@ -519,7 +524,9 @@ class DetaljplanPlugin:
         # är flera planer laddade frågar pennan vilken som ska redigeras.
         try:
             # verktygsraden uppdateras en gång när planen är inläst, inte för varje lager som läggs till
-            with self.toolbar.refresh_suspended() if self.toolbar is not None else nullcontext():
+            with self.toolbar.refresh_suspended() if self.toolbar is not None else nullcontext(), \
+                    busy(self.iface.mainWindow(), "Öppnar planen"):
+                progress.report(f"Läser {plan_id} ur databasen", now=True)
                 load_plan(plan, QgsProject.instance())
             lock = checkout.read_lock(plan)
             protection = checkout.read_protection(plan)

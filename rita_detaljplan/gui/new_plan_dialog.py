@@ -57,6 +57,8 @@ GAP = 10  # mellan fälten
 
 
 class NewPlanDialog(CoverWindow):
+    TINT = "#e2553a"  # märkets röda, Gummiband
+
     def __init__(self, parent=None):
         super().__init__("Rita Detaljplan", parent)
         self.setWindowTitle("Ny detaljplan")

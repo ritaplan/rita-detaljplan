@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 from qgis import utils
+from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import QPoint, QRectF, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPen
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
@@ -24,6 +25,7 @@ FEW_FIELDS = 540  # en dialog som inte behöver vara bredare än så öppnas i d
 SHARE = 0.92  # på en smal skärm görs en dialog inte bredare än den här delen av skärmen
 TOP = 60  # plats för QGIS meddelanderad, som visas överst i kartan
 RADIUS, EDGE, ICON = 8, 6, 22
+SIZES = __name__.partition(".")[0] + "/fonsterstorlek"  # här sparas storleken på de fönster som användaren har dragit i
 MARGINS = (14, 12, 14, 12)  # luften runt innehållet
 CLOSE = "windowClose"  # kryssets namn, så att AI-assistenten kan skilja det från dialogens egen knapp Stäng
 ICONS = (Path(__file__).resolve().parent.parent / "icons" / "controls").as_posix()
@@ -125,7 +127,7 @@ QScrollBar::handle:vertical { min-height: 24px; }
 QScrollBar::handle:horizontal { min-width: 24px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: none; }
-QProgressBar { background-color: @BUTTON; border: none; border-radius: 4px; text-align: center; }
+QProgressBar { background-color: @TRACK; border: none; border-radius: 4px; text-align: center; }
 QProgressBar::chunk { background-color: @ACCENT; border-radius: 4px; }
 """
 PANEL = """
@@ -289,6 +291,7 @@ class _Styled:
     RESIZABLE = CLOSABLE = True
     title_bar = None
     _handles: tuple = ()
+    _size_before: Optional[QSize] = None  # storleken innan användaren drog i en kant
 
     def _style_window(self) -> None:
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
@@ -328,6 +331,13 @@ class _Styled:
         chosen = self.testAttribute(Qt.WidgetAttribute.WA_Resized)
         size = self.size() if chosen else self.sizeHint().expandedTo(self.minimumSize())  # en dialog kan ha fält som heter width
         room = self.screen().availableGeometry().size()
+        kept = self.remembered_size()
+        if kept is not None:  # så stor som användaren gjorde den senast, men innehållet ska alltid få plats
+            least = layout.totalMinimumSize()
+            width = min(max(kept.width(), least.width()), room.width())
+            needed = layout.totalMinimumHeightForWidth(width) if layout.hasHeightForWidth() else least.height()
+            self.resize(width, min(max(kept.height(), needed), room.height()))
+            return
         width = roomy(size.width(), room)
         height = size.height() + (self.title_bar.sizeHint().height() if chosen else 0)
         if layout.hasHeightForWidth():
@@ -376,12 +386,34 @@ class _Styled:
             self._dress()
         if opens:
             self.place()
+        if not visible:
+            self._remember_size()
         super().setVisible(visible)
         if opens:
             self.place()  # frågor och en del dialoger får sin storlek först när de visas
 
     def user_resizes(self) -> None:
         """Anropas när användaren börjar dra i en kant."""
+        if self._size_before is None:
+            self._size_before = self.size()
+
+    def remembered_size(self) -> Optional[QSize]:
+        """Storleken som användaren gav fönstret senast, eller None."""
+        try:
+            width, height = (int(part) for part in str(QgsSettings().value(f"{SIZES}/{type(self).__name__}", "")).split("x"))
+        except ValueError:
+            return None
+        return QSize(width, height) if width > 0 and height > 0 else None
+
+    def _chosen_size(self) -> QSize:
+        return self.size()
+
+    def _remember_size(self) -> None:
+        """Bara en storlek som användaren själv har valt sparas, inte den som skärmen eller innehållet har gett."""
+        if self._size_before is None or self.size() == self._size_before:
+            return
+        size = self._chosen_size()
+        QgsSettings().setValue(f"{SIZES}/{type(self).__name__}", f"{size.width()}x{size.height()}")
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

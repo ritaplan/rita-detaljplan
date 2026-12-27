@@ -113,8 +113,7 @@ Knapparna ligger i grupper, med ett streck mellan. En knapp med en liten pil har
 | **Leverera** | **Kontrollera planen** (skölden, vars färg visar den senaste kontrollen), **Leverans och export** och **Tagga planbeskrivning** | [Kontrollera planen](kontrollera.md), [Leverera](leverera.md), [Tagga planbeskrivning](tagga-planbeskrivning.md) |
 | **AI** | **AI-assistent** | [AI-assistenten](ai-assistent.md) |
 
-Egenskap, fyll och hjälplager visar det verktyg du valde sist. Ikonerna har en egen variant för mörkt tema. Byter du tema i
-QGIS behöver du starta om programmet.
+Egenskap och hjälplager visar det verktyg du valde sist.
 
 ### Det flytande verktygsfältet
 
@@ -146,6 +145,11 @@ Ett tryck gör samma sak som ett klick på knappen: ritverktyg och andra växlin
 grå (till exempel för att ingen plan är öppen) gör ingenting. Inga genvägar är förvalda, så inget krockar med QGIS egna
 genvägar eller andra tillägg. Genvägarna sparas i din QGIS-profil. Undvik enkla bokstäver utan Ctrl, Alt eller Skift, som
 också skrivs i formulär och tabeller i QGIS.
+
+## Pluginets fönster
+
+Alla fönster öppnas på samma ställe, mitt över kartan. Flytta ett fönster genom att dra i rubrikraden och ändra storleken
+genom att dra i en kant. Fönstret öppnas lika stort nästa gång.
 
 ## Nästa steg
 

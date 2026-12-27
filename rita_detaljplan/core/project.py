@@ -19,7 +19,7 @@ from qgis.core import (
     QgsVectorLayer,
 )
 
-from . import geopackage, model, settings, symbology
+from . import geopackage, model, progress, settings, symbology
 from . import storage as storage_module
 
 # Obs: nycklarna nedan behåller det gamla prefixet ``detaljplan_ngp`` (pluginet hette förr Detaljplan NGP) så att redan
@@ -271,7 +271,9 @@ def load_plan(source, project: QgsProject) -> dict[str, QgsVectorLayer]:
     activate_plan_group(project, group)
     layers: dict[str, QgsVectorLayer] = {}
     helper_group = None
-    for layer_def in model.LAYERS:
+    for number, layer_def in enumerate(model.LAYERS):
+        with progress.locked():  # ett halvt inläst lager får aldrig bli kvar
+            progress.report(f"Öppnar {layer_def.alias}", number, len(model.LAYERS))
         layer = plan_storage.make_layer(layer_def)
         if not layer.isValid():
             raise ValueError(f"Kunde inte läsa tabellen {layer_def.name} i {plan_storage.describe()}")

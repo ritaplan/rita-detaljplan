@@ -919,7 +919,11 @@ class AssignWindow(DialogWindow):
         top = min(self._top(), bottom - self.minimumSizeHint().height())
         inner, scroll = self.panel.inner, self.panel.scroll
         self.panel.set_wide(bottom - top < self.TALL)
-        normal = roomy(WIDTH, self.screen().availableGeometry().size())
+        room = self.screen().availableGeometry().size()
+        kept = self.remembered_size()
+        normal = roomy(WIDTH, room) if kept is None else min(max(kept.width(), self.minimumSizeHint().width()), room.width())
+        if kept is not None and not self._placed:
+            self._least = kept.height()
         self._fitting = True
         try:
             for _ in range(5):  # texter och listor bryts om efter bredden, så höjden kan behöva räknas om
@@ -935,6 +939,7 @@ class AssignWindow(DialogWindow):
                 self.resize(width, height)
         finally:
             self._fitting = False
+        self._remember_size()  # fönstret kan ligga öppet tills QGIS stängs
         if self._placed and self.y() + self.height() > bottom:
             self.move(self.x(), bottom - self.height())
 
@@ -948,7 +953,12 @@ class AssignWindow(DialogWindow):
         return super().eventFilter(obj, event)
 
     def user_resizes(self) -> None:
+        super().user_resizes()
         self._dragged = True
+
+    def _chosen_size(self) -> QSize:
+        """Höjden som användaren har dragit till, inte den som innehållet har gett."""
+        return QSize(self.width(), self._least)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

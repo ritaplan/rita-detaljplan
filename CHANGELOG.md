@@ -7,8 +7,15 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 ### Nytt
 
 - **Ny ruta för Ny detaljplan**
-  - Rutan har en stadsplan från 1906 som bakgrund, med pluginets märke, version och en länk till ritaplan.xyz. Fälten är
-    desamma som förut.
+  - Rutan har en stadsplan från 1906 i märkets röda färg som bakgrund, med pluginets märke, version och en länk till
+    ritaplan.xyz. Fälten är desamma som förut.
+- **Förlopp i stället för timglas**
+  - Ett fönster visar vad som händer och hur långt det har kommit när en plan checkas ut eller in, öppnas från databasen,
+    importeras, exporteras, kopieras eller tas bort, och när ett arkivpaket skapas. Går det fort visas inget fönster.
+  - **Avbryt** finns där det är säkert och lämnar inget halvfärdigt: en avbruten utcheckning släpper låset, och halva filer tas
+    bort. Behandlas flera planer blir de som redan är klara kvar. En incheckning går inte att avbryta.
+- **Fönster minns sin storlek**
+  - Drar du ut en dialog öppnas den lika stor nästa gång, på samma ställe som de andra. Den blir aldrig större än skärmen.
 - **Senaste planer under Öppna**
   - Pilen bredvid **Öppna** visar de fem planer du senast arbetade med, med kommun, status och när. Ett klick öppnar planen,
     från fil eller databas. Är den redan öppen blir den aktiv.

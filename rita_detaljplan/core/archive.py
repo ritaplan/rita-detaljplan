@@ -528,7 +528,7 @@ def build_package(parent: Path, plan_name: str, items: list[Item], app: App, per
             shutil.copy2(schema, folder / SCHEMAS / schema.name)
     except Exception as exc:
         shutil.rmtree(folder, ignore_errors=True)
-        if isinstance(exc, ArchiveError):
+        if isinstance(exc, ArchiveError) or getattr(exc, "cancelled", False):  # eller användaren avbröt
             raise
         raise ArchiveError(f"Kunde inte skapa arkivpaketet: {exc}") from exc
     return Package(folder, premis, records)

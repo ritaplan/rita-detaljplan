@@ -48,6 +48,16 @@ class CoverTests(unittest.TestCase):
         inside = QRect(self.dialog.rect())
         self.assertTrue(inside.contains(self.dialog.card.geometry()))
 
+    def test_the_map_has_the_red_of_the_brand_and_the_card_does_not(self):
+        self.dialog.show()
+        settle()
+        red = self.dialog.grab().toImage()
+        with mock.patch.object(NewPlanDialog, "TINT", ""):
+            plain = self.dialog.grab().toImage()
+        self.assertNotEqual(red.pixelColor(200, 100), plain.pixelColor(200, 100))
+        card = self.dialog.card.geometry().center()
+        self.assertEqual(red.pixelColor(card), plain.pixelColor(card))
+
     def test_the_heading_follows_the_window_title(self):
         self.dialog.setWindowTitle("Importera leverans")
         self.assertEqual(self.dialog.title_bar.title.text(), "Importera leverans")

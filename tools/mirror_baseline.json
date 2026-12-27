@@ -15,6 +15,10 @@
   "fingerprint": "b155df861c611106",
   "lines": 224
  },
+ "core/progress.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "core/recent_plans.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
@@ -68,6 +72,10 @@
   "lines": 0
  },
  "gui/messages.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/progress_window.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },

@@ -25,6 +25,28 @@ class IconTests(unittest.TestCase):
         self.assertFalse((ICONS / "dark").exists())
 
     @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
+    def test_nothing_is_cut_off_at_the_edge_of_an_icon(self):
+        """Den vita kanten är bredare än teckningen och kan annars hamna utanför bilden, som den gjorde för hjälplinjen."""
+        import re
+
+        from qgis.PyQt.QtCore import QByteArray, QRectF
+        from qgis.PyQt.QtGui import QImage, QPainter
+        from qgis.PyQt.QtSvg import QSvgRenderer
+        for path in sorted(ICONS.glob("*.svg")):
+            text, count = re.subn(r'viewBox="0 0 24 24" width="24" height="24"', 'viewBox="-4 -4 32 32"',
+                                  path.read_text(encoding="utf-8"))
+            if not count:
+                continue
+            image = QImage(160, 160, QImage.Format.Format_ARGB32)  # 5 bildpunkter per enhet, ikonen börjar på 20
+            image.fill(0)
+            painter = QPainter(image)
+            QSvgRenderer(QByteArray(text.encode())).render(painter, QRectF(0, 0, 160, 160))
+            painter.end()
+            outside = sum(image.pixelColor(x, y).alpha() > 128 for x in range(160) for y in range(160)
+                          if not (18 <= x <= 141 and 18 <= y <= 141))
+            self.assertEqual(outside, 0, f"{path.name}: en del av teckningen ligger utanför bilden")
+
+    @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
     def test_the_outline_of_every_icon_shows_against_a_dark_background(self):
         """Ytterst ligger en ljus kant: utan den försvinner svarta linjer i mörkt tema."""
         from qgis.PyQt.QtCore import QSize

@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from cancel import CancelAt  # noqa: E402
 from plan_case import HAVE_QGIS, PlanCase  # noqa: E402
 
 if HAVE_QGIS:
@@ -24,7 +25,7 @@ if HAVE_QGIS:
     from qgis.PyQt.QtCore import QItemSelectionModel
     from rita_detaljplan import json_transfer
     from rita_detaljplan.core import checkout as co
-    from rita_detaljplan.core import export_ngp, geopackage, model, storage, transfer
+    from rita_detaljplan.core import export_ngp, geopackage, model, progress, storage, transfer
     from rita_detaljplan.core.project import find_layer
     from rita_detaljplan.gui import database_manager_dialog as manager
     from rita_detaljplan.gui.database_manager_dialog import ROW_ROLE, DatabaseManagerDialog
@@ -177,6 +178,12 @@ class ImportTests(ExportCase):
         self.assertEqual(self.conn.deleted, [])
         self.assertNotIn("ny_plan", self.conn.plan_meta.get("dp_new", {}))
 
+    def test_an_import_cancelled_before_the_plan_is_written_never_touches_the_database(self):
+        before = len(self.conn.sql)
+        with progress.listen(CancelAt("Läser")), self.assertRaises(progress.Cancelled):
+            self.import_it()
+        self.assertFalse([sql for sql in self.conn.sql[before:] if "INSERT" in sql or "CREATE" in sql])
+
     def test_a_file_that_is_no_plan_is_refused_before_the_database_is_touched(self):
         text = self.dir / "inte_en_plan.gpkg"
         text.write_text("detta är ingen databas")
@@ -274,6 +281,11 @@ class ExportTests(CheckoutCase):
                 transfer.export_plan(self.plan, target)
         self.assertEqual([p.name for p in self.dir.glob("ut.gpkg*")], [])
 
+    def test_a_cancelled_export_leaves_no_half_file(self):
+        with progress.listen(CancelAt("Hämtar")), self.assertRaises(progress.Cancelled):
+            transfer.export_plan(self.plan, self.dir / "ut.gpkg")
+        self.assertEqual([p.name for p in self.dir.glob("ut.gpkg*")], [])
+
     def test_a_plan_that_is_not_in_the_database_cannot_be_exported(self):
         self.conn.meta.clear()
         target = self.dir / "ut.gpkg"
@@ -337,6 +349,22 @@ class DatabaseManagerTests(PlanCase):
         self.assertTrue(all(plan.connection is conn for plan, _path in exported), "samma anslutning som i dialogen")
         self.assertIn("Exporterade 2 av 2 planer", dialog.notice.text())
         self.assertEqual(dialog.error.text(), "")
+
+    def test_cancelling_between_two_plans_keeps_the_first_and_says_so(self):
+        dialog, _conn = self.manager()
+        self.select(dialog, "kv_norr", "kv_soder")
+        exported = []
+
+        def export(plan, path):
+            exported.append(path.name)
+            if len(exported) == 2:
+                raise progress.Cancelled()
+
+        with mock.patch.object(manager.QFileDialog, "getExistingDirectory", return_value=str(self.dir)), \
+                mock.patch.object(manager.transfer, "export_plan", side_effect=export):
+            dialog.export_geopackage.trigger()
+        self.assertIn("Exporterade 1 av 2 planer", dialog.notice.text())
+        self.assertIn("Du avbröt resten.", dialog.notice.text())
 
     def test_a_plan_that_cannot_be_exported_is_reported_and_the_others_are_still_exported(self):
         dialog, _conn = self.manager()

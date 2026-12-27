@@ -131,6 +131,9 @@ laddade planbestämmelsekatalogen hoppas över (ytan skapas ändå), och det som
   pluginet än din kan inte importeras: uppdatera pluginet först.
 - **Spara planen först** om den är öppen i QGIS, så att alla ändringar finns i filen.
 
+Medan databashanteraren importerar, exporterar, kopierar, skyddar eller tar bort planer ser du hur långt den har kommit.
+**Avbryt** stoppar resten. De planer som redan är klara påverkas inte, och ingen plan eller fil blir halvfärdig.
+
 ### Exportera planer till filer
 
 1. Markera en eller flera planer i listan (Ctrl eller Skift för flera).
@@ -243,6 +246,9 @@ på pennan. Pluginet
 
 1. låser planen i databasen,
 2. kopierar den till en lokal GeoPackage som du redigerar i full fart.
+
+Tar hämtningen tid visar ett fönster hur långt den har kommit. Väljer du **Avbryt** släpps låset, kopian tas bort och
+planen ligger kvar i databasen som förut. En incheckning går inte att avbryta.
 
 ### Checka in
 

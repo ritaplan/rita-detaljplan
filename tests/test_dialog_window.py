@@ -1,4 +1,5 @@
 """Pluginets fönster: samma stil för alla dialoger och frågor."""
+import os
 import re
 import sys
 import unittest
@@ -10,10 +11,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 try:
     from qgis.testing import start_app
     start_app()
+    from qgis.core import QgsSettings
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QLabel, QLineEdit, QListWidget,
                                      QMainWindow, QMessageBox, QVBoxLayout)
 
+    from rita_detaljplan.gui import dialog_window
     from rita_detaljplan.gui.dialog_window import (SHARE, SMALL, TOP, WIDTH, DialogWindow, InputDialog, MessageBox,
                                                    style)
     from rita_detaljplan.gui.side_tabs import SideTabs
@@ -81,6 +84,35 @@ class DialogWindowTests(unittest.TestCase):
         dialog.resize(500, 400)
         dialog.show()
         self.assertEqual((dialog.width(), dialog.height()), (500, 400))
+
+    def test_a_window_that_the_user_has_resized_opens_just_as_big_next_time(self):
+        with mock.patch.object(dialog_window, "SIZES", f"prov_{os.getpid()}"):
+            self.addCleanup(QgsSettings().remove, dialog_window.SIZES)
+            first = self.dialog()
+            first.show()
+            first.resize(first.width() - 70, first.height() + 90)  # t.ex. skärmens val: ska inte sparas
+            first.hide()
+            self.assertIsNone(first.remembered_size())
+            first.show()
+            first.user_resizes()
+            first.resize(first.width() - 30, first.height() + 40)
+            first.hide()
+            again = self.dialog()
+            again.show()
+            self.assertEqual(again.size(), first.size())
+            self.assertTrue(again.title_bar.isVisible())
+
+    def test_a_remembered_size_always_fits_the_screen_and_the_content(self):
+        with mock.patch.object(dialog_window, "SIZES", f"prov_{os.getpid()}"):
+            self.addCleanup(QgsSettings().remove, dialog_window.SIZES)
+            for stored in ("9000x9000", "5x5", "skräp"):
+                QgsSettings().setValue(f"{dialog_window.SIZES}/DialogWindow", stored)
+                dialog = self.dialog()
+                dialog.show()
+                room = dialog.screen().availableGeometry().size()
+                self.assertLessEqual(dialog.width(), room.width(), stored)
+                self.assertLessEqual(dialog.height(), room.height(), stored)
+                self.assertGreaterEqual(dialog.height(), dialog.layout().totalMinimumSize().height(), stored)
 
     def test_content_is_not_squeezed_even_when_it_is_higher_than_two_thirds_of_the_screen(self):
         dialog = self.dialog()
