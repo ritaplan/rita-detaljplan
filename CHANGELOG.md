@@ -59,6 +59,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
     tema.
   - **Egenskapspunkt** har en ny symbol, en röd punkt. Planområde är fylld med vitt, och hjälplinjerna har en mörkare
     turkos som syns bättre i ljust tema.
+  - **Fyll användning** och **Fyll egenskap** har var sin färghink, gul och grön, så att de inte förväxlas med ritverktygen.
   - Det flytande verktygsfältet i kartan är mörkt i mörkt tema.
 
 ## [0.2.9] – rättat fel i AI-assistentens panel
