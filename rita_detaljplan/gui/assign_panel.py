@@ -12,6 +12,7 @@ from qgis.core import QgsExpression, QgsFeatureRequest
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QObject, QPoint, QSize, QSortFilterProxyModel, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QAction, QBrush, QColor
 from qgis.PyQt.QtWidgets import (
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QCompleter,
@@ -38,9 +39,10 @@ from ..core import bestammelse as bm
 from ..core import catalog as cat
 from ..core import rows, settings
 from . import theme
+from .assistant_panel import TOP
 from .bestammelse_dialog import BestammelseDialog
 from .check_panel import Notice
-from .dialog_window import MARGINS, DialogWindow
+from .dialog_window import DialogWindow
 from .flow_layout import FlowLayout
 from .height_dialog import HeightDialog
 from .icons import icon
@@ -294,11 +296,16 @@ class AssignPanel(QWidget):
         content.setContentsMargins(0, 0, 0, 0)
         content.addWidget(self.heading)
         content.addWidget(self.tabs)
-        content.addWidget(assigned_box)
-        content.addWidget(self.notice)
-        content.addWidget(self.problems)
-        content.addWidget(add_box)
-        content.addWidget(self.used_box)
+        self._left, self._right = QVBoxLayout(), QVBoxLayout()  # under varandra, eller bredvid (``set_wide``)
+        for widget in (assigned_box, self.notice, self.problems):
+            self._left.addWidget(widget)
+        for widget in (add_box, self.used_box):
+            self._right.addWidget(widget)
+        self._columns = QBoxLayout(QBoxLayout.Direction.TopToBottom)
+        self._columns.addLayout(self._left, 1)
+        self._columns.addLayout(self._right, 1)
+        content.addLayout(self._columns)
+        self.wide = False
         inner = QWidget()
         layout = QVBoxLayout(inner)
         layout.setContentsMargins(0, 0, 4, 0)
@@ -311,7 +318,7 @@ class AssignPanel(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setWidget(inner)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.inner = inner
+        self.inner, self.scroll = inner, scroll
         self.setMinimumWidth(inner.minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width())
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -334,6 +341,23 @@ class AssignPanel(QWidget):
         self.btn_down.clicked.connect(lambda: self.move_selected(1))
         self.act_reindex.triggered.connect(lambda _checked=False: self.reindex_rows())
         self.set_candidates(candidates)
+
+    def set_wide(self, wide: bool) -> None:
+        """Två spalter, för en låg skärm: ytans bestämmelser till vänster och det man lägger till till höger."""
+        if wide == self.wide:
+            return
+        self.wide = wide
+        self._columns.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
+        self._columns.setSpacing(18 if wide else 6)
+        (self._left if wide else self._right).addWidget(self.used_box)
+        if wide:
+            self._left.addStretch(1)
+            self._right.addStretch(1)
+        else:
+            for column in (self._left, self._right):
+                for index in reversed(range(column.count())):
+                    if column.itemAt(index).spacerItem() is not None:
+                        column.takeAt(index)
 
     # -- vald yta ---------------------------------------------------------------------
     def set_candidates(self, candidates: Iterable[Candidate]) -> None:
@@ -854,10 +878,11 @@ class AssignPanel(QWidget):
 
 
 class AssignWindow(DialogWindow):
-    """Fönstret runt panelen. Det är så högt som innehållet kräver, tills användaren själv ändrar höjden, och ligger där
-    användaren senast ställde det."""
+    """Fönstret runt panelen. Det är alltid så högt som innehållet kräver, eller högre om användaren har dragit ut det,
+    och ligger där användaren senast ställde det."""
 
-    WIDTH, MARGIN = 400, 14
+    WIDTH, WIDE, MARGIN = 400, 740, 14
+    TALL = 700  # så högt kan fönstret bli i en spalt; finns inte den höjden får det två
     shown = pyqtSignal(bool)
 
     def __init__(self, panel: AssignPanel, canvas: QWidget, parent=None):
@@ -867,7 +892,8 @@ class AssignWindow(DialogWindow):
         self.panel = panel
         self._canvas = canvas
         self._placed = False
-        self._fitted: Optional[int] = None  # höjden som ``fit`` satte; är den en annan har användaren ändrat den
+        self._fitting = self._dragged = self._dragging = False
+        self._least = 0  # höjden som användaren har dragit ut fönstret till
         self._fit_timer = QTimer(self)
         self._fit_timer.setSingleShot(True)
         self._fit_timer.timeout.connect(self.fit)
@@ -881,35 +907,63 @@ class AssignWindow(DialogWindow):
         layout.addWidget(self._buttons)
 
     def fit(self) -> None:
-        """Höjden följer ytans innehåll, så långt skärmen räcker. Bredden är den användaren har valt."""
-        if self.title_bar is None or self._fitted not in (None, self.height()):
+        """Höjden följer innehållet, så att inget behöver rullas fram. Räcker inte skärmen nedanför QGIS
+        meddelanden går det att rulla."""
+        if self.title_bar is None or not self.isVisible():
             return
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)  # ändringar som inte räknats in än
-        width = max(self.width(), self.WIDTH) if self._placed else self.WIDTH
-        inner = self.panel.inner
-        inner.layout().activate()
-        inside = width - MARGINS[0] - MARGINS[2]
-        content = inner.heightForWidth(inside) if inner.hasHeightForWidth() else inner.sizeHint().height()
-        chrome = self.title_bar.sizeHint().height() + self._buttons.sizeHint().height() + self.layout().spacing() \
-            + MARGINS[1] + MARGINS[3]
-        room = self.screen().availableGeometry() if self.screen() is not None else self._canvas.rect()
-        self.resize(width, min(content + chrome, room.height() - 2 * self.MARGIN))
-        self._fitted = self.height()
-        if self.y() + self.height() > room.bottom():
-            self.move(self.x(), max(room.top(), room.bottom() - self.height()))
+        self._dragging = False
+        bottom = self.screen().availableGeometry().bottom() - self.MARGIN
+        top = min(self._top(), bottom - self.minimumSizeHint().height())
+        inner, scroll = self.panel.inner, self.panel.scroll
+        was_wide = self.panel.wide
+        self.panel.set_wide(bottom - top < self.TALL)
+        normal = self.WIDE if self.panel.wide else self.WIDTH
+        self._fitting = True
+        try:
+            for _ in range(5):  # texter och listor bryts om efter bredden, så höjden kan behöva räknas om
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)
+                inner.layout().activate()
+                content = inner.heightForWidth(scroll.width()) if inner.hasHeightForWidth() else inner.sizeHint().height()
+                content = max(content, inner.minimumSizeHint().height())
+                height = max(self.height() + content - scroll.viewport().height(), self._least)
+                height = min(height, bottom - top)
+                width = self.width() if self._placed and self.panel.wide == was_wide else normal
+                if (width, height) == (self.width(), self.height()):
+                    break
+                self.resize(width, height)
+        finally:
+            self._fitting = False
+        if self._placed and self.y() + self.height() > bottom:
+            self.move(self.x(), bottom - self.height())
+
+    def _top(self) -> int:
+        """Så högt upp som fönstret får ligga utan att skymma QGIS meddelanden, som visas överst i kartan."""
+        return self._canvas.mapToGlobal(QPoint(0, TOP)).y()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt-namn
-        if event.type() == QEvent.Type.LayoutRequest and self.isVisible():
+        if event.type() == QEvent.Type.LayoutRequest and not self._fitting and not self._dragging:
             self._fit_timer.start(0)  # t.ex. när den valda bestämmelsen har fler fält
         return super().eventFilter(obj, event)
 
+    def user_resizes(self) -> None:
+        self._dragged = True
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if self._fitting:
+            return
+        if self._dragged:
+            self._dragging = True
+            self._least = event.size().height()
+        self._fit_timer.start(150 if self._dragged else 0)  # när användaren har dragit klart, eller systemet har ändrat storleken
+
     def place(self, beside: int = 0) -> None:
-        """Första gången: uppe till höger över kartan, till vänster om AI-assistenten (``beside``) om den är öppen."""
+        """Första gången: till höger över kartan, nedanför QGIS meddelanden, och till vänster om AI-assistenten (``beside``) om den är öppen."""
         if self._placed:
             return
         self._placed = True
-        corner = self._canvas.mapToGlobal(QPoint(self._canvas.width() - beside - self.MARGIN - self.width(), self.MARGIN))
-        self.move(corner)
+        left = self._canvas.mapToGlobal(QPoint(self._canvas.width() - beside - self.MARGIN - self.width(), 0)).x()
+        self.move(left, self._top())
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt-namn
         super().showEvent(event)

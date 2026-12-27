@@ -81,19 +81,77 @@ class AssignWindowTests(GuiCase):
         self.click(80, 50)
         self.assertTrue(self.window.isVisible())
 
-    def test_the_window_is_as_high_as_its_content_and_stays_where_it_was_put(self):
-        self.click(20, 50)
-        self.window.move(30, 40)
-        before = self.window.height()
-        for _ in range(4):
-            self.panel.rows_list.addItem("En rad till")
+    def settle(self):
         for _ in range(5):
             pump()
-        self.assertGreater(self.window.height(), before)
-        self.window.resize(self.window.width(), 500)
-        pump()
+
+    def hidden_part(self):
+        """Så mycket av innehållet som bara nås genom att rulla."""
+        return self.panel.scroll.verticalScrollBar().maximum()
+
+    def test_the_window_is_as_high_as_its_content_for_every_provision(self):
+        self.draw("egenskap_yta", INSIDE)
+        self.click(20, 20)
+        heights = set()
+        for index in list(self.panel._row_of_entry):
+            self.panel.entry_combo.setCurrentIndex(index)
+            self.settle()
+            heights.add(self.window.height())
+            self.assertEqual(self.hidden_part(), 0, self.panel.entry_combo.currentText())
+        self.assertGreater(len(heights), 1, "höjden ska följa innehållet")
+
+    def test_the_window_still_follows_the_content_when_the_system_has_changed_its_height(self):
+        self.click(20, 50)
+        self.window.resize(self.window.width(), self.window.height() - 60)  # t.ex. skalning i Windows
+        for number in range(8):
+            self.panel.rows_list.addItem(f"Rad {number}")
+        self.wait_for_fit()
+        self.assertEqual(self.hidden_part(), 0)
+
+    def test_a_height_the_user_has_dragged_is_kept_as_long_as_the_content_fits(self):
+        self.click(20, 50)
+        self.window.user_resizes()
+        self.window.resize(self.window.width(), 600)
+        self.wait_for_fit()
+        self.assertEqual(self.window.height(), 600)
+        for number in range(25):
+            self.panel.rows_list.addItem(f"Rad {number}")
+        self.wait_for_fit()
+        self.assertGreater(self.window.height(), 600)
+
+    def wait_for_fit(self):
+        import time
+        end = time.time() + 0.4
+        while time.time() < end:
+            pump()
+
+    def test_the_window_lies_below_the_messages_of_qgis(self):
+        self.click(20, 50)
+        messages = self.canvas.mapToGlobal(self.canvas.rect().topLeft()).y() + 60
+        self.assertGreaterEqual(self.window.y(), messages)
+        for number in range(60):
+            self.panel.rows_list.addItem(f"Rad {number}")
+        self.wait_for_fit()
+        self.assertGreaterEqual(self.window.y(), messages, "inte heller när fönstret blir högre än skärmen")
+
+    def test_a_low_screen_gives_two_columns_instead_of_scrolling(self):
+        self.draw("egenskap_yta", INSIDE)
+        self.click(20, 20)
+        width = self.window.width()
+        self.assertFalse(self.panel.wide)
+        with mock.patch.object(type(self.window), "TALL", 5000):
+            self.window.fit()
+            self.settle()
+            self.assertTrue(self.panel.wide)
+            self.assertGreater(self.window.width(), width)
+            self.assertEqual(self.hidden_part(), 0)
         self.window.fit()
-        self.assertEqual(self.window.height(), 500, "höjden som användaren har valt")
+        self.assertFalse(self.panel.wide)
+        self.assertEqual(self.window.width(), width)
+
+    def test_the_window_stays_where_it_was_put(self):
+        self.click(20, 50)
+        self.window.move(30, 40)
         self.click(80, 50)
         self.assertEqual(self.window.x(), 30)
 

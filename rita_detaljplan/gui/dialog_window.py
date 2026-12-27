@@ -211,6 +211,7 @@ class Edge(QWidget):
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt-namn
         handle = self.window().windowHandle()
         if event.button() == Qt.MouseButton.LeftButton and handle is not None:
+            self.window().user_resizes()
             handle.startSystemResize(self.edges)
 
 
@@ -290,6 +291,9 @@ class _Styled:
         if visible:
             self._dress()
         super().setVisible(visible)
+
+    def user_resizes(self) -> None:
+        """Anropas när användaren börjar dra i en kant."""
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

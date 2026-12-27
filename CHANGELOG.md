@@ -9,6 +9,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 - **Tilldela bestämmelser utan att kartan låses**
   - Fönstret Tilldela bestämmelser ligger över kartan. Klicka på en yta, ändra dess bestämmelser och klicka på nästa yta.
     Verktyget är på tills du väljer ett annat, och fönstret ligger kvar där du ställer det.
+  - Fönstret är så högt som innehållet kräver och får två spalter på en låg skärm. Det ligger nedanför QGIS meddelanden.
   - Ligger ytor på varandra väljer du med flikarna **Användning** och **Egenskaper**. Valet följer med till nästa yta.
   - Bestämmelser som redan finns i planen läggs till med ett klick under **Finns redan i planen**.
   - Kvalitet, höjd, reglerar annan plan och indexera om ligger under **Mer**.
