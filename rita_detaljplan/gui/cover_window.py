@@ -27,7 +27,6 @@ LOWEST = 280  # är kartan lägre får fönstret ligga närmare kartans kanter
 AIR = 12  # luften runt fönstret i en liten karta
 BESIDE, ABOVE = 25, 50  # luften mellan fönstret och kartans kanter, samma som QGIS startruta har
 SHADE = QColor(15, 17, 20)
-TINT_STRENGTH = 0.7
 SHEET = """
 QFrame#coverCard QLabel[cover="label"] { font-weight: 600; }
 QDialogButtonBox { button-layout: 1; }
@@ -80,7 +79,6 @@ class CoverWindow(DialogWindow):
     """``set_content`` tar emot fälten och knapparna. Fönstret fyller kartan och följer den när den ändras, som QGIS startruta."""
 
     RESIZABLE = False
-    TINT = ""  # färgen som läggs över kartan
 
     def __init__(self, name: str, parent=None):
         super().__init__(parent)
@@ -251,12 +249,6 @@ class CoverWindow(DialogWindow):
             size = QSizeF(self._picture.size()).scaled(room.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding)
             corner = QPointF(room.x() - (size.width() - room.width()) * FOCUS, room.y())
             painter.drawPixmap(QRectF(corner, size), self._picture, QRectF(self._picture.rect()))
-        if self.TINT:  # som färgat glas: linjerna i kartan syns lika bra
-            tint = QColor(self.TINT)
-            tint.setAlphaF(TINT_STRENGTH)
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
-            painter.fillRect(room, tint)
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         if theme.is_dark():
             painter.fillRect(room, QColor(0, 0, 0, 45))
         shade = QLinearGradient(room.bottomLeft(), QPointF(room.x(), room.bottom() - max(room.height() * 0.66, 220)))

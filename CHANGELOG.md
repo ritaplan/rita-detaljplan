@@ -7,7 +7,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 ### Nytt
 
 - **Ny ruta för Ny detaljplan**
-  - Till vänster ligger en stadsplan från 1906 i märkets röda färg, med pluginets märke, version och en länk till ritaplan.xyz.
+  - Till vänster ligger en stadsplan från 1906, med pluginets märke, version och en länk till ritaplan.xyz.
     Till höger ligger fälten, som är desamma som förut.
   - Rutan fyller kartfönstret, som QGIS startruta, och följer med när kartfönstret ändras. Fälten syns alltid.
 - **Förlopp i stället för timglas**

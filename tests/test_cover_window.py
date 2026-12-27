@@ -37,16 +37,6 @@ class CoverTests(unittest.TestCase):
         self.assertIn(metadata()["version"], self.dialog.version.text())
         self.assertIn('href="https://ritaplan.xyz"', self.dialog.website.text())
 
-    def test_the_map_has_the_red_of_the_brand_and_the_card_does_not(self):
-        self.dialog.show()
-        settle()
-        red = self.dialog.grab().toImage()
-        with mock.patch.object(NewPlanDialog, "TINT", ""):
-            plain = self.dialog.grab().toImage()
-        self.assertNotEqual(red.pixelColor(200, 100), plain.pixelColor(200, 100))
-        card = self.dialog.card.geometry().center()
-        self.assertEqual(red.pixelColor(card), plain.pixelColor(card))
-
     def over(self, width, height):
         """En karta som rutan ligger över."""
         canvas = QWidget()
