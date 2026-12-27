@@ -89,10 +89,14 @@ class PlanCheckPanelTests(GuiCase):
                 low = box.list.mapTo(self.panel, box.list.rect().bottomLeft()).y()
                 bottoms.append(low)
                 buttons = [b for b in box.findChildren(QPushButton) if b.isVisible()]
-                self.assertGreater(len(buttons), 2)
+                self.assertGreater(len(buttons), 1)
                 for button in buttons:
                     self.assertGreater(button.mapTo(self.panel, button.rect().topLeft()).y(), low, button.text())
             self.assertEqual(*bottoms)
+            again = self.panel.btn_again
+            middle = again.mapTo(self.panel, again.rect().center())
+            self.assertLess(abs(middle.x() - self.panel.width() / 2), 5, "gäller båda rutorna och står mitt under dem")
+            self.assertGreater(middle.y(), self.panel.splitter.geometry().bottom())
 
     def test_the_counts_and_filters_stand_in_a_row_below_the_name(self):
         for box in (self.panel.validation, self.panel.topology):

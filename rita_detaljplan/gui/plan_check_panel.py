@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Optional
 
 from qgis.PyQt.QtCore import QEvent, QSize, Qt
-from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout, QWidget
 
 from ..controller import PlanController
 from .check_panel import again_button, dress_panel, set_stale
@@ -98,8 +98,8 @@ class PlanCheckPanel(QWidget):
         validation.btn_again.setVisible(False)  # den gemensamma knappen gäller båda rutorna
 
         self._top_row = QHBoxLayout()
-        boxes = [CheckArea("NGP-kontroll", validation, [self.btn_again, validation.btn_next, validation.btn_show,
-                                                       validation.btn_swap, validation.btn_swap_all]),
+        boxes = [CheckArea("NGP-kontroll", validation, [validation.btn_next, validation.btn_show, validation.btn_swap,
+                                                        validation.btn_swap_all]),
                  CheckArea("Topologikontroll", topology, [topology.btn_apply, topology.btn_show, topology.btn_all,
                                                          topology.btn_none, topology.btn_fill, topology.btn_remove])]
         self.splitter = EvenSplitter(Qt.Orientation.Horizontal)
@@ -111,6 +111,11 @@ class PlanCheckPanel(QWidget):
         layout.setSpacing(2)
         layout.addLayout(self._top_row)
         layout.addWidget(self.splitter, 1)
+        layout.addWidget(self._line())
+        shared = QHBoxLayout()  # mitt under båda rutorna, eftersom den gäller båda
+        shared.setContentsMargins(6, 4, 6, 6)
+        shared.addWidget(self.btn_again, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addLayout(shared)
         self.rebuild_switcher()
         dress_panel(self)
         for content, box in zip((validation, topology), boxes):  # lika höga rader, så att listorna börjar på samma höjd
@@ -120,9 +125,16 @@ class PlanCheckPanel(QWidget):
         topology.fixed.connect(validation.reload)  # en rättad gräns kan ha varit ett fel också i NGP-kontrollen
         controller.changed.connect(self._mark_stale)
 
+    @staticmethod
+    def _line() -> QFrame:
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setStyleSheet("color: palette(mid);")
+        return line
+
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt-namn
-        """Panelen öppnas låg, med några rader i listorna, så att kartan syns. Den går att dra högre."""
-        return QSize(super().sizeHint().width(), self.minimumSizeHint().height() + 30)
+        """Panelen öppnas så låg att kartan syns, med ungefär sex rader i listorna. Den går att dra högre och lägre."""
+        return QSize(super().sizeHint().width(), self.minimumSizeHint().height() + 80)
 
     def docked_at(self, area) -> None:
         """Rutorna ligger bredvid varandra i nederkant, och under varandra när panelen flyttas till sidan."""
