@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## Ej utgivet
+## [0.2.10] – nya dialoger, senaste planer under Öppna och förlopp som går att avbryta
 
 ### Nytt
 
@@ -57,7 +57,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 - **Ikonerna syns i mörkt tema**
   - Ikonerna har fått en vit kant, så att de svarta linjerna syns också mot mörk bakgrund. Samma ikoner används i ljust och mörkt
     tema.
-  - **Egenskapspunkt** har en ny symbol, en röd punkt på en yta. Planområde är fylld med vitt, och hjälplinjerna har en mörkare
+  - **Egenskapspunkt** har en ny symbol, en röd punkt. Planområde är fylld med vitt, och hjälplinjerna har en mörkare
     turkos som syns bättre i ljust tema.
   - Det flytande verktygsfältet i kartan är mörkt i mörkt tema.
 
