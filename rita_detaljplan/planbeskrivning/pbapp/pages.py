@@ -55,7 +55,9 @@ class Facts(QWidget):
 
     def set(self, items: list[tuple[str, str]]) -> None:
         while self.grid.count():
-            self.grid.takeAt(0).widget().deleteLater()
+            old = self.grid.takeAt(0).widget()
+            old.hide()  # raderas först när Qt hinner och låg annars kvar under de nya värdena
+            old.deleteLater()
         for column, (name, value) in enumerate(items):
             self.grid.addWidget(label(name, "hint"), 0, column)
             value_label = label(value, "factValue")
