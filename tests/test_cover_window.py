@@ -81,20 +81,34 @@ class CoverTests(unittest.TestCase):
         settle()
         self.check_place(canvas)
 
-    def test_the_database_fields_make_the_card_higher_but_not_the_window(self):
+    def test_the_map_is_to_the_left_above_or_hidden_so_that_the_fields_always_fit(self):
+        canvas = self.over(780, 780)
+        self.dialog.name.setText("Rita")  # provskärmen är bara 800 punkter bred
+        self.dialog.show()
+        for width, height, place in ((780, 780, "left"), (500, 790, "above"), (500, 420, "hidden")):
+            with self.subTest(place):
+                canvas.resize(width, height)
+                settle()
+                side, card = self.dialog.side, self.dialog.card.geometry()
+                self.assertEqual(side.isVisible(), place != "hidden")
+                if place == "left":
+                    self.assertEqual(side.geometry().right() + 1, card.left())
+                    self.assertEqual(card.height(), self.dialog.height())
+                    self.assertLessEqual(self.dialog._fields.layout().totalMinimumSize().width(), cover_window.CARD)
+                elif place == "above":
+                    self.assertEqual(side.geometry().bottom() + 1, card.top())
+                else:
+                    self.assertEqual(card, self.dialog.rect())
+
+    def test_the_database_fields_do_not_change_the_window(self):
         canvas = self.over(780, 780)
         self.dialog.show()
-        settle()
-        low = self.dialog.card.height()
         self.dialog.use_postgis.setChecked(True)
         settle()
-        self.assertGreater(self.dialog.card.height(), low)
         self.check_place(canvas)
-        self.dialog.use_file.setChecked(True)
-        settle()
-        self.assertEqual(self.dialog.card.height(), low)
+        self.assertTrue(self.dialog.postgis_box.isVisible())
 
-    def test_the_logos_give_way_to_the_fields_in_a_small_map(self):
+    def test_the_map_gives_way_to_the_fields_in_a_small_map(self):
         canvas = self.over(500, 340)
         self.dialog.show()
         settle()
@@ -107,12 +121,7 @@ class CoverTests(unittest.TestCase):
         self.dialog.show()
         settle()
         self.assertTrue(self.dialog.screen().availableGeometry().contains(self.dialog.geometry()))
-        self.assertLessEqual(self.dialog.height(), self.dialog._card_height() + 2 * cover_window.SPACE)
-
-    def test_both_the_plugin_and_rita_plan_have_their_logos(self):
-        for label in (self.dialog.logo, self.dialog.brand):
-            self.assertFalse(label.pixmap().isNull())
-        self.assertNotEqual(self.dialog.logo.pixmap().toImage(), self.dialog.brand.pixmap().toImage())
+        self.assertLessEqual(self.dialog.height(), max(self.dialog._card_height(), cover_window.HEIGHT))
 
     def test_the_heading_follows_the_window_title(self):
         self.dialog.setWindowTitle("Importera leverans")

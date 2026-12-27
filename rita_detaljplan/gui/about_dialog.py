@@ -27,9 +27,9 @@ def metadata() -> dict[str, str]:
     return values
 
 
-def logo_pixmap(size: int, scale: float = 2.0, file: Path = LOGO_FILE) -> QPixmap:
-    """Märket (pluginikonen) eller en annan svg som bild, tillräckligt skarp för skärmar med hög upplösning."""
-    renderer = QSvgRenderer(QByteArray(file.read_bytes()))
+def logo_pixmap(size: int, scale: float = 2.0) -> QPixmap:
+    """Märket (pluginikonen) som bild, tillräckligt skarp för skärmar med hög upplösning."""
+    renderer = QSvgRenderer(QByteArray(LOGO_FILE.read_bytes()))
     pixmap = QPixmap(QSize(round(size * scale), round(size * scale)))
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)

@@ -44,10 +44,10 @@ bland QGIS menyer för tillägg.
 1. Välj **Rita Detaljplan → Ny detaljplan…** eller klicka på ikonen *Ny detaljplan* i verktygsfältet.
 2. Fyll i dialogen:
    - **Kommun** – välj i listan. Du kan skriva för att söka bland alla 290 kommuner.
-   - **Planbeteckning / filnamn** – används också som namn på filen.
-   - **Lagras i** – *Lokal fil (GeoPackage)* eller *PostGIS-databas*. Välj GeoPackage om du är osäker.
+   - **Planbeteckning** – används också som namn på filen.
+   - **Lagras i** – *Lokal fil* (GeoPackage) eller *PostGIS-databas*. Välj GeoPackage om du är osäker.
      Se [Lagring och databaser](lagring.md).
-   - **Projektfil i mapp** – var QGIS-projektet sparas.
+   - **Mapp** – var QGIS-projektet sparas.
    - **Koordinatsystem** – SWEREF 99.
    - **Katalogversion** – vilken version av Boverkets planbestämmelsekatalog planen ritas med. Välj *Senaste* för en ny
      plan (se nedan).
