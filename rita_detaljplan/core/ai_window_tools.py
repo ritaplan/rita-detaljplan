@@ -187,9 +187,9 @@ class WindowTools:
                         "Kör kontrollera för att se glapp och överlapp som återstår.")
 
     # -- fönstren --------------------------------------------------------------------------------
-    def _later(self, action: Callable[[], object], file: str = "") -> Callable[[], str]:
+    def _later(self, action: Callable[[], object], file: str = "", answer: Optional[Callable[[], str]] = None) -> Callable[[], str]:
         """Kör ``action`` strax efter att verktyget startat, och svarar med fönstret som då är öppet. En dialogruta väntar
-        på svar inne i ``action``: svaret till AI:n får inte vänta på den."""
+        på svar inne i ``action``: svaret till AI:n får inte vänta på den. ``answer``: svaret, i stället för fönstrets text."""
         host, failure, answered = self._need_host(), [], []
         before = host.message_count()
 
@@ -214,7 +214,7 @@ class WindowTools:
                 raise ToolError(" ".join([*failure, *filter(None, [problem]), *said]))
             if unused:
                 said.append("Ingen filruta har öppnats än, så fil användes inte. Ange fil igen i nästa steg om det behövs.")
-            return "\n".join([*said, host.window_text()])
+            return "\n".join([*said, host.window_text() if answer is None else answer()])
 
         return finish
 

@@ -14,7 +14,7 @@ from qgis.core import NULL, QgsExpressionContext, QgsExpressionContextUtils, Qgs
 
 from . import bestammelse as bm
 from . import catalog as cat
-from . import model, rows, rules, vertical
+from . import model, pdf_list, rows, rules, vertical
 from .project import apply_attributes, find_layer
 
 ROWS_TABLE = "bestammelse"
@@ -212,6 +212,12 @@ def set_motives(project: QgsProject, motives: dict) -> int:
     return changed
 
 
+def _numbered(project: QgsProject, ignore_fid: Optional[int] = None) -> list[dict]:
+    """Raderna som en ny beteckning numreras efter: planens egna, och de som är importerade från en pdf men inte använda än."""
+    used = [r for r in read_rows(project) if r["_fid"] != ignore_fid]
+    return used + pdf_list.reserved(project, used)
+
+
 def add(project: QgsProject, table: str, fid: int, entry: cat.CatalogEntry, values: list[bm.VariableValue],
         motiv: Optional[str] = None, formulation: Optional[str] = None, label: Optional[str] = None,
         from_file: bool = False, extent: Optional[vertical.Extent] = None) -> dict:
@@ -227,7 +233,7 @@ def add(project: QgsProject, table: str, fid: int, entry: cat.CatalogEntry, valu
     existing = read_rows(project, table, yta)
     _check(project, table, feature, entry, existing, from_file=from_file, extent=extent)
     try:
-        row = rows.build_row(entry, values, motiv, formulation, existing_rows=read_rows(project), label=label)
+        row = rows.build_row(entry, values, motiv, formulation, existing_rows=_numbered(project), label=label)
     except ValueError as exc:
         raise AssignmentError(str(exc)) from exc
     if any(rows.identity(r) == rows.identity(row) for r in existing):
@@ -346,7 +352,7 @@ def update(project: QgsProject, row_fid: int, entry: cat.CatalogEntry, values: l
         label = rows.label_text(entry, current)
     try:
         row = rows.build_row(entry, values, motiv, formulation,
-                             existing_rows=[r for r in read_rows(project) if r["_fid"] != row_fid], label=label)
+                             existing_rows=_numbered(project, row_fid), label=label)
     except ValueError as exc:
         raise AssignmentError(str(exc)) from exc
     if any(rows.identity(r) == rows.identity(row) for r in existing if r["_fid"] != row_fid):

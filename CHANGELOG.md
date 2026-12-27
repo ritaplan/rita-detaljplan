@@ -2,6 +2,19 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Nytt
+
+- **Importera planbestämmelser från en pdf**
+  - Bifoga plankartan i Claude eller ChatGPT och skriv "Importera planbestämmelserna till QGIS". AI:n letar upp varje bestämmelse i
+    Boverkets katalog och lämnar en lista. Ytorna följer inte med.
+  - Listan öppnas i ett eget fönster, med pdf:ens text bredvid den översatta. Osäkra rader är inte ikryssade. Dubbelklicka för att
+    ändra en rad. Bara du kan klicka på **Importera**.
+  - De importerade bestämmelserna finns under **Från pdf** i Tilldela bestämmelser. Pdf:ens beteckning behålls när det går.
+  - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
+- AI-assistenten kan söka i katalogen utan att en yta är ritad, och efter flera bestämmelser på en gång.
+
 ## [0.2.10] – nya dialoger, senaste planer under Öppna och förlopp som går att avbryta
 
 ### Nytt

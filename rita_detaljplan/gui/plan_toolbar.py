@@ -34,6 +34,7 @@ from .assign_panel import AssignPanel, AssignWindow
 from .assign_tool import AssignTool
 from .assistant_host import AssistantHost
 from .assistant_panel import AssistantPanel
+from .pdf_list_window import PdfListWindow
 from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
@@ -184,6 +185,7 @@ class PlanToolBar(QToolBar):
         self._topology_preview = TopologyPreview(iface.mapCanvas())  # förslagen i topologikontrollen, före och efter
         self.commands: dict[str, Callable] = {}  # menyns kommandon, för AI-assistenten (se DetaljplanPlugin.initGui)
         self.assign_panel = self.assign_window = None  # skapas vid första klicket på en yta
+        self.pdf_window: Optional[PdfListWindow] = None  # bestämmelser från en pdf
         self._assign_plan: Optional[str] = None  # planen som ytan i fönstret hör till
         self.check_panel = self.check_dock = None  # panelen i nederkant, skapas första gången den öppnas
         self.assistant: Optional[AssistantPanel] = None  # AI-assistenten, skapas första gången den öppnas
@@ -533,6 +535,7 @@ class PlanToolBar(QToolBar):
         self._update_bottom_toolbar_visibility()
         if self._plan_key() != self._shown_plan:
             self._shown_plan = self._plan_key()
+            self._drop_pdf_window()  # listan hör till planen
             self._plan_timer.start()
 
     def _refresh_icon_size(self) -> None:
@@ -1022,6 +1025,7 @@ class PlanToolBar(QToolBar):
         if self.check_panel is not None:
             dress_panel(self.check_panel)
         self._drop_assign_window()
+        self._drop_pdf_window()
 
     def _drop_assign_window(self) -> None:
         """Fönstret byggs på nytt nästa gång det behövs."""
@@ -1050,6 +1054,7 @@ class PlanToolBar(QToolBar):
         remove_panel(self.iface, self.check_dock)
         self.check_panel = self.check_dock = None
         self._drop_assign_window()
+        self._drop_pdf_window()
 
     def _show_item(self, item):
         """Markerar och zoomar till ytan ett förslag (``Change``) eller en avvikelse (``Issue``) gäller."""
@@ -1254,7 +1259,7 @@ class PlanToolBar(QToolBar):
         """Visar ytorna under klicket i fönstret, som markerar den valda ytan i kartan."""
         if self.assign_window is None:
             self.assign_panel = AssignPanel(self.controller, self.catalog_provider, (), self.assign_tool.highlight,
-                                            on_pick=self._pick_area)
+                                            on_pick=self._pick_area, on_pdf_list=self.open_pdf_list)
             self.assign_window = AssignWindow(self.assign_panel, self.iface.mapCanvas(), self.iface.mainWindow())
             self.assign_window.shown.connect(self._assign_window_shown)
         self._assign_plan = self._plan_key()
@@ -1262,6 +1267,20 @@ class PlanToolBar(QToolBar):
         self.assign_panel.set_picking(self.iface.mapCanvas().mapTool() is self.assign_tool)
         self.assign_window.show()
         self.assign_window.fit()
+
+    def open_pdf_list(self) -> None:
+        """Bestämmelserna från en pdf, som AI-assistenten har lämnat eller som är importerade."""
+        if self.pdf_window is None:
+            self.pdf_window = PdfListWindow(self.controller, self.catalog_provider, self.iface.mainWindow())
+        self.pdf_window.reload()
+        self.pdf_window.show()
+        self.pdf_window.raise_()
+
+    def _drop_pdf_window(self) -> None:
+        window, self.pdf_window = self.pdf_window, None
+        if window is not None:
+            window.hide()
+            window.deleteLater()
 
     def _pick_area(self) -> None:
         self.act_assign.setChecked(True)

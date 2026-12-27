@@ -32,6 +32,9 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
 - **AI-assistenten.** Kopplingen till Claude är provad med Claude-appen på Windows 11. Kopplingen till ChatGPT är provad med
   OpenAI:s Codex-program på Linux, men inte med ChatGPT-appen eller på Windows. Ingen av dem är provad på macOS. AI:n styr bara
   Rita Detaljplans egna fönster, inte QGIS egna eller andra tilläggs.
+- **Bestämmelser från en pdf.** AI:n kan läsa fel, och importen är inte provad med inskannade äldre planer. Bestämmelser som inte
+  är lagda på en yta sparas i QGIS-projektet, inte i planens fil eller i databasen. De följer alltså inte med till en annan dator
+  utan projektet.
 - **QGIS-version och system.** Testat med QGIS 4.2.2 och 4.4 på Windows 11 och på Fedora Linux 45 (Workstation Edition).
   Andra versioner och macOS är inte provade.
 - **Arkivpaket.** Bevarandemetadatan (`metadata/PREMIS.xml`) är giltig mot Library of Congress schema för PREMIS 3.0 och följer

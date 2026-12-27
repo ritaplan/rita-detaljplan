@@ -47,6 +47,8 @@ PRIVACY = ("Planens ytor och bestämmelser, även hjälplagren, skickas till Ant
            "läser planen.")
 DISCLAIMER = ("AI kan göra fel, även när svaret låter säkert. Du ansvarar för planen: gå igenom allt AI:n gjort innan planen "
               "används eller levereras. AI-assistenten används på egen risk.")
+PDF_TIP = ("Tips: du kan importera planbestämmelser från en pdf. Bifoga plankartan i Claude eller ChatGPT och skriv \"Importera "
+           "planbestämmelserna till QGIS\". Du granskar dem i en lista innan de läggs in.")
 OTHER_VERSION = "Kopplingen i AI-appen behöver uppdateras. Klicka på Installera (kugghjulet)."
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
@@ -54,7 +56,8 @@ CHATGPT_DONE = ("Rita Detaljplan är inlagt i ChatGPT-appens inställningar. Avs
                 "den igen. Skriv sedan i en Codex-chatt på den här datorn: vanliga chattar når kanske inte QGIS.")
 ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i katalogen", "rita": "Ritade",
             "rita_indragen": "Ritade med avstånd till gränsen", "fyll_resten": "Fyllde resten",
-            "tilldela": "Tilldelade en bestämmelse", "andra_form": "Ändrade formen", "sla_ihop": "Slog ihop ytor",
+            "tilldela": "Tilldelade en bestämmelse", "bestammelser_fran_pdf": "Lade bestämmelser i listan från pdf",
+            "andra_form": "Ändrade formen", "sla_ihop": "Slog ihop ytor",
             "dela": "Delade en yta", "placera_text": "Ändrade en text", "kopiera_bestammelser": "Kopierade bestämmelser",
             "ta_bort_bestammelse": "Tog bort en bestämmelse", "ta_bort": "Tog bort en yta", "flytta": "Flyttade",
             "utvidga": "Utvidgade en yta", "satt_sekundar": "Ändrade egenskapsgränsen", "satt_hojd": "Satte höjd",
@@ -92,7 +95,8 @@ class RowDelegate(QStyledItemDelegate):
         inset = BOX_INSET if index.data(BOXED) else 0
         if inset:
             left += INFO_SIZE + PAD
-        room = QRect(0, 0, max(width - left - PAD - inset, 40), 10000)
+        right = PAD * 2 if inset else PAD  # luft mot rutans kant
+        room = QRect(0, 0, max(width - left - right - inset, 40), 10000)
         text = QFontMetrics(font).boundingRect(room, Qt.TextFlag.TextWordWrap, index.data())
         return font, QRect(left, PAD // 2 + 1 + inset, room.width(), text.height())
 
@@ -250,7 +254,9 @@ class AssistantPanel(QFrame):
         self._hidden_when_small = (title, self.lamp, self.status, self.minimize_button, self.close_button, self.body)
         self.minimize(False)
         self._note(DISCLAIMER, "")
-        self.log.item(0).setData(BOXED, True)
+        self._note(PDF_TIP, "")
+        for place in (0, 1):
+            self.log.item(place).setData(BOXED, True)
         self._note(HELP)
         self._note(PRIVACY)
 
