@@ -1,0 +1,130 @@
+"""Pluginets fönster: samma stil för alla dialoger och frågor."""
+import re
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+try:
+    from qgis.testing import start_app
+    start_app()
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QLineEdit, QMessageBox, QVBoxLayout
+
+    from rita_detaljplan.gui.dialog_window import DialogWindow, InputDialog, MessageBox, style
+    HAVE_QGIS = True
+except ImportError:
+    HAVE_QGIS = False
+
+PACKAGE = Path(__file__).resolve().parent.parent / "rita_detaljplan"
+
+
+class SourceTests(unittest.TestCase):
+    def test_every_dialog_and_question_uses_the_common_style(self):
+        for path in PACKAGE.rglob("*.py"):
+            if path.name in ("dialog_window.py", "dialogs.py", "window_driver.py"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(path.name):
+                self.assertIsNone(re.search(r"^class \w+\(QDialog\)", text, re.M))
+                for names in re.findall(r"from [\w.]*QtWidgets import (\([^)]*\)|[^\n]*)", text):
+                    self.assertNotRegex(names, r"\b(QMessageBox|QInputDialog|QProgressDialog)\b")
+
+
+@unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
+class DialogWindowTests(unittest.TestCase):
+    def dialog(self):
+        dialog = DialogWindow()
+        self.addCleanup(dialog.deleteLater)
+        dialog.setWindowTitle("Kopiera plan")
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Text"))
+        layout.addWidget(self.buttons)
+        return dialog
+
+    def test_the_window_has_its_own_title_bar_that_follows_the_title(self):
+        dialog = self.dialog()
+        dialog.show()
+        self.assertTrue(dialog.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        self.assertEqual(dialog.title_bar.title.text(), "Kopiera plan")
+        dialog.setWindowTitle("Kopiera <b>planer</b>")
+        self.assertEqual(dialog.title_bar.title.text(), "Kopiera <b>planer</b>")
+        self.assertEqual(dialog.title_bar.title.textFormat(), Qt.TextFormat.PlainText)
+
+    def test_the_cross_closes_the_window_as_cancelled(self):
+        dialog = self.dialog()
+        rejected = mock.Mock()
+        dialog.rejected.connect(rejected)
+        dialog.show()
+        dialog.title_bar.close_button.click()
+        self.assertTrue(dialog.isHidden())
+        rejected.assert_called_once()
+
+    def test_only_the_button_that_does_the_work_is_coloured(self):
+        dialog = self.dialog()
+        dialog.show()
+        self.assertTrue(self.buttons.button(QDialogButtonBox.StandardButton.Ok).property("primary"))
+        self.assertFalse(self.buttons.button(QDialogButtonBox.StandardButton.Cancel).property("primary"))
+
+    def test_a_chosen_size_applies_to_the_content_and_is_kept_when_shown_again(self):
+        dialog = self.dialog()
+        dialog.resize(420, 300)
+        dialog.show()
+        self.assertEqual(dialog.height(), 300 + dialog.title_bar.sizeHint().height())
+        dialog.hide()
+        dialog.resize(500, 400)
+        dialog.show()
+        self.assertEqual((dialog.width(), dialog.height()), (500, 400))
+
+    def test_content_is_not_squeezed_even_when_it_is_higher_than_two_thirds_of_the_screen(self):
+        dialog = self.dialog()
+        for number in range(26):
+            dialog.layout().addWidget(QCheckBox(str(number)))
+        dialog.show()
+        room = dialog.screen().availableGeometry().height()
+        self.assertGreaterEqual(dialog.height(), min(dialog.layout().totalMinimumSize().height(), room))
+
+    def test_a_dialogs_own_rules_are_added_to_the_common_ones(self):
+        dialog = self.dialog()
+        dialog.setStyleSheet("QLabel { color: red; }")
+        self.assertTrue(dialog.styleSheet().startswith(style()))
+        self.assertTrue(dialog.styleSheet().endswith("QLabel { color: red; }"))
+        self.assertNotIn("@", style(), "alla färger ska vara ifyllda")
+
+    def test_the_images_of_the_controls_exist(self):
+        for name in re.findall(r'url\("([^"]+)"\)', style()):
+            self.assertTrue(Path(name).is_file(), name)
+
+    def test_a_question_returns_the_button_and_marks_the_default(self):
+        yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+        with mock.patch.object(MessageBox, "exec", return_value=yes.value):
+            self.assertEqual(MessageBox.question(None, "Fråga", "Ska det göras?"), yes)
+        box = MessageBox(QMessageBox.Icon.Question, "Fråga", "Ska det göras?", yes | no)
+        self.addCleanup(box.deleteLater)
+        box.setDefaultButton(no)
+        box.show()
+        self.assertTrue(box.button(no).property("primary"))
+        self.assertFalse(box.button(yes).property("primary"))
+        self.assertTrue(box.title_bar.close_button.isHidden(), "frågan besvaras med knapparna")
+        self.assertGreaterEqual(box.height(), box.layout().totalMinimumSize().height())
+
+    def test_an_input_question_returns_the_text_only_when_accepted(self):
+        def answer(box):
+            box.show()
+            self.assertIsNotNone(box.title_bar)
+            box.findChild(QLineEdit).setText("Laga kraft")
+            return self.answer
+        with mock.patch.object(InputDialog, "exec", answer):
+            self.answer = QDialog.DialogCode.Accepted
+            self.assertEqual(InputDialog.getText(None, "Skrivskydda", "Skäl:"), ("Laga kraft", True))
+            self.answer = QDialog.DialogCode.Rejected
+            self.assertEqual(InputDialog.getText(None, "Skrivskydda", "Skäl:"), ("", False))
+        with mock.patch.object(InputDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            self.assertEqual(InputDialog.getItem(None, "Format", "Pappersformat:", ["A1", "A3"], 1, False), ("A3", True))
+
+
+if __name__ == "__main__":
+    unittest.main()

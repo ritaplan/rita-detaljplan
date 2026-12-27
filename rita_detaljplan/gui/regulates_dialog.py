@@ -6,16 +6,17 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-from qgis.PyQt.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
+from qgis.PyQt.QtWidgets import QComboBox, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
 
 from ..controller import PlanController
 from ..core.project import find_plan_group, plan_groups, plan_identity
 from . import theme
+from .dialog_window import DialogWindow
 
 UUID_RE = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
 
 
-class RegulatesPlanDialog(QDialog):
+class RegulatesPlanDialog(DialogWindow):
     def __init__(self, row_fid: int, controller: PlanController, parent=None):
         super().__init__(parent)
         self.row_fid = row_fid

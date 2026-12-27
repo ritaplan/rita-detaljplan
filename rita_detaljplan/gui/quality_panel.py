@@ -7,7 +7,6 @@ from __future__ import annotations
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QDialogButtonBox,
     QFormLayout,
     QLabel,
@@ -19,6 +18,7 @@ from qgis.PyQt.QtWidgets import (
 from ..controller import PlanController
 from ..core import codelists as cl
 from . import theme
+from .dialog_window import DialogWindow
 
 
 def _star() -> str:
@@ -85,7 +85,7 @@ class QualityPanel(QWidget):
         }
 
 
-class QualityDialog(QDialog):
+class QualityDialog(DialogWindow):
     """En bestämmelses kvalitetsbeskrivning och användbarhet (se ``AssignPanel.edit_quality``): samma
     ``QualityPanel`` som planens egen flik i Planens uppgifter, men för en enskild rad i tabellen ``bestammelse``."""
 

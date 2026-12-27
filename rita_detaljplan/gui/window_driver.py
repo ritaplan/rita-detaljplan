@@ -17,6 +17,8 @@ from qgis.PyQt.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSp
                                  QInputDialog, QLabel, QLineEdit, QListView, QMessageBox, QPlainTextEdit, QProgressBar, QRadioButton, QSplitter,
                                  QTabBar, QTextEdit, QToolButton, QWidget)
 
+from .dialog_window import CLOSE, TitleBar
+
 PACKAGE = __name__.split(".")[0]
 OWN = "ritaDetaljplan"  # egenskap på en meddelanderuta som hör till QGIS huvudfönster men är pluginets
 USER_ONLY = "baraAnvandaren"  # egenskap på en kontroll som AI:n inte får röra
@@ -25,6 +27,7 @@ USER_QUESTIONS = ("Bryt lås", "Bryt låset", "Bryt skrivskydd", "Ta bort plan",
 USER_WINDOWS = ("SettingsDialog",)  # adresser och nycklar till Lantmäteriet
 MAX_TEXTS, MAX_TEXT, MAX_CONTROLS, MAX_ROWS, MAX_CHOICES, MAX_VALUE = 60, 400, 150, 50, 30, 3000
 FIELDS = (QLineEdit, QComboBox, QAbstractButton, QPlainTextEdit, QTextEdit, QAbstractItemView, QAbstractSpinBox)
+CHROME = ("qt_toolbar_ext_button", CLOSE)  # fönstrens egna knappar, som inte hör till innehållet
 INNER = (QComboBox, QAbstractSpinBox, QTabBar, QAbstractItemView, QLineEdit)  # deras delar är inga egna kontroller
 
 
@@ -136,9 +139,10 @@ class WindowDriver:
         widgets = [w for w in window.findChildren(QWidget) if w.isVisibleTo(window) and w is not window]
         cards = [w for w in widgets if _is_card(w)]
         fields = [w for w in widgets if isinstance(w, FIELDS) and not isinstance(w, QHeaderView)
-                  and not isinstance(w.parentWidget(), INNER) and w.objectName() != "qt_toolbar_ext_button"]
+                  and not isinstance(w.parentWidget(), INNER) and w.objectName() not in CHROME]
         inside = {label for card in cards for label in card.findChildren(QLabel)}
-        labels = [w for w in widgets if isinstance(w, QLabel) and w not in inside and text_of(w.text())]
+        labels = [w for w in widgets if isinstance(w, QLabel) and w not in inside and text_of(w.text())
+                  and not isinstance(w.parentWidget(), TitleBar)]
         used: set = set()
         body = []
         for widget in sorted(fields + self._shown_cards(cards), key=lambda w: self._place(w, window)):

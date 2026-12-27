@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QLabel,
                                  QPushButton, QRadioButton, QVBoxLayout)
 
 from ..controller import PlanController
@@ -21,6 +21,7 @@ from ..core.ngp_client import NgpConfig
 from . import theme
 from .check_shield import shield_icon
 from .delivery_dialog import confirmation_text
+from .dialog_window import DialogWindow
 from .icons import icon
 from .plan_switcher import build_plan_switcher
 from .richtext import esc, plain
@@ -119,7 +120,7 @@ def _muted(text: str = "") -> QLabel:
     return label
 
 
-class NgpDialog(QDialog):
+class NgpDialog(DialogWindow):
     def __init__(self, request: NgpRequest, config_provider: Callable[[], NgpConfig],
                  open_settings: Optional[Callable[[], None]] = None, parent=None,
                  open_validation: Optional[Callable[[], None]] = None, *,
@@ -279,15 +280,12 @@ class NgpDialog(QDialog):
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if self.choice() == UPLOAD:
             ok.setText("Leverera")
-            ok.setIcon(icon("deliver.svg"))
             ok.setEnabled(not self.config().is_production or self.understand.isChecked())
         elif self.choice() == ARCHIVE:
             ok.setText("Skapa arkivpaket…")
-            ok.setIcon(icon("archive.svg"))
             ok.setEnabled(True)
         else:
             ok.setText("Spara fil…")
-            ok.setIcon(icon("file_json.svg"))
             ok.setEnabled(True)
         self.understand.setEnabled(self.choice() == UPLOAD)
         ok.setProperty(USER_ONLY, self.choice() == UPLOAD)  # AI-assistenten levererar aldrig

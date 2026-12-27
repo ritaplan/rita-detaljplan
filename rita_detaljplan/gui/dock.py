@@ -8,13 +8,12 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QDockWidget, QWidget
 
 
-def add_panel(iface, title: str, name: str, widget: QWidget,
-              area: Qt.DockWidgetArea = Qt.DockWidgetArea.BottomDockWidgetArea) -> QDockWidget:
-    """En ny panel med ``widget`` i. ``name`` är namnet som QGIS minns panelens plats under."""
+def add_panel(iface, title: str, name: str, widget: QWidget) -> QDockWidget:
+    """En ny panel i nederkant med ``widget`` i. ``name`` är namnet som QGIS minns panelens plats under."""
     dock = QDockWidget(title)
     dock.setObjectName(name)
     dock.setWidget(widget)
-    iface.addDockWidget(area, dock)
+    iface.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
     return dock
 
 

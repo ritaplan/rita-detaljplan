@@ -71,16 +71,18 @@ class ToolButtonTests(unittest.TestCase):
         self.b.trigger()
         self.assertIs(button.defaultAction(), self.b)
 
-    def test_the_groups_know_their_tools_and_lose_their_names_along_the_side(self):
+    def test_the_groups_know_their_tools_and_stand_in_a_column_along_the_side(self):
         from qgis.PyQt.QtCore import Qt
         groups = ToolGroups(self.bar)
         shared = ToolButton([self.b, self.c])
         group = groups.add("Rita", self.a, shared)
         self.assertEqual(groups.tools, [self.a, self.b, self.c])
         self.assertIs(groups.button_for(self.c), shared)
-        self.assertFalse(group.caption.isHidden())
+        self.assertEqual(group.accessibleName(), "Rita")
+        wide = group.sizeHint()
         self.bar.setOrientation(Qt.Orientation.Vertical)
-        self.assertTrue(group.caption.isHidden())
+        self.assertLess(group.sizeHint().width(), wide.width())
+        self.assertGreater(group.sizeHint().height(), wide.height())
 
 
 if __name__ == "__main__":

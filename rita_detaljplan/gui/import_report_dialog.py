@@ -5,9 +5,10 @@ import csv
 from pathlib import Path
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QDialogButtonBox, QHBoxLayout, QLabel,
                                  QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
+from .dialog_window import DialogWindow
 from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from ..controller import ADMINISTRATIVE, FOLDED, KEPT, SKIPPED, TRANSLATED, TITLES, UNCHANGED, ImportSummary
 from . import theme
@@ -32,7 +33,7 @@ OUTCOMES = {
 COLUMNS = ("Antal", "Utfall", "Yta", "Bestämmelse i filen", "Blev", "Beteckning", "Hur det gjordes")
 
 
-class ImportReportDialog(QDialog):
+class ImportReportDialog(DialogWindow):
     def __init__(self, summary: ImportSummary, file_name: str = "", parent=None):
         super().__init__(parent)
         self.summary = summary

@@ -1,20 +1,21 @@
-"""Panelen "Tilldela bestämmelser" till höger i QGIS: klicka på en yta i kartan, se dess bestämmelser och lägg till fler.
+"""Fönstret "Tilldela bestämmelser": klicka på en yta i kartan, se dess bestämmelser och lägg till fler.
 
-Panelen ligger kvar medan man arbetar. Nästa klick i kartan byter yta. En yta kan ha flera bestämmelser: en användningsyta
+Fönstret låser inte kartan: nästa klick byter yta. En yta kan ha flera bestämmelser: en användningsyta
 kan vara kombinerad (B + C) och en egenskapsyta har vanligen flera egenskapsbestämmelser. Ändringarna görs direkt i planen
-(i redigeringssessionen) och kan ångras. Panelen följer med när planen ändras på annat sätt (se ``sync``).
+(i redigeringssessionen) och kan ångras. Fönstret följer med när planen ändras på annat sätt (se ``sync``).
 """
 from __future__ import annotations
 
 from typing import Callable, Iterable, Optional
 
 from qgis.core import QgsExpression, QgsFeatureRequest
-from qgis.PyQt.QtCore import QEvent, QObject, QSize, QSortFilterProxyModel, Qt
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, QObject, QPoint, QSize, QSortFilterProxyModel, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QAction, QBrush, QColor
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
     QComboBox,
     QCompleter,
+    QDialogButtonBox,
     QFrame,
     QGroupBox,
     QHBoxLayout,
@@ -39,8 +40,10 @@ from ..core import rows, settings
 from . import theme
 from .bestammelse_dialog import BestammelseDialog
 from .check_panel import Notice
+from .dialog_window import MARGINS, DialogWindow
 from .flow_layout import FlowLayout
 from .height_dialog import HeightDialog
+from .icons import icon
 from .quality_panel import QualityDialog
 from .regulates_dialog import RegulatesPlanDialog
 from .richtext import as_text, plain
@@ -48,8 +51,7 @@ from .variable_form import VariableForm
 
 TABS = {cat.USE_LAYER: "Användning", "egenskap_yta": "Egenskaper", "egenskap_linje": "Linje", "egenskap_punkt": "Punkt",
         HELPER_LAYER: "Hjälplinje", HELPER_AREA: "Hjälpyta", HELPER_POINT: "Hjälppunkt"}
-PICK_HINT = "Klicka på en yta i kartan för att se och ändra dess bestämmelser."
-NEXT_HINT = "Klicka på nästa yta i kartan, så byter panelen till den."
+NEXT_HINT = "Klicka på nästa yta i kartan, så byter fönstret till den."
 MAX_USED_BUTTONS = 12  # fler bestämmelser som redan finns i planen nås med knappen Fler
 
 
@@ -89,7 +91,7 @@ class WordSearchFilter(QSortFilterProxyModel):
 
 
 class OnScreen(QObject):
-    """Flyttar en bred lista åt vänster när den annars skulle hamna utanför skärmen: panelen ligger längst till höger."""
+    """Flyttar en bred lista åt vänster när den annars skulle hamna utanför skärmen: fönstret kan ligga längst till höger."""
 
     def eventFilter(self, popup, event) -> bool:  # noqa: N802 - Qt-namn
         if event.type() in (QEvent.Type.Show, QEvent.Type.Move, QEvent.Type.Resize) and popup.isWindow() \
@@ -173,6 +175,7 @@ class AssignPanel(QWidget):
         self.btn_down.setToolTip("Flytta ned: bestämmelsen kommer senare i beteckningen.")
         for button in (self.btn_up, self.btn_down):
             button.setFixedWidth(30)
+            button.setProperty("compact", True)
         self.act_reindex = QAction("Indexera om", self)
         self.act_reindex.setToolTip("Numrera om indexet i beteckningen (t.ex. F1/F2) så att det följer den här "
                                     "ordningen i stället för i vilken ordning bestämmelserna lades till.")
@@ -187,6 +190,7 @@ class AssignPanel(QWidget):
                                       "detaljplan, t.ex. vid samordning mellan grannplaner. Valfritt.")
         self.btn_more = QToolButton()
         self.btn_more.setText("Mer")
+        self.btn_more.setProperty("button", True)
         self.btn_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.btn_more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         more = QMenu(self.btn_more)
@@ -247,6 +251,7 @@ class AssignPanel(QWidget):
         self.info.setWordWrap(True)
         theme.mute(self.info)
         self.btn_add = QPushButton("Lägg till")
+        self.btn_add.setProperty("primary", True)
         self.btn_details = QPushButton("Anpassa formulering…")
         self.btn_details.setToolTip("Öppnar den fullständiga dialogen där du kan bläddra bland alla bestämmelser och anpassa "
                                     "ordalydelsen. Har du valt en bestämmelse i rullistan öppnas den förvald. Motivet skrivs "
@@ -296,6 +301,7 @@ class AssignPanel(QWidget):
         content.addWidget(self.used_box)
         inner = QWidget()
         layout = QVBoxLayout(inner)
+        layout.setContentsMargins(0, 0, 4, 0)
         layout.addWidget(self.content)
         layout.addWidget(self.hint)
         layout.addWidget(self.btn_pick)
@@ -305,6 +311,7 @@ class AssignPanel(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setWidget(inner)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.inner = inner
         self.setMinimumWidth(inner.minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width())
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -330,7 +337,7 @@ class AssignPanel(QWidget):
 
     # -- vald yta ---------------------------------------------------------------------
     def set_candidates(self, candidates: Iterable[Candidate]) -> None:
-        """Visar ytorna under ett klick, en per flik. Utan ytor säger panelen att man ska klicka i kartan."""
+        """Visar ytorna under ett klick, en per flik."""
         self.candidates = list(candidates)
         self._identities = {}
         for candidate in self.candidates:
@@ -357,7 +364,6 @@ class AssignPanel(QWidget):
         self.tabs.setVisible(len(self.candidates) > 1)
         self.tabs.blockSignals(False)
         self.content.setVisible(bool(self.candidates))
-        self.hint.setText(NEXT_HINT if self.candidates else PICK_HINT)
 
     def _tab_clicked(self, tab: int) -> None:
         index = self.tabs.tabData(tab) if tab >= 0 else None
@@ -845,3 +851,70 @@ class AssignPanel(QWidget):
         if self._run(lambda: self.controller.remove_bestammelse(row["_fid"])):
             self._reload_entries()
             self._reload_rows()
+
+
+class AssignWindow(DialogWindow):
+    """Fönstret runt panelen. Det är så högt som innehållet kräver, tills användaren själv ändrar höjden, och ligger där
+    användaren senast ställde det."""
+
+    WIDTH, MARGIN = 400, 14
+    shown = pyqtSignal(bool)
+
+    def __init__(self, panel: AssignPanel, canvas: QWidget, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Tilldela bestämmelser")
+        self.setWindowIcon(icon("assign.svg"))
+        self.panel = panel
+        self._canvas = canvas
+        self._placed = False
+        self._fitted: Optional[int] = None  # höjden som ``fit`` satte; är den en annan har användaren ändrat den
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.timeout.connect(self.fit)
+        panel.inner.installEventFilter(self)
+        self._buttons = QDialogButtonBox()
+        self.btn_done = self._buttons.addButton("Klar", QDialogButtonBox.ButtonRole.RejectRole)
+        self.btn_done.setAutoDefault(False)  # Retur i sökrutan ska inte stänga fönstret
+        self._buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(panel, 1)
+        layout.addWidget(self._buttons)
+
+    def fit(self) -> None:
+        """Höjden följer ytans innehåll, så långt skärmen räcker. Bredden är den användaren har valt."""
+        if self.title_bar is None or self._fitted not in (None, self.height()):
+            return
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)  # ändringar som inte räknats in än
+        width = max(self.width(), self.WIDTH) if self._placed else self.WIDTH
+        inner = self.panel.inner
+        inner.layout().activate()
+        inside = width - MARGINS[0] - MARGINS[2]
+        content = inner.heightForWidth(inside) if inner.hasHeightForWidth() else inner.sizeHint().height()
+        chrome = self.title_bar.sizeHint().height() + self._buttons.sizeHint().height() + self.layout().spacing() \
+            + MARGINS[1] + MARGINS[3]
+        room = self.screen().availableGeometry() if self.screen() is not None else self._canvas.rect()
+        self.resize(width, min(content + chrome, room.height() - 2 * self.MARGIN))
+        self._fitted = self.height()
+        if self.y() + self.height() > room.bottom():
+            self.move(self.x(), max(room.top(), room.bottom() - self.height()))
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt-namn
+        if event.type() == QEvent.Type.LayoutRequest and self.isVisible():
+            self._fit_timer.start(0)  # t.ex. när den valda bestämmelsen har fler fält
+        return super().eventFilter(obj, event)
+
+    def place(self, beside: int = 0) -> None:
+        """Första gången: uppe till höger över kartan, till vänster om AI-assistenten (``beside``) om den är öppen."""
+        if self._placed:
+            return
+        self._placed = True
+        corner = self._canvas.mapToGlobal(QPoint(self._canvas.width() - beside - self.MARGIN - self.width(), self.MARGIN))
+        self.move(corner)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        super().showEvent(event)
+        self.shown.emit(True)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self.shown.emit(False)

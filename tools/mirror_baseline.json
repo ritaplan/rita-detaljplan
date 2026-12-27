@@ -39,6 +39,10 @@
   "fingerprint": "6e6f9f7aa0d9c3d5",
   "lines": 3
  },
+ "gui/dialog_window.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/dock.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0

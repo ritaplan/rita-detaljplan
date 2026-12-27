@@ -8,12 +8,13 @@ from pathlib import Path
 from qgis.core import QgsCoordinateReferenceSystem
 from qgis.gui import QgsFileWidget
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                  QRadioButton, QVBoxLayout, QWidget)
 
 from ..core import catalog as cat
 from ..core import geopackage, storage
 from . import theme
+from .dialog_window import DialogWindow
 from .kommun_combo import KommunCombo
 
 
@@ -52,7 +53,7 @@ def safe_filename(name: str) -> str:
     return re.sub(r"[^\w\-]+", "_", name.strip(), flags=re.UNICODE).strip("_")
 
 
-class NewPlanDialog(QDialog):
+class NewPlanDialog(DialogWindow):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Ny detaljplan")

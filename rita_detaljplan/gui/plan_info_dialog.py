@@ -14,7 +14,6 @@ from qgis.PyQt.QtGui import QGuiApplication
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QDialogButtonBox,
     QFormLayout,
     QFrame,
@@ -35,6 +34,7 @@ from ..core import requirements, settings
 from ..core.project import restyle
 from . import theme
 from .decision_dialog import DecisionPanel
+from .dialog_window import DialogWindow
 from .kommun_combo import KommunCombo
 from .motive_tab import MotiveTab
 from .new_plan_dialog import CATALOG_VERSION_TIP, fill_catalog_versions
@@ -55,7 +55,7 @@ def mark_required(widget, missing: bool) -> None:
     widget.setStyleSheet(theme.required_style() if missing else "")
 
 
-class PlanInfoDialog(QDialog):
+class PlanInfoDialog(DialogWindow):
     def __init__(self, controller: PlanController, parent=None):
         super().__init__(parent)
         self.controller = controller

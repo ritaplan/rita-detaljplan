@@ -18,8 +18,8 @@ Report = Callable[[str, bool], None]  # (text, är_varning)
 
 
 class AssignTool(QgsMapTool):
-    """Klick på en yta visar den i panelen Tilldela bestämmelser. Verktyget är på tills man väljer ett annat, så att man kan gå
-    från yta till yta. Panelen markerar ytan i kartan (``highlight``) och tar bort markeringen när den stängs."""
+    """Klick på en yta visar den i fönstret Tilldela bestämmelser. Verktyget är på tills man väljer ett annat, så att man kan gå
+    från yta till yta. Fönstret markerar ytan i kartan (``highlight``) och tar bort markeringen när det stängs."""
 
     def __init__(self, canvas: QgsMapCanvas, controller: PlanController, show_areas: ShowAreas, report: Report):
         super().__init__(canvas)
@@ -42,7 +42,7 @@ class AssignTool(QgsMapTool):
         return max(self.canvas().mapUnitsPerPixel() * CLICK_PIXELS, MIN_TOLERANCE)
 
     def click(self, point: QgsPointXY) -> list[Candidate]:
-        """Hittar ytorna under punkten och visar dem i panelen. Returnerar ytorna som hittades."""
+        """Hittar ytorna under punkten och visar dem i fönstret. Returnerar ytorna som hittades."""
         if not self.controller.editing:
             self.report("Börja rita planbestämmelser först.", True)
             return []

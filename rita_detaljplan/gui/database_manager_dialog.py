@@ -13,9 +13,9 @@ from typing import Callable, Optional
 from qgis.PyQt.QtCore import QModelIndex, QRectF, QSize, QSortFilterProxyModel, Qt
 from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap, QStandardItem, QStandardItemModel
 from qgis.core import QgsApplication, QgsTask
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                                 QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
-                                 QMessageBox, QTableView, QToolButton, QVBoxLayout)
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialogButtonBox,
+                                 QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
+                                 QTableView, QToolButton, QVBoxLayout)
 
 from .. import json_transfer
 from ..core import checkout, plan_overview, settings, storage, transfer
@@ -24,6 +24,7 @@ from ..core import ngp_match
 from ..core.plan_overview import PlanRow
 from . import theme
 from .copy_plan_dialog import CopyPlanDialog
+from .dialog_window import DialogWindow, InputDialog as QInputDialog, MessageBox as QMessageBox
 from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .icons import icon
 from .import_plan_dialog import JSON, ImportPlanDialog
@@ -213,7 +214,7 @@ class PlanFilter(QSortFilterProxyModel):
         return True
 
 
-class DatabaseManagerDialog(QDialog):
+class DatabaseManagerDialog(DialogWindow):
     def __init__(self, parent=None, connections: Optional[dict] = None, catalog_provider: Optional[Callable] = None):
         """``catalog_provider`` ger planbestämmelsekatalogen, som behövs för att importera en leverans (JSON)."""
         super().__init__(parent)

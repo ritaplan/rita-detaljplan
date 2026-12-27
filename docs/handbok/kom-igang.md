@@ -102,7 +102,7 @@ Pluginet har två verktygsfält. Knapparna visas som ikoner; håll muspekaren ö
 
 ### Det övre verktygsfältet
 
-Knapparna ligger i grupper med namn. En knapp med en liten pil har fler verktyg: klicka på pilen för att se dem.
+Knapparna ligger i grupper, med ett streck mellan. En knapp med en liten pil har fler verktyg: klicka på pilen för att se dem.
 
 | Grupp | Knappar | Läs mer |
 |---|---|---|

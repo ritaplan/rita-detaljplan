@@ -76,6 +76,7 @@ class WindowCase(AiCase):
         super().setUp()
         self.channel = f"rita-test-{uuid.uuid4().hex[:12]}"
         self.server = ToolServer(self.tools, self.channel)
+        self.addCleanup(self.toolbar.close_panel)
         self.addCleanup(self.server.close)
         self.assertEqual(self.server.open(), "")
         self.addCleanup(file_choice.answer, "")

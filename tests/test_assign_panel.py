@@ -1,4 +1,4 @@
-"""Panelen Tilldela bestämmelser till höger: den ligger kvar medan man klickar från yta till yta och följer planen."""
+"""Fönstret Tilldela bestämmelser: det ligger kvar medan man klickar från yta till yta och följer planen."""
 import sys
 import unittest
 from pathlib import Path
@@ -12,9 +12,8 @@ from plan_case import HAVE_QGIS, INSIDE, filled, pick, pump  # noqa: E402
 try:
     from qgis.core import QgsPointXY
     from qgis.gui import QgsMapToolPan
-    from qgis.PyQt.QtCore import Qt
 
-    from rita_detaljplan.gui.assign_panel import MAX_USED_BUTTONS, NEXT_HINT, PICK_HINT, AssignPanel
+    from rita_detaljplan.gui.assign_panel import MAX_USED_BUTTONS, AssignPanel
     from rita_detaljplan.gui.plan_toolbar import PlanToolBar
     from test_toolbar import GuiCase  # noqa: E402
 except ImportError:
@@ -22,7 +21,7 @@ except ImportError:
 
 
 @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
-class SidePanelTests(GuiCase):
+class AssignWindowTests(GuiCase):
     def setUp(self):
         super().setUp()
         for layer in self.layers.values():
@@ -33,10 +32,10 @@ class SidePanelTests(GuiCase):
         self.toolbar.start()
         self.use_a, self.use_b = self.build_plan()
         self.toolbar.act_assign.trigger()
-        self.panel, self.dock = self.toolbar.assign_panel, self.toolbar.assign_dock
 
     def click(self, x, y):
         self.toolbar.assign_tool.click(QgsPointXY(x, y))
+        self.panel, self.window = self.toolbar.assign_panel, self.toolbar.assign_window
         return self.panel.candidate()
 
     def marked(self):
@@ -46,23 +45,23 @@ class SidePanelTests(GuiCase):
         entry = pick(self.catalog, kod)
         return self.controller.add_bestammelse("anvandning_yta", use.id(), entry, filled(entry))
 
-    def test_the_button_opens_an_empty_panel_to_the_right_and_closes_it_again(self):
-        self.assertEqual(self.iface.addDockWidget.call_args.args, (Qt.DockWidgetArea.RightDockWidgetArea, self.dock))
-        self.assertTrue(self.dock.isVisible())
-        self.assertIsNone(self.panel.candidate())
-        self.assertTrue(self.panel.content.isHidden())
-        self.assertEqual(self.panel.hint.text(), PICK_HINT)
+    def test_the_button_only_turns_on_the_tool_and_a_click_on_an_area_opens_the_window(self):
+        self.assertIsNone(self.toolbar.assign_window)
+        self.assertIs(self.canvas.mapTool(), self.toolbar.assign_tool)
+        self.click(20, 50)
+        self.assertTrue(self.window.isVisible())
+        self.assertFalse(self.window.isModal(), "kartan ska gå att klicka i")
         self.toolbar.act_assign.trigger()
-        self.assertTrue(self.dock.isHidden())
+        self.assertTrue(self.window.isHidden())
         self.assertIsNot(self.canvas.mapTool(), self.toolbar.assign_tool)
 
     def test_the_next_click_switches_the_panel_to_that_area_and_marks_it(self):
         self.assertEqual(self.click(20, 50).fid, self.use_a.id())
         self.assertTrue(self.marked())
-        self.assertEqual(self.panel.hint.text(), NEXT_HINT)
+        window = self.window
         self.assertEqual(self.click(80, 50).fid, self.use_b.id())
         self.assertIs(self.canvas.mapTool(), self.toolbar.assign_tool)
-        self.iface.addDockWidget.assert_called_once()
+        self.assertIs(self.window, window)
 
     def test_the_tab_one_has_chosen_also_applies_to_the_next_area(self):
         self.draw("egenskap_yta", INSIDE)
@@ -73,14 +72,32 @@ class SidePanelTests(GuiCase):
         self.click(80, 50)
         self.assertEqual(self.click(20, 20).table, "anvandning_yta")
 
-    def test_closing_the_panel_turns_off_the_tool_and_the_mark(self):
+    def test_closing_the_window_removes_the_mark_and_the_next_click_opens_it_again(self):
         self.click(20, 50)
-        self.dock.close()
+        self.window.btn_done.click()
+        self.assertTrue(self.window.isHidden())
         self.assertFalse(self.marked())
-        self.assertFalse(self.toolbar.act_assign.isChecked())
-        self.assertIsNot(self.canvas.mapTool(), self.toolbar.assign_tool)
+        self.assertTrue(self.toolbar.act_assign.isChecked())
+        self.click(80, 50)
+        self.assertTrue(self.window.isVisible())
 
-    def test_moving_the_map_keeps_the_area_but_drawing_lets_go_of_it(self):
+    def test_the_window_is_as_high_as_its_content_and_stays_where_it_was_put(self):
+        self.click(20, 50)
+        self.window.move(30, 40)
+        before = self.window.height()
+        for _ in range(4):
+            self.panel.rows_list.addItem("En rad till")
+        for _ in range(5):
+            pump()
+        self.assertGreater(self.window.height(), before)
+        self.window.resize(self.window.width(), 500)
+        pump()
+        self.window.fit()
+        self.assertEqual(self.window.height(), 500, "höjden som användaren har valt")
+        self.click(80, 50)
+        self.assertEqual(self.window.x(), 30)
+
+    def test_moving_the_map_keeps_the_window_but_drawing_closes_it(self):
         self.click(20, 50)
         self.canvas.setMapTool(QgsMapToolPan(self.canvas))
         self.assertIsNotNone(self.panel.candidate())
@@ -90,10 +107,10 @@ class SidePanelTests(GuiCase):
         self.assertTrue(self.toolbar.act_assign.isChecked())
         self.assertTrue(self.panel.btn_pick.isHidden())
         self.toolbar.act_select.trigger()
-        self.assertIsNone(self.panel.candidate())
+        self.assertTrue(self.window.isHidden())
         self.assertFalse(self.marked())
 
-    def test_undo_is_seen_in_the_panel_and_a_half_written_search_stays(self):
+    def test_undo_is_seen_in_the_window_and_a_half_written_search_stays(self):
         self.draw("egenskap_yta", INSIDE)
         self.click(20, 20)
         self.give(self.use_b)
@@ -108,11 +125,11 @@ class SidePanelTests(GuiCase):
         pump()
         self.assertEqual(self.panel.rows_list.count(), 0)
 
-    def test_an_area_that_is_deleted_leaves_the_panel(self):
+    def test_the_window_closes_when_its_area_is_deleted(self):
         self.click(20, 50)
         self.layers["anvandning_yta"].deleteFeature(self.use_a.id())
         pump()
-        self.assertIsNone(self.panel.candidate())
+        self.assertTrue(self.window.isHidden())
         self.assertFalse(self.marked())
 
     def test_a_new_area_is_still_shown_after_the_plan_is_saved(self):
@@ -125,17 +142,17 @@ class SidePanelTests(GuiCase):
         self.assertGreater(self.panel.candidate().fid, 0)
         self.assertEqual(self.panel.rows_list.count(), 1)
 
-    def test_the_panel_closes_when_editing_ends(self):
+    def test_the_window_closes_when_editing_ends(self):
         self.click(20, 50)
         with mock.patch.object(self.toolbar, "_ask_save", return_value=mock.sentinel.discard), \
                 mock.patch.object(type(self.controller), "editing", new_callable=mock.PropertyMock, return_value=False):
             self.toolbar.refresh()
-        self.assertTrue(self.dock.isHidden())
+        self.assertTrue(self.window.isHidden())
         self.assertFalse(self.marked())
 
-    def test_a_hidden_panel_costs_nothing_while_drawing(self):
+    def test_a_hidden_window_costs_nothing_while_drawing(self):
         self.click(20, 50)
-        self.dock.close()
+        self.window.close()
         with mock.patch.object(AssignPanel, "sync") as sync:
             self.give(self.use_a)
             pump()
@@ -153,10 +170,11 @@ class SidePanelTests(GuiCase):
         more.menu().actions()[0].trigger()
         self.assertEqual(self.panel.rows_list.count(), 1)
 
-    def test_unloading_the_plugin_removes_the_panel(self):
+    def test_unloading_the_plugin_removes_the_window(self):
         self.click(20, 50)
         self.toolbar.close_panel()
-        self.iface.removeDockWidget.assert_called_with(self.dock)
+        self.assertIsNone(self.toolbar.assign_window)
+        self.assertTrue(self.window.isHidden())
         self.assertFalse(self.marked())
 
 

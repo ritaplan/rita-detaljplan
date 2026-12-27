@@ -61,7 +61,7 @@ class AssistantHost:
     def assign(self, table: str, fid: int) -> Callable:
         bar = self._toolbar
         candidate = Candidate(table, fid, bar.controller.describe_area(table, fid))
-        return lambda: bar.open_assign_panel([candidate])
+        return lambda: bar.open_assign_window([candidate])
 
     def window_text(self, title: str = "", rows_of: str = "", first: int = 1, strict: bool = False) -> str:
         """Det öppna fönstret som text. ``strict``: det är ett fel om inget är öppet."""

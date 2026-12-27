@@ -7,21 +7,22 @@ planbestämmelsekatalog, och beteckningarna (B, e1, f2 …) sätts automatiskt.
 
 ## Tilldela en bestämmelse
 
-1. Klicka på **Tilldela bestämmelser** (lappen med muspekare) i verktygsfältet. En panel öppnas till höger.
-2. Klicka på en yta i kartan. Ligger flera ytor på varandra, till exempel en egenskap över en användning, väljer du
-   med flikarna överst i panelen. Den valda ytan markeras i kartan.
+1. Klicka på **Tilldela bestämmelser** (lappen med muspekare) i verktygsfältet.
+2. Klicka på en yta i kartan, så öppnas ett fönster. Ligger flera ytor på varandra, till exempel en egenskap över en användning, väljer du
+   med flikarna överst i fönstret. Den valda ytan markeras i kartan.
 3. Välj en bestämmelse i den sökbara listan.
 4. Fyll i eventuella värden, till exempel `30 %`. Värdetyp och enhet är redan ifyllda.
 5. Klicka på **Lägg till**.
-6. Lägg till fler bestämmelser på samma yta om det behövs, eller klicka på nästa yta.
+6. Lägg till fler bestämmelser på samma yta om det behövs, eller klicka på nästa yta. Fönstret låser inte kartan.
 
 En bestämmelse som redan används i planen lägger du till med ett klick under **Finns redan i planen**. Håll muspekaren över
 knappen för att se hela texten. Den får samma beteckning som på de andra ytorna.
 
-Stäng panelen med krysset, eller klicka på knappen i verktygsfältet igen. Har du använt ett annat verktyg klickar du på
+Stäng fönstret med **Klar**. Verktyget är fortfarande på, så ett klick på en yta öppnar det igen. Klicka på knappen i
+verktygsfältet för att slå av det. Har du använt ett annat verktyg klickar du på
 **Välj yta i kartan** för att fortsätta.
 
-<!-- BILD: tilldela-panel.png | Panelen för att tilldela bestämmelser, med sökrutan och en vald bestämmelse -->
+<!-- BILD: tilldela-fonster.png | Fönstret för att tilldela bestämmelser, med sökrutan och en vald bestämmelse -->
 
 ### Hitta rätt bestämmelse
 
@@ -117,7 +118,7 @@ användningsytan efteråt får du en varning om att egenskapsytan inte längre h
 
 ## Ändra, anpassa och ta bort
 
-I panelen finns knappar för de bestämmelser som ytan redan har. De som används mer sällan ligger under **Mer**:
+I fönstret finns knappar för de bestämmelser som ytan redan har. De som används mer sällan ligger under **Mer**:
 
 | Knapp | Vad den gör |
 |---|---|

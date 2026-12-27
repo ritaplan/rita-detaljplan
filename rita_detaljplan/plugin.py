@@ -10,7 +10,7 @@ from pathlib import Path
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsTask
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QCursor, QIcon
-from qgis.PyQt.QtWidgets import QAction, QApplication, QInputDialog, QMenu, QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QApplication, QMenu
 
 from .controller import PlanController
 from .core import catalog as cat
@@ -20,6 +20,7 @@ from .core import (archive, checkout, example_sheet, example_sheet_layout, impor
 from .core import import_ngp as import_ngp_module
 from .core.project import (activate_plan_group, collapse_plan_group, create_plan_project, create_postgis_plan_project,
                            find_plan_group, load_plan, plan_groups, remove_plan)
+from .gui.dialog_window import InputDialog as QInputDialog, MessageBox as QMessageBox
 from .gui.file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .gui.about_dialog import AboutDialog
 from .gui.icons import icon

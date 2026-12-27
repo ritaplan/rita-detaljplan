@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import Callable
 
 from qgis.core import Qgis, QgsSettings
-from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMessageBox, QToolBar
+from qgis.PyQt.QtWidgets import QAction, QMainWindow, QToolBar
 
 from ..controller import PlanController
 from ..core import catalog as cat
 from ..core import layout_export
 from ..core import legend_layout as ll
+from .dialog_window import MessageBox as QMessageBox
 from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .icons import icon
 from .legend_settings_dialog import LegendSettingsDialog

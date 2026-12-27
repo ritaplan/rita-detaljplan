@@ -4,11 +4,12 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from qgis.PyQt.QtWidgets import (QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                  QPushButton, QVBoxLayout)
 
 from ..core.ngp_client import Delivery, NgpConfig, NgpError
 from . import theme
+from .dialog_window import DialogWindow
 from .richtext import esc, plain
 
 MARKS = {"FAILURE": "✘", "ERROR": "✘", "WARNING": "▲", "SKIPPED": "•", "OK": "✔"}
@@ -40,7 +41,7 @@ def confirmation_text(config: NgpConfig, plan_name: str, kommun: str, kommunkod:
     return "<br><br>".join(lines)
 
 
-class DeliveryDialog(QDialog):
+class DeliveryDialog(DialogWindow):
     """Resultatet av en leverans: status, mottagningens id och de kontroller hos NGP som inte gick igenom."""
 
     def __init__(self, delivery: Delivery, environment: str, refresh: Optional[Callable[[], Delivery]] = None,

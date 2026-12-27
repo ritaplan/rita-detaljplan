@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout
+from qgis.PyQt.QtWidgets import QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout
 
 from ..core import storage
 from ..core.plan_overview import PlanRow
 from . import theme
 from .database_target import DatabaseTarget
+from .dialog_window import DialogWindow
 from .icons import icon
 from .richtext import plain
 
@@ -21,7 +22,7 @@ class CopyValues:
     plan_ids: list  # en per vald plan, i samma ordning
 
 
-class CopyPlanDialog(QDialog):
+class CopyPlanDialog(DialogWindow):
     """En vald plan kan få ett nytt plan-id. Flera valda planer behåller sina plan-id och måste därför kopieras till en annan
     databas eller ett annat schema."""
 

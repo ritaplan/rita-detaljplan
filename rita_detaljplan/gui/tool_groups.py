@@ -1,4 +1,4 @@
-"""Grupper med namn i pluginets verktygsfält, och knappar som delas av verktyg som hör ihop.
+"""Grupper i pluginets verktygsfält, och knappar som delas av verktyg som hör ihop.
 
 En knapp visar ett av sina verktyg, och pilen bredvid ger de andra. Filen är gemensam för Rita Detaljplan och Rita
 Översiktsplan."""
@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Iterable, Optional
 
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtWidgets import QAction, QBoxLayout, QLabel, QMenu, QSizePolicy, QToolBar, QToolButton, QWidget
+from qgis.PyQt.QtWidgets import QAction, QBoxLayout, QMenu, QSizePolicy, QToolBar, QToolButton, QWidget
 
 
 class ToolButton(QToolButton):
@@ -48,33 +48,23 @@ class ToolButton(QToolButton):
 
 
 class ToolGroup(QWidget):
-    """Knappar med gruppens namn under."""
+    """Knappar som hör ihop. Namnet syns inte, men läses upp av hjälpmedel."""
 
     def __init__(self, title: str, buttons: Iterable[ToolButton], parent=None):
         super().__init__(parent)
         self.title, self.buttons = title, list(buttons)
         self.setAccessibleName(title)
-        self._row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._row = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self._row.setContentsMargins(0, 0, 0, 0)
         self._row.setSpacing(0)
         for button in self.buttons:
             self._row.addWidget(button)
-        self.caption = QLabel(title)
-        self.caption.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        font = self.caption.font()
-        font.setPointSizeF(max(font.pointSizeF() - 1.0, 7.0))
-        self.caption.setFont(font)
-        layout = QBoxLayout(QBoxLayout.Direction.TopToBottom, self)
-        layout.setContentsMargins(3, 0, 3, 1)
-        layout.setSpacing(0)
-        layout.addLayout(self._row)
-        layout.addWidget(self.caption)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def set_orientation(self, orientation: Qt.Orientation) -> None:
-        """Längs QGIS sida står knapparna i en kolumn, utan namnet: det skulle göra kolumnen bredare än knapparna."""
+        """Längs QGIS sida står knapparna i en kolumn."""
         upright = orientation == Qt.Orientation.Vertical
         self._row.setDirection(QBoxLayout.Direction.TopToBottom if upright else QBoxLayout.Direction.LeftToRight)
-        self.caption.setVisible(not upright)
 
     def set_icon_size(self, size: QSize) -> None:
         for button in self.buttons:

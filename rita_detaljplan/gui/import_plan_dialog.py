@@ -9,13 +9,14 @@ from typing import Optional
 from qgis.core import QgsCoordinateReferenceSystem
 from qgis.gui import QgsFileWidget
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout,
+from qgis.PyQt.QtWidgets import (QComboBox, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout,
                                  QWidget)
 
 from .. import json_transfer
 from ..core import geopackage, storage, transfer
 from . import theme
 from .database_target import DatabaseTarget
+from .dialog_window import DialogWindow
 from .icons import icon
 from .kommun_combo import KommunCombo
 from .richtext import plain
@@ -35,7 +36,7 @@ class ImportValues:
     epsg: int = 0
 
 
-class ImportPlanDialog(QDialog):
+class ImportPlanDialog(DialogWindow):
     def __init__(self, parent=None, connections: Optional[dict] = None, connection: Optional[str] = None,
                  schema: Optional[str] = None):
         super().__init__(parent)

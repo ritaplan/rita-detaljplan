@@ -7,7 +7,7 @@ import re
 from typing import Optional
 
 from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                  QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from ..controller import PlanController
@@ -16,6 +16,7 @@ from ..core import documents as documents_module
 from ..core import model
 from . import theme
 from .date_edit import DateLineEdit
+from .dialog_window import DialogWindow
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 UUID_RE = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
@@ -58,7 +59,7 @@ def _text(value) -> str:
     return "" if value is None else str(value)
 
 
-class DocumentDialog(QDialog):
+class DocumentDialog(DialogWindow):
     """En handling: planbeskrivning, beslutshandling (plankarta, protokoll) eller planeringsunderlag."""
 
     def __init__(self, parent=None, values: Optional[dict] = None):

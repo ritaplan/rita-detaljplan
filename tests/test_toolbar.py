@@ -140,13 +140,12 @@ class ToolBarTests(GuiCase):
                                                             "egenskap_yta_sekundar", "egenskap_linje", "egenskap_punkt",
                                                             "hjalplinje", "hjalpyta", "hjalppunkt"])
 
-    def test_the_toolbar_has_no_palette_dropdown_and_only_the_names_of_the_groups(self):
+    def test_the_toolbar_has_no_palette_dropdown_or_texts(self):
         # kommandoradens etikett hör inte hit: den är barn till kartduken (en flytande ruta ovanpå kartan), inte
         # till verktygsfältet.
         from qgis.PyQt.QtWidgets import QComboBox, QLabel
         self.assertEqual(self.toolbar.findChildren(QComboBox), [])
-        self.assertEqual([label.text() for label in self.toolbar.findChildren(QLabel)],
-                         ["Plan", "Redigera", "Rita", "Bestämmelser", "Leverera", "AI"])
+        self.assertEqual(self.toolbar.findChildren(QLabel), [])
 
     def test_new_and_open_stay_available_without_a_plan(self):
         from qgis.core import QgsProject

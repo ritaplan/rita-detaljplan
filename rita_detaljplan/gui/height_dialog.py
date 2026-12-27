@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
-    QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -17,6 +16,7 @@ from qgis.PyQt.QtWidgets import (
 from ..controller import PlanController
 from ..core import assignments, vertical
 from . import theme
+from .dialog_window import DialogWindow
 
 _MAX = 9000.0  # m: ryms med marginal av allt i Sverige, uppåt och nedåt
 
@@ -32,7 +32,7 @@ class _Height(QDoubleSpinBox):
         self.setSingleStep(0.5)
 
 
-class HeightDialog(QDialog):
+class HeightDialog(DialogWindow):
     def __init__(self, row_fid: int, controller: PlanController, parent=None):
         super().__init__(parent)
         self.row_fid = row_fid

@@ -6,18 +6,21 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Nytt
 
-- **Tilldela bestämmelser i en panel till höger**
-  - Panelen ersätter dialogrutan som låste kartan. Klicka på en yta, ändra dess bestämmelser och klicka på nästa yta.
-    Verktyget är på tills du väljer ett annat eller stänger panelen.
+- **Tilldela bestämmelser utan att kartan låses**
+  - Fönstret Tilldela bestämmelser ligger över kartan. Klicka på en yta, ändra dess bestämmelser och klicka på nästa yta.
+    Verktyget är på tills du väljer ett annat, och fönstret ligger kvar där du ställer det.
   - Ligger ytor på varandra väljer du med flikarna **Användning** och **Egenskaper**. Valet följer med till nästa yta.
   - Bestämmelser som redan finns i planen läggs till med ett klick under **Finns redan i planen**.
   - Kvalitet, höjd, reglerar annan plan och indexera om ligger under **Mer**.
-  - Panelen följer med när du ångrar, sparar eller tar bort en yta. Ytan är markerad i kartan bara medan panelen visar den.
+  - Fönstret följer med när du ångrar eller sparar. Ytan är markerad i kartan bara medan fönstret visar den.
 
 ### Ändrat
 
-- **Verktygsfältet har grupper med namn**
-  - Knapparna ligger under **Plan**, **Redigera**, **Rita**, **Bestämmelser**, **Leverera** och **AI**.
+- **Alla dialoger har samma stil som AI-assistenten**
+  - Rundade hörn, egen rubrikrad med kryss, lugna ytor utan ramar och en blå knapp för det som dialogen är till för. Det
+    gäller också frågor som *Vill du spara ändringarna?*
+  - Fönstret flyttas i rubrikraden och ändrar storlek i kanterna. Stilen följer ljust och mörkt tema.
+- **Färre knappar i verktygsfältet**
   - Knappar som hör ihop delar plats, och pilen bredvid visar resten: 29 knappar har blivit 22. Inget verktyg har tagits bort, och
     kortkommandona är desamma.
 - **Nya ikoner**
