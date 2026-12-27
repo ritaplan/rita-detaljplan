@@ -38,10 +38,10 @@ from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
 from .delivery_dialog import DeliveryDialog
+from .check_panel import dress_panel
 from .check_shield import CheckShield
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
-from . import icons
 from .icons import icon
 from .ngp_dialog import ARCHIVE, FILE, NgpDialog, NgpRequest
 from .label_tool import LabelTool
@@ -389,9 +389,9 @@ class PlanToolBar(QToolBar):
         self.groups.add("Plan", self.act_new, self.act_open, ToolButton([self.act_database, self.act_checkout]),
                         self.act_info)
         self.groups.add("Redigera", ToolButton([self.act_start, self.act_stop], menu=False), self.act_undo, self.act_redo,
-                        ToolButton([self.act_select, self.act_deselect]))
+                        self.act_select, self.act_deselect)
         self.groups.add("Rita", draw[PLAN_LAYER], draw[cat.USE_LAYER], ToolButton(properties, sticky=properties),
-                        draw["egenskap_linje"], draw["egenskap_punkt"], ToolButton(fills, sticky=fills),
+                        draw["egenskap_linje"], draw["egenskap_punkt"], *fills,
                         ToolButton([*helpers, self.act_import], sticky=helpers))
         self.groups.add("Bestämmelser", self.act_assign, self.act_copy, ToolButton([self.act_label, self.act_hide_labels]))
         self.groups.add("Leverera", self.act_validate, self.act_deliver, self.act_planbeskrivning)
@@ -1005,11 +1005,12 @@ class PlanToolBar(QToolBar):
         self.act_ai.setToolTip(AI_ON_TIP if self._ai_connected else AI_TIP if self.act_ai.isEnabled() else NO_PLAN)
 
     def theme_changed(self, *_) -> None:
-        """QGIS har bytt tema: ikoner och färger följer med utan omstart."""
-        icons.refresh(self, self.iface.mainWindow())
+        """QGIS har bytt tema: färgerna följer med utan omstart."""
         self.bottom_toolbar.follow_theme()
         if self.assistant is not None:
             self.assistant.follow_theme()
+        if self.check_panel is not None:
+            dress_panel(self.check_panel)
         self._drop_assign_window()
 
     def _drop_assign_window(self) -> None:

@@ -23,7 +23,6 @@ from qgis.PyQt.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QScrollArea,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -34,12 +33,13 @@ from ..core import requirements, settings
 from ..core.project import restyle
 from . import theme
 from .decision_dialog import DecisionPanel
-from .dialog_window import DialogWindow
+from .dialog_window import DialogWindow, card
 from .kommun_combo import KommunCombo
 from .motive_tab import MotiveTab
 from .new_plan_dialog import CATALOG_VERSION_TIP, fill_catalog_versions
 from .plan_switcher import build_plan_switcher
 from .quality_panel import QualityPanel
+from .side_tabs import SideTabs
 from .richtext import esc
 
 SYFTE_MAX = 4000  # fältlängd enligt specifikationen
@@ -53,6 +53,12 @@ def _label(text: str, key: str) -> str:
 def mark_required(widget, missing: bool) -> None:
     """Gul bakgrund på en ruta som är obligatorisk och just nu tom."""
     widget.setStyleSheet(theme.required_style() if missing else "")
+
+
+TITLE_ROOM = 48  # rubrikradens höjd, med marginal
+# kraven som hör till varje avsnitt i menyn, i menyns ordning
+TAB_KEYS = (("kommun", "namn", "syfte", "status", "typ", "beteckning", "genomforandetid"),
+            ("digitaliseringsniva", "anvandbarhet"), ("datumPaborjat",), ("planbeskrivning", "beslutshandling"), ("motiv",))
 
 
 class PlanInfoDialog(DialogWindow):
@@ -154,7 +160,7 @@ class PlanInfoDialog(DialogWindow):
 
         plan_tab = QWidget()
         plan_layout = QVBoxLayout(plan_tab)
-        plan_layout.addLayout(form)
+        plan_layout.addWidget(card(form))
         plan_layout.addWidget(box)
         plan_layout.addWidget(view_box)
         plan_layout.addWidget(note)
@@ -162,13 +168,13 @@ class PlanInfoDialog(DialogWindow):
         plan_scroll.setWidgetResizable(True)
         plan_scroll.setFrameShape(QFrame.Shape.NoFrame)
         plan_scroll.setWidget(plan_tab)
-        self.tabs = QTabWidget()
-        self.tabs.addTab(plan_scroll, "Plan")
-        self.tabs.addTab(self.quality, "Kvalitet")
-        self.tabs.addTab(self.decision.decision_box, "Beslut")
-        self.tabs.addTab(self.decision.documents_box, "Handlingar")
+        self.tabs = SideTabs()
+        self.tabs.add(plan_scroll, "Plan", "side-plan")
+        self.tabs.add(self.quality, "Kvalitet", "side-quality")
+        self.tabs.add(self.decision.decision_box, "Beslut", "side-decision")
+        self.tabs.add(self.decision.documents_box, "Handlingar", "side-documents")
         self.motives = MotiveTab(controller.provisions(), self)
-        self.tabs.addTab(self.motives, "Motiv till planbestämmelser")
+        self.tabs.add(self.motives, "Motiv till planbestämmelser", "side-motives")
 
         layout = QVBoxLayout(self)
         switcher = build_plan_switcher(controller, self._switch_plan, self)
@@ -206,7 +212,7 @@ class PlanInfoDialog(DialogWindow):
         plan_scroll = self.tabs.widget(0)
         chrome = self.sizeHint().height() - plan_scroll.sizeHint().height()
         wanted = chrome + plan_scroll.widget().sizeHint().height()
-        self.resize(max(self.sizeHint().width(), 700), min(wanted, limit))
+        self.resize(max(self.sizeHint().width(), 700), min(wanted, limit - TITLE_ROOM))  # rubrikraden läggs till när dialogen visas
 
     # -- innehåll ---------------------------------------------------------------------
     def _load(self):
@@ -248,7 +254,11 @@ class PlanInfoDialog(DialogWindow):
         self.syfte_count.setStyleSheet(theme.text_style("error") if length > SYFTE_MAX else "")
         lines = []
         by_field = {}
-        for req in self.checklist_items():
+        requirements_now = self.checklist_items()
+        for index, keys in enumerate(TAB_KEYS):  # avsnitt utan krav får ingen bock
+            wanted = [req.ok for req in requirements_now if req.key in keys]
+            self.tabs.set_done(index, bool(wanted) and all(wanted))
+        for req in requirements_now:
             mark, colour = ("✔", theme.colour("good")) if req.ok else ("✘", theme.colour("error"))
             lines.append(f"<span style='color:{colour}'><b>{mark}</b></span> {esc(req.text)}")
             if req.field:

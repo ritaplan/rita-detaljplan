@@ -10,7 +10,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QGroupBox, QHBoxLayout, QPushButton, QSplitter, QVBoxLayout, QWidget
 
 from ..controller import PlanController
-from .check_panel import AGAIN_TEXT, set_stale
+from .check_panel import AGAIN_TEXT, dress_panel, set_stale
 from .plan_switcher import build_plan_switcher
 from .topology_panel import TopologyPanel
 from .validation_panel import ValidationPanel
@@ -18,6 +18,7 @@ from .validation_panel import ValidationPanel
 
 def _box(title: str, content: QWidget) -> QGroupBox:
     box = QGroupBox(title)
+    box.setProperty("card", "none")  # listorna är egna rutor
     layout = QVBoxLayout(box)
     layout.setContentsMargins(2, 2, 2, 2)
     layout.addWidget(content)
@@ -48,6 +49,7 @@ class PlanCheckPanel(QWidget):
         layout.addLayout(self._top_row)
         layout.addWidget(self.splitter, 1)
         self.rebuild_switcher()
+        dress_panel(self)
 
         topology.fixed.connect(validation.reload)  # en rättad gräns kan ha varit ett fel också i NGP-kontrollen
         controller.changed.connect(self._mark_stale)

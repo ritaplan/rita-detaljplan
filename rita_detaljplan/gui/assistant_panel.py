@@ -10,7 +10,7 @@ from typing import Callable, Hashable, Optional
 
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QEvent, QRect, QSignalBlocker, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QPainter, QPalette
+from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
@@ -18,7 +18,8 @@ from ..core import chatgpt_app, claude_app, mcp_bundle
 from ..core.ai_tools import PlanTools
 from ..core.mcp_server import CHATGPT, CLAUDE, ToolServer
 from ..core.undo import Step, UndoHistory
-from . import icons, theme
+from . import theme
+from .dialog_window import GREY, TOKENS
 from .icons import icon
 from .richtext import plain
 
@@ -29,12 +30,12 @@ PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslag
 CLOCK = Qt.ItemDataRole.UserRole
 BOXED = Qt.ItemDataRole.UserRole + 1  # raden ritas som en inforuta, med kant och ett i
 BOX_INSET, INFO_SIZE = 4, 16
-GREY = "#f5f5f5"  # samma ljusgrå som verktygsfältet i nederkant
 OPACITY = 0.85  # kartan skymtar igenom, men texten går att läsa
 STYLE = """
-#DetaljplanAssistantPanel { background-color: BACKGROUND; border: 1px solid rgba(0, 0, 0, 60); border-radius: 10px; }
+#DetaljplanAssistantPanel { background-color: BACKGROUND; border: 1px solid rgba(128, 128, 128, 110); border-radius: 8px; }
+#DetaljplanAssistantPanel QWidget { color: TEXTCOLOUR; }
 #DetaljplanAssistantPanel QListWidget { border: none; background: transparent; }
-#DetaljplanAssistantPanel QToolButton { border: none; border-radius: 6px; padding: 4px; }
+#DetaljplanAssistantPanel QToolButton { background: transparent; border: none; border-radius: 6px; padding: 4px; }
 #DetaljplanAssistantPanel QToolButton::menu-indicator { image: none; }
 #DetaljplanAssistantPanel QToolButton:hover { background-color: rgba(128, 128, 128, 50); }
 #DetaljplanAssistantPanel QToolButton:pressed { background-color: rgba(128, 128, 128, 90); }
@@ -511,13 +512,11 @@ class AssistantPanel(QFrame):
 
     def follow_theme(self) -> None:
         self._set_background()
-        icons.refresh(self)
-        self.stars.setPixmap(icon("ai.svg").pixmap(QSize(22, 22)))
 
     def _set_background(self) -> None:
-        colour = QGuiApplication.palette().color(QPalette.ColorRole.Window) if theme.is_dark() else QColor(GREY)
+        colour = QColor(GREY[theme.is_dark()])
         rgba = f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {round(OPACITY * 255)})"
-        self.setStyleSheet(STYLE.replace("BACKGROUND", rgba))
+        self.setStyleSheet(STYLE.replace("BACKGROUND", rgba).replace("TEXTCOLOUR", TOKENS["TEXT"][theme.is_dark()]))
 
     def _set_status(self, text: str, kind: str, detail: str = "") -> None:
         self.status.setText(text)

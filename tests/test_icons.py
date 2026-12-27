@@ -1,5 +1,4 @@
-"""Ikonerna för ljust och mörkt tema, och knapparna som delas av flera verktyg."""
-import re
+"""Ikonerna, och knapparna som delas av flera verktyg."""
 import sys
 import unittest
 from pathlib import Path
@@ -19,22 +18,30 @@ ROOT = Path(__file__).resolve().parent.parent
 ICONS = ROOT / "rita_detaljplan" / "icons"
 
 
-def colours(path: Path) -> set:
-    return set(re.findall(r"#[0-9a-fA-F]{6}\b", path.read_text(encoding="utf-8")))
-
-
 class IconTests(unittest.TestCase):
-    def test_every_icon_has_an_up_to_date_variant_for_a_dark_theme(self):
-        from tools import build_dark_icons
-        light = {p.name for p in ICONS.glob("*.svg")}
-        self.assertEqual({p.name for p in (ICONS / "dark").glob("*.svg")}, light)
-        for name in light:
-            self.assertEqual((ICONS / "dark" / name).read_text(encoding="utf-8"),
-                             build_dark_icons.dark((ICONS / name).read_text(encoding="utf-8")),
-                             f"{name}: kör python tools/build_dark_icons.py")
+    """Samma ikon används i ljust och mörkt tema."""
 
-    def test_the_yellow_is_the_one_housing_has_on_the_map(self):
-        self.assertIn("#ffe485", colours(ICONS / "use.svg"))
+    def test_there_is_one_file_for_each_icon(self):
+        self.assertFalse((ICONS / "dark").exists())
+
+    @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
+    def test_the_outline_of_every_icon_shows_against_a_dark_background(self):
+        """Ytterst ligger en ljus kant: utan den försvinner svarta linjer i mörkt tema."""
+        from qgis.PyQt.QtCore import QSize
+        from qgis.PyQt.QtGui import QIcon
+        from qgis.testing import start_app
+        start_app()
+        size = 96
+        for path in sorted(ICONS.glob("*.svg")):
+            image = QIcon(str(path)).pixmap(QSize(size, size)).toImage()
+            size = image.width()
+            edge = []
+            for y in range(1, size - 1):
+                row = [x for x in range(1, size - 1) if image.pixelColor(x, y).alpha() > 250]
+                if row:
+                    edge += [image.pixelColor(x, y).lightness() for x in (row[0], row[-1])]
+            light = sum(value > 150 for value in edge) / len(edge)
+            self.assertGreater(light, 0.8, f"{path.name}: teckningen saknar ljus kant")
 
 
 @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")

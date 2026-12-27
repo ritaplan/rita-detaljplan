@@ -12,11 +12,11 @@ Du kan spara när som helst och fylla i resten senare. Saknade uppgifter stoppar
 - **Röda rutor** innehåller ett felskrivet datum. Det stoppar sparandet tills du rättat det.
 - Alla datumrutor har en **kalenderknapp** till höger.
 
-Dialogen har flera flikar.
+Dialogen har flera avsnitt. Du väljer avsnitt i menyn till vänster.
 
-<!-- BILD: planens-uppgifter.png | Dialogen Planens uppgifter, fliken Plan, med checklistan -->
+<!-- BILD: planens-uppgifter.png | Dialogen Planens uppgifter, avsnittet Plan, med checklistan -->
 
-## Fliken Plan
+## Avsnittet Plan
 
 | Fält | Kommentar |
 |---|---|
@@ -58,7 +58,7 @@ Checklistan visar vad som krävs före leverans:
 
 Checklistan visas också när du avslutar redigeringen.
 
-## Fliken Kvalitet
+## Avsnittet Kvalitet
 
 Planens kvalitetsbeskrivning och användbarhet enligt Nationell informationsspecifikation Detaljplan 4.1:
 
@@ -73,26 +73,26 @@ Varje bestämmelse har en egen kvalitetsbeskrivning, som du når med **Mer → K
 
 ## Motiv till planbestämmelser
 
-Fliken listar alla bestämmelser som används i planen, en rad per bestämmelse även om den ligger på flera ytor.
+Avsnittet listar alla bestämmelser som används i planen, en rad per bestämmelse även om den ligger på flera ytor.
 
 1. Markera en bestämmelse i listan.
 2. Skriv motivet (planbestämmelsebeskrivningen).
 
 Motivet gäller alla ytor som har bestämmelsen. Lägger du samma bestämmelse på en ny yta får den motivet direkt.
 
-- Motiven **krävs först vid laga kraft**. När status är *laga kraft* blir tomma motiv gula och fliken får ett kryss.
+- Motiven **krävs först vid laga kraft**. När status är *laga kraft* blir tomma motiv gula och avsnittet får ett kryss.
 - För *Tekniska anläggningar* är motivet fast.
 - I digitaliseringsläget krävs inga motiv.
 
 > Har du redan skrivit motiven i planbeskrivningen kan du hämta dem därifrån med
 > [Tagga planbeskrivning](tagga-planbeskrivning.md).
 
-## Fliken Beslut
+## Avsnittet Beslut
 
 Beslutsinformationen: instans, beslutstyp, diarienummer och datum för påbörjat, antagande och laga kraft.
 Datum för påbörjat är obligatoriskt.
 
-## Fliken Handlingar
+## Avsnittet Handlingar
 
 Här anger du planbeskrivning, beslutshandlingar (plankarta, protokoll) och planeringsunderlag, med namn, datum,
 händelse och länk (https). Referensidentiteten för en handling sätts när den laddats upp till NGP.
@@ -106,7 +106,7 @@ En beslutshandling kan innehålla flera saker: plankarta, beslutsprotokoll och �
 laga kraft-bevis). Kryssa i det som stämmer. Ett protokoll som också innehåller plankartan räcker alltså.
 
 Före laga kraft är handlingarna frivilliga, men saknas de får du en varning. Vid laga kraft stoppar de leveransen och
-fliken får ett kryss tills kraven är uppfyllda.
+avsnittet får ett kryss tills kraven är uppfyllda.
 
 ## Nästa steg
 

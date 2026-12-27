@@ -58,7 +58,7 @@ rita_detaljplan/       pluginet (det som installeras)
   controller.py       håller reglerna igång medan man ritar (hierarki, session, tilldelning)
   core/               logik utan GUI: model, codelists (genererad), geopackage, project, symbology, rules,
                       assignments (tilldela bestämmelser), catalog + bestammelse + rows (ren Python), catalog_store
-  icons/              ikoner (SVG). icons/dark är varianten för mörkt tema: kör tools/build_dark_icons.py när en ikon ändrats
+  icons/              ikoner (SVG). Samma fil i ljust och mörkt tema: teckningen har en vit kant bakom sig
   data/               medföljande kopia av planbestämmelsekatalogen och stilbiblioteket, exempellayouterna (layouts/)
   gui/                dialoger och kartverktyg; alla dialoger ärver DialogWindow i dialog_window.py (hjälplagren: import_dialog.py, importen i core/importer.py)
   planbeskrivning/    Tagga planbeskrivning (se nedan)

@@ -11,9 +11,11 @@ try:
     from qgis.testing import start_app
     start_app()
     from qgis.PyQt.QtCore import Qt
-    from qgis.PyQt.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QLineEdit, QMessageBox, QVBoxLayout
+    from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QLabel, QLineEdit, QListWidget,
+                                     QMessageBox, QVBoxLayout)
 
     from rita_detaljplan.gui.dialog_window import DialogWindow, InputDialog, MessageBox, style
+    from rita_detaljplan.gui.side_tabs import SideTabs
     HAVE_QGIS = True
 except ImportError:
     HAVE_QGIS = False
@@ -97,6 +99,37 @@ class DialogWindowTests(unittest.TestCase):
     def test_the_images_of_the_controls_exist(self):
         for name in re.findall(r'url\("([^"]+)"\)', style()):
             self.assertTrue(Path(name).is_file(), name)
+
+    def test_a_group_becomes_a_box_unless_it_holds_a_list(self):
+        dialog = self.dialog()
+        fields, rows = QGroupBox("Värden"), QGroupBox("Rader")
+        for group, content in ((fields, QLineEdit()), (rows, QListWidget())):
+            QVBoxLayout(group).addWidget(content)
+            dialog.layout().addWidget(group)
+        dialog.show()
+        self.assertIsNone(fields.property("card"))
+        self.assertEqual(rows.property("card"), "none", "listan är redan en ruta")
+
+    def test_the_menu_to_the_left_shows_what_is_done_and_what_is_missing(self):
+        tabs = SideTabs()
+        self.addCleanup(tabs.deleteLater)
+        tabs.resize(500, 300)
+        tabs.add(QLabel("a"), "Plan", "side-plan")
+        tabs.add(QLabel("b"), "Beslut", "side-decision")
+        tabs.show()
+
+        def mark():
+            row = tabs.tabBar().tabRect(1)
+            image = tabs.tabBar().grab().toImage()
+            scale = image.devicePixelRatio()
+            colour = image.pixelColor(int((row.right() - 2 * 8 - 12) * scale), int(row.center().y() * scale))
+            return "röd" if colour.red() > 180 and colour.green() < 90 else "grön" if colour.green() > 120 and colour.red() < 80 else None
+        self.assertIsNone(mark())
+        tabs.set_done(1, True)
+        self.assertEqual(mark(), "grön")
+        tabs.setTabText(1, "Beslut ✘")
+        self.assertEqual(mark(), "röd", "det som saknas går före bocken")
+        self.assertFalse(tabs.tabIcon(1).isNull())
 
     def test_a_question_returns_the_button_and_marks_the_default(self):
         yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No

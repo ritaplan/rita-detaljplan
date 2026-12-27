@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QListWidget, QL
                                  QWidget)
 
 from . import theme
+from .dialog_window import panel_style
 from .richtext import plain
 
 AGAIN_TEXT = "Kontrollera igen"
@@ -45,6 +46,13 @@ class Notice(QLabel):
         self.setVisible(bool(text))
 
 
+def dress_panel(panel: QWidget) -> None:
+    """Ger en fast panel samma stil som dialogerna, i temat som gäller nu."""
+    panel.setObjectName("ritaPanel")
+    panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+    panel.setStyleSheet(panel_style())
+
+
 def set_stale(button: QPushButton, stale: bool) -> None:
     """Knappen Kontrollera igen säger till när planen ändrats efter kontrollen."""
     button.setText(STALE_TEXT if stale else AGAIN_TEXT)
@@ -70,6 +78,7 @@ class CheckPanel(QWidget):
         self.filters: dict[str, QCheckBox] = {}
         self.list = CompactList()
         self.list.setWordWrap(True)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setToolTip("Dubbelklicka på en rad för att visa den i kartan.")
         self.btn_next = QPushButton("Visa nästa")
         self.btn_next.setToolTip("Går till nästa rad som finns i kartan och visar den. Rätta den och klicka igen.")

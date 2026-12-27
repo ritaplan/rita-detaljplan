@@ -34,17 +34,15 @@ MARKS = {GOOD: ("✔", "good"), WARNING: ("▲", "warning"), ERROR: ("✘", "err
 # kontrollen är inte ett av alternativen och får inte se ut som ett valt kort (blå ram): en grå ruta med en bred kant i
 # resultatets färg (genomskinlig, så att den fungerar i ljust och mörkt tema)
 CHECK_BOX_STYLE = """
-QGroupBox#checkBox { background-color: rgba(128, 128, 128, 22); border: 1px solid rgba(128, 128, 128, 70);
-                     border-left: 5px solid rgba(%s); border-radius: 4px; margin-top: 8px; padding-top: 4px; }
-QGroupBox#checkBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 10px; padding: 0 4px; }
+QGroupBox#checkBox { border: 1px solid rgba(%s); }
 """
 CHECK_COLOURS = {GOOD: "27, 127, 59, 230", WARNING: "214, 140, 0, 230", ERROR: "179, 38, 30, 230"}
-# korten för valen: en tunn ram, och en färgad ram med lätt bakgrund på det valda kortet (genomskinligt, för båda teman)
+# korten för valen: en tunn ram, och en blå ram med ljusblå yta på det valda kortet
 DIALOG_STYLE = """
-QFrame#choiceCard { border: 1px solid rgba(128, 128, 128, 100); border-radius: 6px; }
-QFrame#choiceCard:hover { border-color: rgba(30, 110, 200, 170); }
-QFrame#choiceCard[chosen="true"] { border: 2px solid rgba(30, 110, 200, 220); background-color: rgba(30, 110, 200, 22); }
-QFrame#choiceCard[available="false"] { background-color: rgba(128, 128, 128, 18); }
+QFrame#choiceCard { border: 1px solid @LINE; border-radius: 7px; }
+QFrame#choiceCard:hover { border-color: @FOCUS; }
+QFrame#choiceCard[chosen="true"] { border-color: @FOCUS; background-color: @SELECTED; }
+QFrame#choiceCard[available="false"] { background-color: transparent; }
 """
 ICON_SIZE = 28
 

@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="1 1 22 22" width="24" height="24" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M12 2.8l7.5 2.8v5.9c0 4.5-3 8-7.5 9.7-4.5-1.7-7.5-5.2-7.5-9.7V5.6z" stroke="#6b757b" stroke-width="1.6" fill="#ffffff"/>
-  <path d="M8.500 12l2.500 2.600 4.700-5" stroke="#6b757b" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <g fill="#fff" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 2.8 19 5.6v5.6c0 4.4-2.9 8.1-7 9.9-4.1-1.8-7-5.5-7-9.9V5.6z" stroke-width="3.7"/>
+    <path d="m8.6 12 2.5 2.5 4.4-4.9" fill="none" stroke-width="4.1"/>
+  </g>
+  <path d="M12 2.8 19 5.6v5.6c0 4.4-2.9 8.1-7 9.9-4.1-1.8-7-5.5-7-9.9V5.6z" fill="#fff" stroke="#6b6b6b" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="m8.6 12 2.5 2.5 4.4-4.9" fill="none" stroke="#6b6b6b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

@@ -1,6 +1,6 @@
 """Pluginets fönster: samma stil för alla dialoger och frågor, den som AI-assistentens panel har.
 
-Fönstret ritar sin egen ram: rundade hörn, en rubrikrad med ikon, namn och kryss, och lugna ytor utan ramar runt grupperna.
+Fönstret ritar sin egen ram: rundade hörn, en rubrikrad med ikon, namn och kryss. Uppgifter som hör ihop ligger i en ruta.
 Det flyttas i rubrikraden och ändrar storlek i kanterna, som ett vanligt fönster. ``DialogWindow`` ersätter ``QDialog``,
 ``MessageBox`` ersätter ``QMessageBox`` och ``InputDialog`` ersätter ``QInputDialog``. Filen är gemensam för Rita Detaljplan
 och Rita Översiktsplan."""
@@ -9,54 +9,63 @@ from __future__ import annotations
 from pathlib import Path
 
 from qgis.PyQt.QtCore import QRectF, QSize, Qt
-from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPalette, QPen
-from qgis.PyQt.QtWidgets import (QAbstractSpinBox, QApplication, QDateTimeEdit, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
+from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPen
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
                                  QLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QToolButton,
                                  QVBoxLayout, QWidget)
 
 from . import theme
 
-GREY = "#f5f5f5"  # samma ljusgrå som AI-assistentens panel
+GREY = ("#f5f5f7", "#2b2b2d")  # fönstrets yta i (ljust tema, mörkt tema), samma som AI-assistentens panel
 OPACITY = 0.97  # nästan tätt: bakom en dialog ligger ofta text, inte bara kartan
-RADIUS, EDGE, ICON = 10, 6, 22
+RADIUS, EDGE, ICON = 8, 6, 22
 MARGINS = (14, 12, 14, 12)  # luften runt innehållet
 CLOSE = "windowClose"  # kryssets namn, så att AI-assistenten kan skilja det från dialogens egen knapp Stäng
 ICONS = (Path(__file__).resolve().parent.parent / "icons" / "controls").as_posix()
 
 # (ljust tema, mörkt tema)
 TOKENS = {
-    "FIELD": ("#ffffff", "rgba(0, 0, 0, 70)"),
-    "BORDER": ("rgba(0, 0, 0, 55)", "rgba(255, 255, 255, 60)"),
-    "LINE": ("rgba(128, 128, 128, 70)", "rgba(160, 160, 160, 70)"),
-    "BUTTON": ("rgba(0, 0, 0, 16)", "rgba(255, 255, 255, 24)"),
-    "HOVER": ("rgba(0, 0, 0, 32)", "rgba(255, 255, 255, 44)"),
-    "PRESSED": ("rgba(0, 0, 0, 52)", "rgba(255, 255, 255, 66)"),
-    "ACCENT": ("#2f6fb5", "#2f6fb5"),
-    "STRONGER": ("#275e9a", "#3f82cb"),
-    "FOCUS": ("#2f6fb5", "#8ec5ff"),
-    "SELECTED": ("rgba(47, 111, 181, 60)", "rgba(110, 170, 235, 90)"),
-    "FAINT": ("#8a8a8a", "#8f8f8f"),
+    "TEXT": ("#2c2c2e", "#e8e8ea"),
+    "WINDOW": GREY,
+    "CARD": ("#ffffff", "#38383b"),
+    "FIELD": ("#ffffff", "#1f1f21"),
+    "BORDER": ("#c9c9ce", "#5a5a5f"),
+    "LINE": ("#d6d6da", "#4b4b4f"),
+    "BUTTON": ("#ffffff", "#4a4a4e"),
+    "HOVER": ("#ececf0", "#58585d"),
+    "PRESSED": ("#dcdce0", "#66666b"),
+    "TRACK": ("#e3e3e7", "#1f1f21"),
+    "CHOSEN": ("#ffffff", "#57575c"),
+    "SIDE": ("#e6e6ea", "#232325"),
+    "ACCENT": ("#1f6fd0", "#1f6fd0"),
+    "STRONGER": ("#195cad", "#3584e0"),
+    "FOCUS": ("#1f6fd0", "#6bb0ff"),
+    "SELECTED": ("#dce9f9", "#2f4a6b"),
+    "FAINT": ("#8a8a8f", "#8f8f94"),
     "ARROWS": ("light", "dark"),
 }
 STYLE = """
+QWidget { color: @TEXT; }
+QLabel, QCheckBox, QRadioButton { background: transparent; border: none; padding: 0; margin: 0; }
 QFrame#windowLine { background-color: @LINE; border: none; }
-QToolButton { border: none; border-radius: 6px; padding: 4px; }
+QToolButton { background: transparent; border: none; border-radius: 6px; padding: 4px; }
 QToolButton:hover { background-color: @HOVER; }
 QToolButton:pressed, QToolButton:checked { background-color: @PRESSED; }
-QToolButton[button="true"] { background-color: @BUTTON; padding: 6px 12px; }
+QToolButton[button="true"] { background-color: @BUTTON; border: 1px solid @BORDER; padding: 4px 12px; }
 QToolButton[button="true"]:hover { background-color: @HOVER; }
 QToolButton::menu-indicator { image: none; }
-QPushButton { border: none; border-radius: 6px; padding: 6px 12px; background-color: @BUTTON; }
+QPushButton { border: 1px solid @BORDER; border-radius: 6px; padding: 4px 12px; background-color: @BUTTON; }
 QPushButton:hover { background-color: @HOVER; }
 QPushButton:pressed, QPushButton:checked { background-color: @PRESSED; }
-QPushButton:focus { border: 1px solid @FOCUS; padding: 5px 11px; }
-QPushButton:disabled { color: @FAINT; }
-QPushButton[primary="true"] { background-color: @ACCENT; color: #ffffff; font-weight: bold; }
+QPushButton:focus { border-color: @FOCUS; }
+QPushButton:disabled { color: @FAINT; background-color: transparent; border-color: @LINE; }
+QPushButton[primary="true"] { background-color: @ACCENT; border-color: @ACCENT; color: #ffffff; font-weight: bold; }
 QPushButton[primary="true"]:hover { background-color: @STRONGER; }
-QPushButton[primary="true"]:disabled { background-color: @BUTTON; color: @FAINT; }
-QPushButton[compact="true"] { padding: 6px 2px; }
+QPushButton[primary="true"]:focus { border-color: @STRONGER; }
+QPushButton[primary="true"]:disabled { background-color: transparent; border-color: @LINE; color: @FAINT; }
+QPushButton[compact="true"] { padding: 4px 2px; }
 QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QAbstractSpinBox {
-    background-color: @FIELD; border: 1px solid @BORDER; border-radius: 6px; padding: 3px 6px; }
+    background-color: @FIELD; border: 1px solid @BORDER; border-radius: 5px; padding: 3px 6px; }
 QPlainTextEdit, QTextEdit { padding: 2px; }
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QComboBox:focus, QAbstractSpinBox:focus { border-color: @FOCUS; }
 QLineEdit:disabled, QPlainTextEdit:disabled, QTextEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled {
@@ -64,18 +73,20 @@ QLineEdit:disabled, QPlainTextEdit:disabled, QTextEdit:disabled, QComboBox:disab
 QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit {
     background-color: transparent; border: none; border-radius: 0; padding: 0; }
 QComboBox::drop-down, QDateEdit::drop-down {
-    subcontrol-origin: border; subcontrol-position: center right; width: 22px; border: none; }
+    subcontrol-origin: border; subcontrol-position: center right; width: 22px; border: none; background: transparent; }
 QComboBox::down-arrow, QDateEdit::down-arrow { image: url("@ICONS/down-@ARROWS.svg"); width: 10px; height: 10px; }
 QAbstractSpinBox { padding-right: 20px; }
-QAbstractSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 18px; border: none; }
-QAbstractSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 18px; border: none; }
+QAbstractSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 18px; border: none; background: transparent; }
+QAbstractSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 18px; border: none; background: transparent; }
 QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background-color: @HOVER; }
 QAbstractSpinBox::up-arrow { image: url("@ICONS/up-@ARROWS.svg"); width: 8px; height: 8px; }
 QAbstractSpinBox::down-arrow { image: url("@ICONS/down-@ARROWS.svg"); width: 8px; height: 8px; }
 QCheckBox::indicator, QRadioButton::indicator, QAbstractItemView::indicator {
     width: 13px; height: 13px; background-color: @FIELD; border: 1px solid @FAINT; border-radius: 3px; }
 QRadioButton::indicator { border-radius: 7px; }
-QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: @FOCUS; }
+QCheckBox:focus, QRadioButton:focus { border: none; outline: none; }
+QCheckBox::indicator:hover, QRadioButton::indicator:hover, QCheckBox::indicator:focus, QRadioButton::indicator:focus {
+    border-color: @FOCUS; }
 QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {
     background-color: @ACCENT; border-color: @ACCENT; image: url("@ICONS/check.svg"); }
 QRadioButton::indicator:checked { background-color: @ACCENT; border-color: @ACCENT; image: url("@ICONS/dot.svg"); }
@@ -83,20 +94,24 @@ QCheckBox::indicator:indeterminate { background-color: @ACCENT; border: 4px soli
 QCheckBox::indicator:disabled, QRadioButton::indicator:disabled { background-color: @BUTTON; border-color: @LINE; }
 QCheckBox:disabled, QRadioButton:disabled { color: @FAINT; }
 QgsColorButton { min-width: 60px; border: 1px solid @BORDER; }
-QGroupBox { border: none; margin-top: 22px; padding: 0; font-weight: bold; }
+QGroupBox { background-color: @CARD; border: 1px solid @LINE; border-radius: 7px; margin-top: 24px; padding: 0; font-weight: bold; }
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; padding: 2px 0; }
-QTabWidget::pane { border: none; border-top: 1px solid @LINE; }
+QGroupBox[card="plain"] { margin-top: 0; }
+QGroupBox[card="none"] { background: transparent; border: none; border-radius: 0; margin-top: 22px; }
+QFrame#choiceCard { background-color: @CARD; }
+QTabWidget::pane { border: none; }
 QTabBar { background: transparent; }
-QTabBar::tab { background: transparent; border: none; border-bottom: 2px solid transparent; padding: 6px 10px; }
-QTabBar::tab:hover { background-color: @BUTTON; border-top-left-radius: 6px; border-top-right-radius: 6px; }
-QTabBar::tab:selected { border-bottom-color: @FOCUS; font-weight: bold; }
+QTabBar::tab { background-color: @TRACK; color: @TEXT; border: 1px solid @TRACK; margin: 0; padding: 4px 14px; }
+QTabBar::tab:first, QTabBar::tab:only-one { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+QTabBar::tab:last, QTabBar::tab:only-one { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+QTabBar::tab:selected { background-color: @CHOSEN; border: 1px solid @BORDER; border-radius: 6px; font-weight: bold; }
 QListView, QTreeView, QTableView { background-color: @FIELD; border: 1px solid @LINE; border-radius: 6px;
-    gridline-color: @LINE; selection-background-color: @SELECTED; selection-color: palette(text); }
-QListView::item, QTreeView::item { padding: 2px; }
+    gridline-color: @LINE; selection-background-color: @SELECTED; selection-color: @TEXT; }
+QListView::item, QTreeView::item { padding: 3px 0; }
 QListView::item:selected, QTreeView::item:selected, QTableView::item:selected {
-    background-color: @SELECTED; color: palette(text); }
+    background-color: @SELECTED; color: @TEXT; }
 QHeaderView, QTableCornerButton::section { background: transparent; border: none; }
-QHeaderView::section { background: transparent; border: none; border-bottom: 1px solid @LINE; padding: 4px; }
+QHeaderView::section { background: transparent; border: none; border-bottom: 1px solid @LINE; padding: 4px; font-weight: bold; }
 QScrollArea { background: transparent; border: none; }
 QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
 QScrollBar:horizontal { height: 8px; background: transparent; margin: 0; }
@@ -108,20 +123,53 @@ QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 QProgressBar { background-color: @BUTTON; border: none; border-radius: 4px; text-align: center; }
 QProgressBar::chunk { background-color: @ACCENT; border-radius: 4px; }
 """
+PANEL = """
+#ritaPanel { background-color: @WINDOW; }
+QPushButton { padding: 2px 10px; }
+QListView::item { padding: 1px 0; }
+"""
 
 
-def style() -> str:
-    """Formatmallen för temat som gäller nu."""
-    sheet = STYLE.replace("@ICONS", ICONS)
+def fill(sheet: str) -> str:
+    """Byter namnen på färgerna, som @CARD, mot färgerna i temat som gäller nu."""
+    sheet = sheet.replace("@ICONS", ICONS)
     for name, colours in TOKENS.items():
         sheet = sheet.replace("@" + name, colours[theme.is_dark()])
     return sheet
 
 
+def style() -> str:
+    """Formatmallen för temat som gäller nu."""
+    return fill(STYLE)
+
+
+def panel_style() -> str:
+    """Samma stil för en panel som ligger fast i QGIS. Den är tätare än en dialog, så att kartan får mer plats."""
+    return fill(STYLE + PANEL)
+
+
 def background() -> QColor:
-    colour = QApplication.palette().color(QPalette.ColorRole.Window) if theme.is_dark() else QColor(GREY)
+    colour = QColor(GREY[theme.is_dark()])
     colour.setAlphaF(OPACITY)
     return colour
+
+
+def card(content: QLayout) -> QGroupBox:
+    """En ruta utan rubrik för uppgifter som hör ihop."""
+    box = QGroupBox()
+    box.setProperty("card", "plain")
+    box.setLayout(content)
+    return box
+
+
+def dress_group(group: QGroupBox) -> None:
+    """Gruppen blir en ruta. En lista eller tabell är redan en ruta, och då får gruppen ingen egen."""
+    if group.property("card") is None and any(isinstance(child, QAbstractItemView) and child.parent() is group
+                                              for child in group.findChildren(QAbstractItemView)):
+        group.setProperty("card", "none")
+    group.layout().setContentsMargins(*((0, 2, 0, 4) if group.property("card") == "none" else (10, 9, 10, 9)))
+    group.style().unpolish(group)
+    group.style().polish(group)
 
 
 def line(parent=None) -> QFrame:
@@ -238,7 +286,7 @@ class _Styled:
 
     def setStyleSheet(self, sheet: str) -> None:  # noqa: N802 - Qt-namn
         """En dialogs egna regler läggs till efter de gemensamma."""
-        super().setStyleSheet(style() + sheet)
+        super().setStyleSheet(style() + fill(sheet))
 
     def _dress(self) -> None:
         layout = self.layout()
@@ -250,8 +298,8 @@ class _Styled:
         for box in self.findChildren(QDialogButtonBox):
             self._mark_primary(box)
         for group in self.findChildren(QGroupBox):
-            if group.layout() is not None and not group.objectName():  # utan ram behövs ingen luft innanför den
-                group.layout().setContentsMargins(0, 2, 0, 4)
+            if group.layout() is not None and not group.objectName():
+                dress_group(group)
         for area in self.findChildren(QScrollArea):
             for page in (area.viewport(), area.widget()):
                 if page is not None:
@@ -303,7 +351,7 @@ class _Styled:
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(255, 255, 255, 70) if theme.is_dark() else QColor(0, 0, 0, 90)))
+        painter.setPen(QPen(QColor(255, 255, 255, 60) if theme.is_dark() else QColor(0, 0, 0, 70)))
         painter.setBrush(background())
         painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), RADIUS, RADIUS)
 

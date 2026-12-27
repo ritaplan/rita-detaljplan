@@ -111,6 +111,7 @@ class RowsList(QListWidget):
     def __init__(self):
         super().__init__()
         self.setWordWrap(True)
+        self.setResizeMode(QListWidget.ResizeMode.Adjust)  # bryter raderna på nytt när bredden ändras
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -121,7 +122,7 @@ class RowsList(QListWidget):
         # sizeHintForRow räknar inte med att texten bryts, så radernas höjd mäts med listans bredd
         metrics, frame = self.fontMetrics(), 2 * self.frameWidth()
         width = max(self.width() - frame - 16, 60)
-        heights = [metrics.boundingRect(0, 0, width, 10000, Qt.TextFlag.TextWordWrap, self.item(i).text()).height() + 4
+        heights = [metrics.boundingRect(0, 0, width, 10000, Qt.TextFlag.TextWordWrap, self.item(i).text()).height() + 8  # luften i raden
                    for i in range(self.count())]
         return QSize(200, max(sum(heights), 2 * metrics.height()) + frame + 4)
 
@@ -164,7 +165,7 @@ class AssignPanel(QWidget):
         self.heading.setFont(font)
         self.tabs = QTabBar()
         self.tabs.setAccessibleName("Yta")
-        self.tabs.setExpanding(False)
+        self.tabs.setExpanding(True)
         self.tabs.setDrawBase(False)
 
         # -- tilldelade bestämmelser --------------------------------------------------
@@ -211,6 +212,7 @@ class AssignPanel(QWidget):
 
         # -- redan använda bestämmelser -----------------------------------------------
         self.used_box = QGroupBox("Finns redan i planen")
+        self.used_box.setProperty("card", "none")
         self.used_box.setToolTip("Bestämmelser som redan används någon annanstans i planen. Samma bestämmelse får samma "
                                  "beteckning överallt.")
         self._used_layout = FlowLayout(self.used_box)
