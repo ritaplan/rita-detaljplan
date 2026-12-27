@@ -27,12 +27,12 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
-from qgis.core import (NULL, QgsApplication, QgsDataProvider, QgsDataSourceUri, QgsFeature, QgsProject,
+from qgis.core import (NULL, QgsApplication, QgsDataProvider, QgsDataSourceUri, QgsFeature, QgsProject, QgsProviderRegistry,
                        QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QDateTime
 
 from . import geopackage, model, storage
-from .project import DB_SCOPE, find_layer
+from .project import DB_SCOPE, find_layer, find_plan_group, layer_in_group, saved_db_scope
 from .protection import PROTECT_KEY, Protection
 from .storage import PostgisError, PostgisStorage, do_block, literal, quote
 
@@ -230,8 +230,10 @@ def db_source(project: QgsProject) -> Optional[PostgisStorage]:
     if connection and schema and plan_id:
         return PostgisStorage(connection, schema, plan_id)
     layer = find_layer(project, "detaljplan")
-    if layer is None or not _is_db_layer(layer):
-        return None
+    return _layer_source(layer) if layer is not None and _is_db_layer(layer) else None
+
+
+def _layer_source(layer) -> Optional[PostgisStorage]:
     uri = QgsDataSourceUri(layer.source())
     match = _PLAN_FILTER_RE.match((uri.sql() or "").strip())
     if match is None:
@@ -242,6 +244,25 @@ def db_source(project: QgsProject) -> Optional[PostgisStorage]:
         if (other.host(), other.port(), other.database()) == (uri.host(), uri.port(), uri.database()):
             return PostgisStorage(name, uri.schema(), plan_id)
     return None
+
+
+def group_source(project: QgsProject, group) -> Optional[storage.Storage]:
+    """Var planen i en viss grupp hör hemma: databasen (också när den är utcheckad) eller filen. None om det inte går att
+    avgöra. Projektets uppgifter om databasen gäller den aktiva planen, de andra planernas ligger på deras grupper."""
+    layer = layer_in_group(group, "detaljplan")
+    if layer is None:
+        return None
+    if group == find_plan_group(project):
+        if state(project) != FILE:
+            return db_source(project)
+    else:
+        saved = saved_db_scope(group)
+        if saved.get("checkout_token") or _is_db_layer(layer):
+            if saved.get("connection") and saved.get("schema") and saved.get("plan"):
+                return PostgisStorage(saved["connection"], saved["schema"], saved["plan"])
+            return _layer_source(layer) if _is_db_layer(layer) else None
+    path = QgsProviderRegistry.instance().decodeUri("ogr", layer.source()).get("path")
+    return storage.GeoPackageStorage(Path(path)) if path else None
 
 
 def local_path(project: QgsProject) -> Optional[Path]:

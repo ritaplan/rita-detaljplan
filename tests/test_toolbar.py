@@ -1,4 +1,5 @@
 """Verktygsfältet (ikoner), klickverktyget, tilldelningsdialogen och pluginets livscykel (QGIS, offscreen)."""
+import os
 import sys
 import time
 import unittest
@@ -17,6 +18,7 @@ if HAVE_QGIS:
     from qgis.gui import QgsAdvancedDigitizingDockWidget, QgsMapCanvas, QgsMapToolCapture
     from qgis.PyQt.QtCore import QSize, Qt
     from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMessageBox, QToolButton
+    from rita_detaljplan.core.recent_plans import RecentPlans
     from rita_detaljplan.controller import PlanController
     from rita_detaljplan.core import assignments
     from rita_detaljplan.core.catalog_store import CatalogError, CatalogService
@@ -1878,6 +1880,48 @@ class PluginTests(GuiCase):
         self.assertTrue(any("annan_plan.gpkg" in layer.source() for layer in layers.values()),
                         "den nya planens lager har lagts till")
         self.assertEqual(find_plan_group(QgsProject.instance()).name(), "annan_plan", "den nya planen är den aktiva")
+
+    def test_the_open_plan_is_first_among_the_recent_plans(self):
+        from qgis.core import QgsProject
+        self.plugin.recent = RecentPlans(f"rita_test/{os.getpid()}")
+        self.plugin.recent.clear()
+        self.plugin.toolbar.refresh()
+        self.plugin.toolbar.plan_changed.emit()
+        plan, = self.plugin.recent.plans()
+        self.assertEqual(Path(plan.path).resolve(), Path(self.plugin.controller.plan_file()).resolve())
+        self.assertEqual(plan.project, QgsProject.instance().fileName())
+
+    def test_choosing_a_recent_plan_opens_it_and_choosing_an_open_one_only_activates_it(self):
+        from qgis.core import QgsProject
+        from rita_detaljplan.core.project import create_plan_project, find_plan_group, plan_groups
+        from rita_detaljplan.core.recent_plans import RecentPlan
+        self.plugin.recent = RecentPlans(f"rita_test/{os.getpid()}")
+        self.plugin.recent.clear()
+        self.plugin.remember_plan()
+        first, = self.plugin.recent.plans()
+        other_gpkg, _ = create_plan_project(self.dir, "annan_plan", "Eskilstuna", "0482", 3006)
+        self.plugin.open_recent(RecentPlan("annan_plan", path=str(other_gpkg)))
+        project = QgsProject.instance()
+        self.assertEqual(find_plan_group(project).name(), "annan_plan")
+        self.assertEqual(len(plan_groups(project)), 2)
+        self.plugin.open_recent(first)
+        self.assertEqual(len(plan_groups(project)), 2, "planen laddas inte en gång till")
+        self.assertNotEqual(find_plan_group(project).name(), "annan_plan")
+        self.assertEqual(self.plugin.recent.plans()[0].path, first.path)
+        self.iface.addProject.assert_not_called()
+
+    def test_a_recent_plan_brings_its_project_when_the_map_is_empty(self):
+        from qgis.core import QgsProject
+        from rita_detaljplan.core.project import create_plan_project, find_plan_group
+        from rita_detaljplan.core.recent_plans import RecentPlan
+        gpkg, qgz = create_plan_project(self.dir, "annan_plan", "Eskilstuna", "0482", 3006)
+        project = QgsProject.instance()
+        project.clear()
+        project.setDirty(False)
+        self.iface.addProject.side_effect = project.read
+        self.plugin.open_recent(RecentPlan("annan_plan", path=str(gpkg), project=str(qgz)))
+        self.iface.addProject.assert_called_once_with(str(qgz))
+        self.assertIsNotNone(find_plan_group(project))
 
     def test_starting_to_edit_with_several_plans_loaded_asks_which_one_and_activates_it(self):
         # pennan frågar bara om fler än en plan är laddad (se PlanToolBar._choose_plan_to_edit); annars (vanliga

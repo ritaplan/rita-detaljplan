@@ -15,6 +15,10 @@
   "fingerprint": "b155df861c611106",
   "lines": 224
  },
+ "core/recent_plans.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "core/schemakontroll.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
@@ -32,6 +36,10 @@
   "lines": 0
  },
  "gui/check_shield.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/cover_window.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
@@ -60,6 +68,10 @@
   "lines": 0
  },
  "gui/messages.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/recent_menu.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },

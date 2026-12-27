@@ -4,6 +4,7 @@ Ett schema delas numera av flera planer (en ``plan``-kolumn skiljer deras rader 
 ``storage.py``. Ingen riktig databas används (ingen finns i testmiljön): databasen ersätts av en låtsasanslutning
 som registrerar SQL och håller en enkel modell av schemats och planernas nycklar, och PostGIS-lagren av lager ur en
 GeoPackage med samma tabeller. Att SQL:en fungerar mot en riktig PostGIS-databas är alltså inte provat här."""
+import os
 import re
 import sqlite3
 import sys
@@ -22,6 +23,7 @@ if HAVE_QGIS:
     from qgis.core import Qgis, QgsDataSourceUri, QgsFieldConstraints, QgsProject
     import rita_detaljplan
     from qgis.PyQt.QtCore import Qt
+    from rita_detaljplan.core.recent_plans import RecentPlans
     from rita_detaljplan.core import checkout as co
     from rita_detaljplan.core import geopackage, model, storage
     from rita_detaljplan.core.project import create_postgis_plan_project, find_plan_group, load_plan
@@ -1283,6 +1285,23 @@ class PluginTests(GuiCase):
             dialog_cls.return_value.checkout_requested = False
             self.plugin.open_database_manager()
         self.assertEqual(load.call_args.args[0], storage.PostgisStorage("planer", "dp_shared", "dp_1"))
+
+    def test_a_recent_database_plan_is_opened_read_only_from_the_database(self):
+        from rita_detaljplan.core.recent_plans import RecentPlan
+        with mock.patch.object(self.plugin, "_open_one_postgis") as open_one, \
+                mock.patch.object(self.plugin, "_report_postgis"):
+            self.plugin.open_recent(RecentPlan("Hamnen", connection="planer", schema="dp_shared", plan_id="dp_1"))
+        open_one.assert_called_once_with("planer", "dp_shared", "dp_1", False)
+
+    def test_a_checked_out_plan_is_remembered_as_the_plan_in_the_database(self):
+        plan = storage.PostgisStorage("planer", "dp_shared", "dp_1")
+        self.plugin.recent = RecentPlans(f"rita_test/{os.getpid()}")
+        self.plugin.recent.clear()
+        with mock.patch("rita_detaljplan.core.checkout.state", return_value="local"), \
+                mock.patch("rita_detaljplan.core.checkout.db_source", return_value=plan):
+            self.plugin.remember_plan()
+        found, = self.plugin.recent.plans()
+        self.assertEqual((found.connection, found.schema, found.plan_id, found.path), ("planer", "dp_shared", "dp_1", ""))
 
     def test_opening_a_postgis_plan_keeps_a_previously_loaded_plan_loaded(self):
         # flera planer kan vara laddade samtidigt (se core.project.plan_groups/activate_plan_group): den gamla

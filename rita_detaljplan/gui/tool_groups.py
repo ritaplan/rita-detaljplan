@@ -26,13 +26,17 @@ class ToolButton(QToolButton):
             choices = QMenu(self)
             choices.setToolTipsVisible(True)  # en grå rad säger varför den är grå
             choices.addActions(self.tools)
-            self.setMenu(choices)
-            self.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+            self.set_arrow_menu(choices)
         for action in self.tools:
             action.changed.connect(self._show)
         for action in sticky:  # verktyg som knappen fortsätter att visa när man har valt dem
             action.triggered.connect(lambda _checked=False, chosen=action: self._choose(chosen))
         self._show()
+
+    def set_arrow_menu(self, menu: QMenu) -> None:
+        """Menyn under pilen bredvid knappen. Själva knappen gör som förut."""
+        self.setMenu(menu)
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
 
     def _choose(self, action: QAction) -> None:
         self._chosen = action

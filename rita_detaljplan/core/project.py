@@ -88,6 +88,11 @@ def activate_plan_group(project: QgsProject, group) -> None:
     project.setTitle(group.name())  # syns i QGIS egen fönstertitel: vilken plan man jobbar med just nu
 
 
+def saved_db_scope(group) -> dict[str, str]:
+    """Databasuppgifterna som ligger undanstoppade på en laddad plan som inte är aktiv (se ``activate_plan_group``)."""
+    return {key: group.customProperty(_SAVED_DB_SCOPE_PREFIX + key) or "" for key in _DB_SCOPE_KEYS}
+
+
 def layer_in_group(group, table: str) -> QgsVectorLayer | None:
     """Hittar lagret för en tabell (t.ex. "anvandning_yta") i en specifik laddad plans grupp – till skillnad från
     ``find_layer`` inte nödvändigtvis den aktiva planen. Används när man behöver läsa ur en ANNAN laddad plan än

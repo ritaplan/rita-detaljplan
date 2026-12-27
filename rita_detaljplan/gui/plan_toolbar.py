@@ -15,7 +15,7 @@ from typing import Callable, Optional
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsTask
 from qgis.gui import QgsGui, QgsMapToolCapture, QgsRubberBand
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import Qt, QTimer
+from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QCursor
 from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QMenu, QToolBar, QWidget)
 
@@ -142,6 +142,8 @@ def _unless_plan(has_plan: bool, reason: str) -> str:
 
 
 class PlanToolBar(QToolBar):
+    plan_changed = pyqtSignal()  # en annan plan har blivit aktiv, och dess lager är på plats
+
     def __init__(self, iface, controller: PlanController, catalog_provider: Callable[[], cat.Catalog],
                  on_new: Optional[Callable[[], None]] = None, on_open: Optional[Callable[[], None]] = None,
                  on_info: Optional[Callable[[], None]] = None, parent=None,
@@ -166,6 +168,11 @@ class PlanToolBar(QToolBar):
         self._shortcuts: list[QAction] = []  # se register_shortcuts
         self._shortcut_manager = self._shortcut_parent = None
         self._refresh_pending = False
+        self._shown_plan: Optional[str] = None
+        self._plan_timer = QTimer(self)  # en gång per plan: lagren läggs till ett i taget
+        self._plan_timer.setSingleShot(True)
+        self._plan_timer.setInterval(150)
+        self._plan_timer.timeout.connect(self.plan_changed)
         self._issue_band = QgsRubberBand(iface.mapCanvas(), Qgis.GeometryType.Polygon)  # "Visa i kartan" för en avvikelse
         self._issue_band.setColor(QColor(179, 38, 30))
         self._issue_band.setFillColor(QColor(0, 0, 0, 0))  # bara kontur: planens egna färger ska synas under
@@ -524,6 +531,9 @@ class PlanToolBar(QToolBar):
         self._refresh_assign_actions(has_plan, editing, has_use=bool(light and editing and light.has_use))
         self._show_status(self._cached_status_text(where) if has_plan else "")
         self._update_bottom_toolbar_visibility()
+        if self._plan_key() != self._shown_plan:
+            self._shown_plan = self._plan_key()
+            self._plan_timer.start()
 
     def _refresh_icon_size(self) -> None:
         """QGIS ikonstorlek läses om varje gång: direkt efter en omstart av QGIS kunde den vara för liten när
