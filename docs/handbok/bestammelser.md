@@ -7,17 +7,21 @@ planbestämmelsekatalog, och beteckningarna (B, e1, f2 …) sätts automatiskt.
 
 ## Tilldela en bestämmelse
 
-1. Klicka på verktyget **Planbestämmelser** i verktygsfältet.
+1. Klicka på **Tilldela bestämmelser** (lappen med muspekare) i verktygsfältet. En panel öppnas till höger.
 2. Klicka på en yta i kartan. Ligger flera ytor på varandra, till exempel en egenskap över en användning, väljer du
-   vilken du menar. Den valda ytan markeras i kartan.
+   med flikarna överst i panelen. Den valda ytan markeras i kartan.
 3. Välj en bestämmelse i den sökbara listan.
 4. Fyll i eventuella värden, till exempel `30 %`. Värdetyp och enhet är redan ifyllda.
 5. Klicka på **Lägg till**.
-6. Lägg till fler bestämmelser på samma yta om det behövs, och stäng dialogen.
+6. Lägg till fler bestämmelser på samma yta om det behövs, eller klicka på nästa yta.
 
-Verktyget stänger av sig självt när du stänger dialogen.
+En bestämmelse som redan används i planen lägger du till med ett klick under **Finns redan i planen**. Håll muspekaren över
+knappen för att se hela texten. Den får samma beteckning som på de andra ytorna.
 
-<!-- BILD: tilldela-dialog.png | Dialogen för att tilldela bestämmelser, med sökrutan och en vald bestämmelse -->
+Stäng panelen med krysset, eller klicka på knappen i verktygsfältet igen. Har du använt ett annat verktyg klickar du på
+**Välj yta i kartan** för att fortsätta.
+
+<!-- BILD: tilldela-panel.png | Panelen för att tilldela bestämmelser, med sökrutan och en vald bestämmelse -->
 
 ### Hitta rätt bestämmelse
 
@@ -113,16 +117,17 @@ användningsytan efteråt får du en varning om att egenskapsytan inte längre h
 
 ## Ändra, anpassa och ta bort
 
-I dialogen finns knappar för de bestämmelser som ytan redan har:
+I panelen finns knappar för de bestämmelser som ytan redan har. De som används mer sällan ligger under **Mer**:
 
 | Knapp | Vad den gör |
 |---|---|
 | **Ändra…** | Öppnar bestämmelsen igen, så att du kan ändra värden eller formulering. |
 | **Ta bort** | Tar bort bestämmelsen från ytan. |
 | **Anpassa formulering…** | Låter dig bläddra bland alla bestämmelser och ändra ordalydelsen. Du får en varning om att texten då avviker från katalogen. |
-| **Kvalitet…** | Bestämmelsens kvalitetsbeskrivning och användbarhet. Krävs vid laga kraft, men är redan ifyllt med vanliga värden. |
-| **Höjd…** | Underkant och överkant i meter (RH2000) för en bestämmelse på en yta. Se [Höjd och kroppar](#höjd-och-kroppar-3d) nedan. |
-| **Reglerar annan plan…** | Bara för egenskapsbestämmelser. Anger att bestämmelsen hör ihop med en annan detaljplan, till exempel vid samordning med en grannplan. Valfritt. |
+| **▲** / **▼** | Flyttar bestämmelsen i beteckningens ordning. |
+| **Mer → Kvalitet…** | Bestämmelsens kvalitetsbeskrivning och användbarhet. Krävs vid laga kraft, men är redan ifyllt med vanliga värden. |
+| **Mer → Höjd…** | Underkant och överkant i meter (RH2000) för en bestämmelse på en yta. Se [Höjd och kroppar](#höjd-och-kroppar-3d) nedan. |
+| **Mer → Reglerar annan plan…** | Bara för egenskapsbestämmelser. Anger att bestämmelsen hör ihop med en annan detaljplan, till exempel vid samordning med en grannplan. Valfritt. |
 
 > **Motiven skrivs inte här.** De skrivs på fliken *Motiv till planbestämmelser* i
 > [Planens uppgifter](planens-uppgifter.md#motiv-till-planbestämmelser).
@@ -130,7 +135,7 @@ I dialogen finns knappar för de bestämmelser som ytan redan har:
 ## Höjd och kroppar (3D)
 
 En bestämmelse gäller som standard på alla höjder, som en vanlig yta. Behöver den begränsas i höjdled, till exempel ett
-garage under en gård, ger du den en höjd med knappen **Höjd…**. Höjden hör till **bestämmelsen**, inte till ytan, så en
+garage under en gård, ger du den en höjd med **Mer → Höjd…**. Höjden hör till **bestämmelsen**, inte till ytan, så en
 yta kan ha flera bestämmelser med olika höjd. Höjderna anges i meter i höjdsystemet RH2000.
 
 | Du anger | Det betyder | Så levereras den |

@@ -1,6 +1,6 @@
 # Planens uppgifter
 
-Dialogen **Planens uppgifter** (ikonen med kryssrutan) samlar allt om planen som inte är geometri: namn, syfte,
+Dialogen **Planens uppgifter** (skrivplattan) samlar allt om planen som inte är geometri: namn, syfte,
 status, genomförandetid, kvalitet, motiv, beslut och handlingar. Här finns också en checklista över vad som återstår
 före leverans.
 
@@ -69,7 +69,7 @@ Planens kvalitetsbeskrivning och användbarhet enligt Nationell informationsspec
 Digitaliseringsnivå och användbarhet krävs vid laga kraft. De förifyllda värdena gäller när planen ritas direkt med
 rätt lägesnoggrannhet. Ändra dem bara om det inte stämmer, till exempel om du digitaliserat från ett sämre underlag.
 
-Varje bestämmelse har en egen kvalitetsbeskrivning, som du når med **Kvalitet…** när du tilldelar bestämmelser.
+Varje bestämmelse har en egen kvalitetsbeskrivning, som du når med **Mer → Kvalitet…** när du tilldelar bestämmelser.
 
 ## Motiv till planbestämmelser
 

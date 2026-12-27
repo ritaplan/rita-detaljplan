@@ -13,21 +13,19 @@ from ..controller import Candidate, PlanController
 CLICK_PIXELS = 4  # så nära klicket ska en linje ligga för att räknas
 MIN_TOLERANCE = 0.05  # meter: golv för klicktoleransen om kartan ännu inte är ritad
 
-OpenDialog = Callable[[list[Candidate], "AssignTool"], None]
+ShowAreas = Callable[[list[Candidate], "AssignTool"], None]
 Report = Callable[[str, bool], None]  # (text, är_varning)
 
 
 class AssignTool(QgsMapTool):
-    """Klick på en yta öppnar dialogen för ytans bestämmelser. Ytan som dialogen gäller markeras i kartan. Verktyget
-    stänger av sig själv (``on_done``) när dialogen stängts; man behöver inte stänga av det för hand."""
+    """Klick på en yta visar den i panelen Tilldela bestämmelser. Verktyget är på tills man väljer ett annat, så att man kan gå
+    från yta till yta. Panelen markerar ytan i kartan (``highlight``) och tar bort markeringen när den stängs."""
 
-    def __init__(self, canvas: QgsMapCanvas, controller: PlanController, open_dialog: OpenDialog, report: Report,
-                 on_done: Optional[Callable[[], None]] = None):
+    def __init__(self, canvas: QgsMapCanvas, controller: PlanController, show_areas: ShowAreas, report: Report):
         super().__init__(canvas)
         self.controller = controller
-        self.open_dialog = open_dialog
+        self.show_areas = show_areas
         self.report = report
-        self.on_done = on_done
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._rubber = QgsRubberBand(canvas, Qgis.GeometryType.Polygon)
         self._rubber.setColor(QColor(30, 110, 200, 50))
@@ -39,16 +37,12 @@ class AssignTool(QgsMapTool):
         if event.button() == Qt.MouseButton.LeftButton:
             self.click(event.mapPoint())
 
-    def deactivate(self):
-        self.clear_highlight()
-        super().deactivate()
-
     # -- själva klicket (kan anropas direkt i tester) -----------------------------------
     def tolerance(self) -> float:
         return max(self.canvas().mapUnitsPerPixel() * CLICK_PIXELS, MIN_TOLERANCE)
 
     def click(self, point: QgsPointXY) -> list[Candidate]:
-        """Hittar ytorna under punkten och öppnar dialogen för dem. Returnerar ytorna som hittades."""
+        """Hittar ytorna under punkten och visar dem i panelen. Returnerar ytorna som hittades."""
         if not self.controller.editing:
             self.report("Börja rita planbestämmelser först.", True)
             return []
@@ -56,12 +50,7 @@ class AssignTool(QgsMapTool):
         if not candidates:
             self.report("Ingen yta här. Klicka på ett användnings- eller egenskapsområde.", True)
             return []
-        try:
-            self.open_dialog(candidates, self)
-        finally:
-            self.clear_highlight()
-        if self.on_done is not None:
-            self.on_done()
+        self.show_areas(candidates, self)
         return candidates
 
     # -- markering av vald yta ----------------------------------------------------------

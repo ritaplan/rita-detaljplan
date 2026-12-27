@@ -297,15 +297,15 @@ class HeightDialogTests(ExportCase):
         again.accept()
         self.assertFalse(vertical.extent_of(self.row()).limited)
 
-    def test_the_assign_dialog_has_a_height_button_that_follows_the_selected_row(self):
+    def test_the_assign_panel_has_a_height_button_that_follows_the_selected_row(self):
         from qgis.core import QgsPointXY
-        from rita_detaljplan.gui.assign_dialog import AssignDialog
+        from rita_detaljplan.gui.assign_panel import AssignPanel
         candidates = [c for c in self.controller.candidates_at(QgsPointXY(20, 20), 0.5) if c.table == "anvandning_yta"]
-        dialog = AssignDialog(self.controller, lambda: self.catalog, candidates)
+        dialog = AssignPanel(self.controller, lambda: self.catalog, candidates)
         self.addCleanup(dialog.deleteLater)
-        self.assertEqual(dialog.btn_height.text(), "Höjd…")
+        self.assertEqual(dialog.act_height.text(), "Höjd…")
         dialog.rows_list.setCurrentRow(0)
-        self.assertTrue(dialog.btn_height.isEnabled(), "en användningsbestämmelse är markerad")
+        self.assertTrue(dialog.act_height.isEnabled(), "en användningsbestämmelse är markerad")
         self.assertEqual(dialog._selected_row()["tabell"], "anvandning_yta")
 
 

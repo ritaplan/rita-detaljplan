@@ -86,7 +86,7 @@ class QualityPanel(QWidget):
 
 
 class QualityDialog(QDialog):
-    """En bestämmelses kvalitetsbeskrivning och användbarhet (se ``AssignDialog.edit_quality``): samma
+    """En bestämmelses kvalitetsbeskrivning och användbarhet (se ``AssignPanel.edit_quality``): samma
     ``QualityPanel`` som planens egen flik i Planens uppgifter, men för en enskild rad i tabellen ``bestammelse``."""
 
     def __init__(self, row_fid: int, controller: PlanController, parent=None):

@@ -22,6 +22,7 @@ from .core.project import (activate_plan_group, collapse_plan_group, create_plan
                            find_plan_group, load_plan, plan_groups, remove_plan)
 from .gui.file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .gui.about_dialog import AboutDialog
+from .gui.icons import icon
 from .gui.import_dialog import ImportDialog
 from .gui.import_report_dialog import ImportReportDialog
 from .gui.archive_dialog import ArchiveDialog, build_archive
@@ -61,7 +62,6 @@ class OpenResult:
         return self.outcome is not Outcome.ERROR
 TITLE = "Rita Detaljplan"
 BUNDLED_CATALOG = Path(__file__).parent / "data" / "planbestammelsekatalog.json"
-ICONS = Path(__file__).parent / "icons"
 BRAND_ICON = Path(__file__).parent / "icon.svg"
 
 
@@ -97,9 +97,9 @@ class DetaljplanPlugin:
         # statusraden får inte hoppa en pixel när laddningsstapeln visas: det startar om ritningen i all oändlighet
         self.statusbar_guard = StatusBarHeightGuard.install(self.iface.mainWindow())
 
-        self._add_action("Ny detaljplan…", self.new_plan, QIcon(str(ICONS / "new.svg")))  # samma ikon som i verktygsfältet
+        self._add_action("Ny detaljplan…", self.new_plan, icon("new.svg"))  # samma ikon som i verktygsfältet
         self._add_action("Öppna detaljplan (GeoPackage)…", self.open_plan)
-        self._add_action("Databashanteraren…", self.open_database_manager, QIcon(str(ICONS / "database.svg")))
+        self._add_action("Databashanteraren…", self.open_database_manager, icon("database.svg"))
         self._add_action("Importera leverans (JSON)…", self.import_plan)
         self._add_action("Importera geometrier…", self.import_geometry)
         self._add_action("Byt aktiv plan…", self.switch_plan)  # flera planer kan vara laddade samtidigt
@@ -435,8 +435,8 @@ class DetaljplanPlugin:
             self.open_plan_file()
             return
         menu = QMenu(self.iface.mainWindow())
-        file_action = menu.addAction(QIcon(str(ICONS / "open.svg")), "Lokal fil (GeoPackage)…")
-        db_action = menu.addAction(QIcon(str(ICONS / "checkout.svg")), "PostGIS-databas…")
+        file_action = menu.addAction(icon("open.svg"), "Lokal fil (GeoPackage)…")
+        db_action = menu.addAction(icon("checkout.svg"), "PostGIS-databas…")
         chosen = menu.exec(QCursor.pos())
         if chosen is file_action:
             self.open_plan_file()

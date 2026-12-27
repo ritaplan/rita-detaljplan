@@ -44,8 +44,8 @@ class HeadingTests(DialogCase):
         self.draw("egenskap_yta", INSIDE)
         candidates = [c for c in self.controller.candidates_at(__import__("qgis.core", fromlist=["QgsPointXY"]).QgsPointXY(20, 20), 0.5)
                       if c.table == "egenskap_yta"]
-        from rita_detaljplan.gui.assign_dialog import AssignDialog
-        dialog = AssignDialog(self.controller, lambda: self.catalog, candidates)
+        from rita_detaljplan.gui.assign_panel import AssignPanel
+        dialog = AssignPanel(self.controller, lambda: self.catalog, candidates)
         self.addCleanup(dialog.deleteLater)
         headings = [text for text, selectable in self.items(dialog) if not selectable]
         self.assertTrue(any(text.startswith("Egenskapsbestämmelser – Kvartersmark") for text in headings), headings)
@@ -217,14 +217,14 @@ class ReindexTests(DialogCase):
     def test_reindex_renumbers_to_match_the_list_order(self):
         self.dialog.rows_list.setCurrentRow(0)
         self.dialog.btn_down.click()
-        self.assertTrue(self.dialog.btn_reindex.isEnabled())
-        self.dialog.btn_reindex.click()
+        self.assertTrue(self.dialog.act_reindex.isEnabled())
+        self.dialog.act_reindex.trigger()
         self.assertEqual(self.labels(), ["e1", "e2"], "efter omindexering matchar siffrorna listans ordning")
 
     def test_reindex_updates_the_areas_own_label_too(self):
         self.dialog.rows_list.setCurrentRow(0)
         self.dialog.btn_down.click()
-        self.dialog.btn_reindex.click()
+        self.dialog.act_reindex.trigger()
         feature = self.layers["egenskap_yta"].getFeature(self.property.id())
         self.assertEqual(feature["beteckning"], "e1 e2")
 
@@ -241,7 +241,7 @@ class ReindexTests(DialogCase):
 
         self.dialog.rows_list.setCurrentRow(0)
         self.dialog.btn_down.click()  # e2 (värde 40) före e1 (värde 30) på den här ytan
-        self.dialog.btn_reindex.click()  # byter plats: 40-värdet blir e1, 30-värdet blir e2 – överallt
+        self.dialog.act_reindex.trigger()  # byter plats: 40-värdet blir e1, 30-värdet blir e2 – överallt
 
         other_rows_after = {r["bestammelsevarde"]: r["beteckning"]
                             for r in self.controller.rows_of("egenskap_yta", other.id())}
@@ -252,9 +252,9 @@ class ReindexTests(DialogCase):
     def test_reindex_is_disabled_with_fewer_than_two_indexed_provisions(self):
         self.draw("egenskap_yta", INSIDE_B)
         other_dialog = self.open((70, 20))
-        self.assertFalse(other_dialog.btn_reindex.isEnabled(), "inga bestämmelser alls")
+        self.assertFalse(other_dialog.act_reindex.isEnabled(), "inga bestämmelser alls")
         self.add_via(other_dialog, self.entry, "50")
-        self.assertFalse(other_dialog.btn_reindex.isEnabled(), "bara en bestämmelse")
+        self.assertFalse(other_dialog.act_reindex.isEnabled(), "bara en bestämmelse")
 
 
 if __name__ == "__main__":

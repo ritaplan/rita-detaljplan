@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Callable
 
 from qgis.core import Qgis, QgsSettings
-from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMessageBox, QToolBar
 
 from ..controller import PlanController
@@ -19,12 +18,12 @@ from ..core import catalog as cat
 from ..core import layout_export
 from ..core import legend_layout as ll
 from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
+from .icons import icon
 from .legend_settings_dialog import LegendSettingsDialog
 from .notices import push
 from .richtext import plain
 from .window_driver import ours
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 TITLE = "Rita Detaljplan"
 KEY_VISIBLE = "detaljplan_ngp/layout_toolbar_visible"
 SETTINGS_TIP = "Inställningar för teckenförklaringen: teckensnitt, storlekar, rutor och avstånd."
@@ -73,13 +72,13 @@ class LayoutLegendTool:
             bar.setVisible(QgsSettings().value(KEY_VISIBLE, True, type=bool))
         else:
             bar = designer.actionsToolbar()
-        action = QAction(QIcon(str(ICONS / "legend.svg")), "Teckenförklaring", bar)
+        action = QAction(icon("legend.svg"), "Teckenförklaring", bar)
         action.setToolTip(TIP)
         action.triggered.connect(lambda _checked=False, d=designer: self.generate(d))
-        options = QAction(QIcon(str(ICONS / "legend_settings.svg")), "Inställningar för teckenförklaring", bar)
+        options = QAction(icon("legend_settings.svg"), "Inställningar för teckenförklaring", bar)
         options.setToolTip(SETTINGS_TIP)
         options.triggered.connect(lambda _checked=False, d=designer: self.configure(d))
-        export = QAction(QIcon(str(ICONS / "export_pdf.svg")), "Exportera PDF", bar)
+        export = QAction(icon("export_pdf.svg"), "Exportera PDF", bar)
         export.setToolTip(EXPORT_TIP)
         export.triggered.connect(lambda _checked=False, d=designer: self.export_pdf(d))
         bar.addAction(action)

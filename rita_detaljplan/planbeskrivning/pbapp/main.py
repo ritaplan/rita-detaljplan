@@ -22,7 +22,8 @@ STEPS = ("Filer", "Taggning", "Motiv", "Kontroll och export")
 
 def logo_pixmap(size: int = 28) -> QPixmap:
     """Programmets ikon: verktygsfältets ikon för Tagga planbeskrivning (``rita_detaljplan/icons/planbeskrivning.svg``)."""
-    renderer = QSvgRenderer(QByteArray(ICON_FILE.read_bytes()))
+    source = ICON_FILE.parent / "dark" / ICON_FILE.name if theme.is_dark() else ICON_FILE
+    renderer = QSvgRenderer(QByteArray(source.read_bytes()))
     pixmap = QPixmap(QSize(size, size) * 2)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)

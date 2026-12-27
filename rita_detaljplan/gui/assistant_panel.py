@@ -10,7 +10,7 @@ from typing import Callable, Hashable, Optional
 
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QEvent, QRect, QSignalBlocker, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
+from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
@@ -19,6 +19,7 @@ from ..core.ai_tools import PlanTools
 from ..core.mcp_server import CHATGPT, CLAUDE, ToolServer
 from ..core.undo import Step, UndoHistory
 from . import theme
+from .icons import icon
 from .richtext import plain
 
 WIDTH, HEIGHT, MARGIN = 340, 340, 14
@@ -43,7 +44,6 @@ STYLE = """
 #DetaljplanAssistantPanel QScrollBar::add-page:vertical, #DetaljplanAssistantPanel QScrollBar::sub-page:vertical { background: none; }
 #AssistantLine { background-color: rgba(128, 128, 128, 70); }
 """
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 WAITING = "Inte ansluten"
 START_APP = "Starta Claude eller ChatGPT"
 INSTALL_TIP = "Installera kopplingen i Claude eller ChatGPT. Behövs en gång för varje app, och igen när panelen ber om det."
@@ -200,7 +200,7 @@ class AssistantPanel(QFrame):
         self.minimize_button.setToolTip("Minimera panelen till bara stjärnorna. Kopplingen är fortfarande öppen.")
         self.minimize_button.clicked.connect(lambda _checked=False: self.minimize(True))
         self.stars = QLabel()  # samma stjärnor som knappen i verktygsfältet
-        self.stars.setPixmap(QIcon(str(ICONS / "ai.svg")).pixmap(QSize(22, 22)))
+        self.stars.setPixmap(icon("ai.svg").pixmap(QSize(22, 22)))
         title = QLabel("AI-assistent")
         font = title.font()
         font.setBold(True)
@@ -284,9 +284,9 @@ class AssistantPanel(QFrame):
         self._show_tip()
         self.reposition()
 
-    def _app_button(self, icon: str, name: str, tip: str, action: Callable[[str], None]) -> QToolButton:
+    def _app_button(self, icon_name: str, name: str, tip: str, action: Callable[[str], None]) -> QToolButton:
         """En knapp som frågar vilken app det gäller."""
-        button = self._button(icon, name)
+        button = self._button(icon_name, name)
         button.setToolTip(tip)
         menu = QMenu(button)
         for app in (CLAUDE, CHATGPT):
@@ -295,9 +295,9 @@ class AssistantPanel(QFrame):
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         return button
 
-    def _button(self, icon: str, name: str, action: Optional[Callable[[], None]] = None) -> QToolButton:
+    def _button(self, icon_name: str, name: str, action: Optional[Callable[[], None]] = None) -> QToolButton:
         button = QToolButton()
-        button.setIcon(QIcon(str(ICONS / icon)))
+        button.setIcon(icon(icon_name))
         button.setIconSize(QSize(22, 22))
         button.setAccessibleName(name)
         if action is not None:

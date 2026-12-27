@@ -23,9 +23,12 @@ LABEL_PLACEHOLDER = "bara bokstäver, t.ex. dagvatten (siffran läggs på automa
 class VariableForm(QWidget):
     changed = pyqtSignal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, narrow: bool = False):
+        """``narrow``: namnen står ovanför fälten, för en smal panel."""
         super().__init__(parent)
         self._layout = QFormLayout(self)
+        if narrow:
+            self._layout.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._editors: list[dict] = []
         self._label_edit: Optional[QLineEdit] = None

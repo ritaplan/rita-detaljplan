@@ -1,6 +1,6 @@
 # Leverera planen
 
-Klicka på **Leverans och export** (brickan med en pil uppåt). Dialogen har tre val:
+Klicka på **Leverans och export** (pilen uppåt). Dialogen har tre val:
 
 - **Leverera till NGP** – skickar planen till Nationella geodataplattformen.
 - **Spara som JSON-fil** – sparar leveransen som en fil.

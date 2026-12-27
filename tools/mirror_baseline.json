@@ -43,6 +43,10 @@
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
+ "gui/icons.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/import_dialog.py": {
   "fingerprint": "2563f543ba93f045",
   "lines": 14
@@ -60,6 +64,10 @@
   "lines": 153
  },
  "gui/theme.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/tool_groups.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },

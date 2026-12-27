@@ -16,7 +16,7 @@ class AssistantHost:
     def __init__(self, toolbar):
         self._toolbar = toolbar
         self.undo, self.redo = toolbar.undo_actions.undo, toolbar.undo_actions.redo
-        self.driver = WindowDriver(lambda: [toolbar.check_dock])
+        self.driver = WindowDriver(toolbar.panels)
 
     def zoom(self, box: QgsRectangle, crs) -> None:
         canvas = self._toolbar.iface.mapCanvas()
@@ -61,7 +61,7 @@ class AssistantHost:
     def assign(self, table: str, fid: int) -> Callable:
         bar = self._toolbar
         candidate = Candidate(table, fid, bar.controller.describe_area(table, fid))
-        return lambda: bar.open_assign_dialog([candidate], bar.assign_tool)
+        return lambda: bar.open_assign_panel([candidate])
 
     def window_text(self, title: str = "", rows_of: str = "", first: int = 1, strict: bool = False) -> str:
         """Det öppna fönstret som text. ``strict``: det är ett fel om inget är öppet."""

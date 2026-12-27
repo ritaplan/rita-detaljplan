@@ -227,7 +227,7 @@ tills du checkar ut den.
 
 ### Checka ut
 
-Knappen **Checka ut** (databasikonen med pil nedåt) syns alltid i verktygsfältet men är grå när planen bara ligger i en
+Knappen **Checka ut** (under pilen vid databasknappen i verktygsfältet) är grå när planen bara ligger i en
 lokal fil. Du kan också välja **Checka ut och öppna** direkt när du öppnar planen från databasen. Klicka på knappen eller
 på pennan. Pluginet
 

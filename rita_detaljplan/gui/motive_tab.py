@@ -40,7 +40,7 @@ class MotiveTab(QWidget):
         self.editor = QPlainTextEdit()
         self.editor.setPlaceholderText("Motiv för den markerade planbestämmelsen")
         self.editor.setMinimumHeight(90)
-        self.empty = QLabel("Inga planbestämmelser har tilldelats än. Tilldela dem med verktyget Planbestämmelser.")
+        self.empty = QLabel("Inga planbestämmelser har tilldelats än. Tilldela dem med verktyget Tilldela bestämmelser.")
         self.empty.setWordWrap(True)
 
         layout = QVBoxLayout(self)

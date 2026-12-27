@@ -3,13 +3,13 @@ utan anmärkningar och grå när planen inte är kontrollerad eller har ändrats
 själv, så den gör inte ritandet långsammare. Filen är gemensam för Rita Detaljplan och Rita Översiktsplan."""
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Hashable, Iterable, Optional
 
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
+from .icons import icon
+
 UNCHECKED = "Inte kontrollerad än."
 CHANGED = "Planen har ändrats sedan den kontrollerades."
 
@@ -20,7 +20,7 @@ def shield_icon(result: Optional[tuple[int, int]]) -> QIcon:
         name = "validate-unknown.svg"
     else:
         name = "validate-error.svg" if result[0] else "validate-warning.svg" if result[1] else "validate.svg"
-    return QIcon(str(ICONS / name))
+    return icon(name)
 
 
 class CheckShield:

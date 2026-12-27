@@ -14,7 +14,8 @@ get_app()
 
 from qgis.PyQt.QtWidgets import QAction  # noqa: E402
 
-from rita_detaljplan.gui.check_shield import CHANGED, ICONS, UNCHECKED, CheckShield, shield_icon  # noqa: E402
+from rita_detaljplan.gui.check_shield import CHANGED, UNCHECKED, CheckShield, shield_icon  # noqa: E402
+from rita_detaljplan.gui.icons import ICONS  # noqa: E402
 
 
 def colour(icon) -> str:

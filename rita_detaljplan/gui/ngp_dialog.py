@@ -10,11 +10,9 @@ ikon, rubrik och förklaring. Kortet som är valt har en färgad ram, och ett kl
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QLabel,
                                  QPushButton, QRadioButton, QVBoxLayout)
 
@@ -23,11 +21,11 @@ from ..core.ngp_client import NgpConfig
 from . import theme
 from .check_shield import shield_icon
 from .delivery_dialog import confirmation_text
+from .icons import icon
 from .plan_switcher import build_plan_switcher
 from .richtext import esc, plain
 from .window_driver import USER_ONLY
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 UPLOAD, FILE, ARCHIVE = "upload", "file", "archive"
 GOOD, WARNING, ERROR = "good", "warning", "error"  # kontrollens resultat
 # tecken och färg för resultatet
@@ -73,7 +71,7 @@ class ChoiceCard(QFrame):
         self.setProperty("available", True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         symbol = QLabel()
-        symbol.setPixmap(QIcon(str(ICONS / icon_name)).pixmap(QSize(ICON_SIZE, ICON_SIZE)))
+        symbol.setPixmap(icon(icon_name).pixmap(QSize(ICON_SIZE, ICON_SIZE)))
         symbol.setAlignment(Qt.AlignmentFlag.AlignTop)
         font = radio.font()
         font.setBold(True)
@@ -130,7 +128,7 @@ class NgpDialog(QDialog):
                  offer_archive: bool = False):
         super().__init__(parent)
         self.setWindowTitle("Leverans och export")
-        self.setWindowIcon(QIcon(str(ICONS / "deliver.svg")))
+        self.setWindowIcon(icon("deliver.svg"))
         self.setMinimumWidth(600)
         self.setStyleSheet(DIALOG_STYLE)
         self.request = request
@@ -281,15 +279,15 @@ class NgpDialog(QDialog):
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if self.choice() == UPLOAD:
             ok.setText("Leverera")
-            ok.setIcon(QIcon(str(ICONS / "deliver.svg")))
+            ok.setIcon(icon("deliver.svg"))
             ok.setEnabled(not self.config().is_production or self.understand.isChecked())
         elif self.choice() == ARCHIVE:
             ok.setText("Skapa arkivpaket…")
-            ok.setIcon(QIcon(str(ICONS / "archive.svg")))
+            ok.setIcon(icon("archive.svg"))
             ok.setEnabled(True)
         else:
             ok.setText("Spara fil…")
-            ok.setIcon(QIcon(str(ICONS / "file_json.svg")))
+            ok.setIcon(icon("file_json.svg"))
             ok.setEnabled(True)
         self.understand.setEnabled(self.choice() == UPLOAD)
         ok.setProperty(USER_ONLY, self.choice() == UPLOAD)  # AI-assistenten levererar aldrig

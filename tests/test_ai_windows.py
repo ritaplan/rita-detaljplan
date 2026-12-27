@@ -174,8 +174,6 @@ class SteeringTests(WindowCase):
             adding = [line.split(" | ")[0] for line in text.splitlines() if line.endswith("| knapp | Lägg till")]
             text, failed = yield "styr_fonster", {"tryck": adding[-1]}
             self.assertFalse(failed, text)
-            text, failed = yield "styr_fonster", {"tryck": number(text, "Klar")}
-            self.assertFalse(failed, text)
 
         self.talk(script())
         self.assertEqual(len(self.controller.rows_of("anvandning_yta", self.left.id())), 1)

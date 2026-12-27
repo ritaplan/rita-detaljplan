@@ -1,42 +1,56 @@
-"""Dialogen "Tilldela bestämmelser": välj yta, se dess bestämmelser och lägg till fler ur en sökbar rullista.
+"""Panelen "Tilldela bestämmelser" till höger i QGIS: klicka på en yta i kartan, se dess bestämmelser och lägg till fler.
 
-En yta kan ha flera bestämmelser: en användningsyta kan vara kombinerad (B + C) och en egenskapsyta har vanligen
-flera egenskapsbestämmelser. Ändringarna görs direkt i planen (i redigeringssessionen) och kan ångras i QGIS.
+Panelen ligger kvar medan man arbetar. Nästa klick i kartan byter yta. En yta kan ha flera bestämmelser: en användningsyta
+kan vara kombinerad (B + C) och en egenskapsyta har vanligen flera egenskapsbestämmelser. Ändringarna görs direkt i planen
+(i redigeringssessionen) och kan ångras. Panelen följer med när planen ändras på annat sätt (se ``sync``).
 """
 from __future__ import annotations
 
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
-from qgis.PyQt.QtCore import QSortFilterProxyModel, Qt
-from qgis.PyQt.QtGui import QBrush, QColor
+from qgis.core import QgsExpression, QgsFeatureRequest
+from qgis.PyQt.QtCore import QEvent, QObject, QSize, QSortFilterProxyModel, Qt
+from qgis.PyQt.QtGui import QAction, QBrush, QColor
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
     QComboBox,
     QCompleter,
-    QDialog,
-    QDialogButtonBox,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QTabBar,
+    QToolButton,
     QVBoxLayout,
+    QWidget,
 )
 
-from ..controller import HELPER_LAYER, HELPER_POINT, HELPER_TABLES, Candidate, PlanController
+from ..controller import HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, Candidate, PlanController
 from ..core import assignments
 from ..core import bestammelse as bm
 from ..core import catalog as cat
 from ..core import rows, settings
 from . import theme
 from .bestammelse_dialog import BestammelseDialog
+from .check_panel import Notice
+from .flow_layout import FlowLayout
 from .height_dialog import HeightDialog
 from .quality_panel import QualityDialog
 from .regulates_dialog import RegulatesPlanDialog
 from .richtext import as_text, plain
 from .variable_form import VariableForm
 
+TABS = {cat.USE_LAYER: "Användning", "egenskap_yta": "Egenskaper", "egenskap_linje": "Linje", "egenskap_punkt": "Punkt",
+        HELPER_LAYER: "Hjälplinje", HELPER_AREA: "Hjälpyta", HELPER_POINT: "Hjälppunkt"}
+PICK_HINT = "Klicka på en yta i kartan för att se och ändra dess bestämmelser."
+NEXT_HINT = "Klicka på nästa yta i kartan, så byter panelen till den."
+MAX_USED_BUTTONS = 12  # fler bestämmelser som redan finns i planen nås med knappen Fler
 
 
 def entry_text(entry: cat.CatalogEntry) -> str:
@@ -74,26 +88,83 @@ class WordSearchFilter(QSortFilterProxyModel):
         return all(word in text for word in self._words)
 
 
-class AssignDialog(QDialog):
+class OnScreen(QObject):
+    """Flyttar en bred lista åt vänster när den annars skulle hamna utanför skärmen: panelen ligger längst till höger."""
+
+    def eventFilter(self, popup, event) -> bool:  # noqa: N802 - Qt-namn
+        if event.type() in (QEvent.Type.Show, QEvent.Type.Move, QEvent.Type.Resize) and popup.isWindow() \
+                and popup.screen() is not None:
+            space, frame = popup.screen().availableGeometry(), popup.frameGeometry()
+            left = max(space.left(), min(frame.left(), space.right() - frame.width()))
+            if left != frame.left():
+                popup.move(left, frame.top())
+        return False
+
+
+class RowsList(QListWidget):
+    """Ytans bestämmelser: listan är så hög som raderna kräver, så att det som ligger under kommer direkt efter dem."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWordWrap(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        for signal in (self.model().rowsInserted, self.model().rowsRemoved, self.model().modelReset):
+            signal.connect(self._rows_changed)  # en metod, inte en lambda: kopplingen försvinner med listan
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt-namn
+        # sizeHintForRow räknar inte med att texten bryts, så radernas höjd mäts med listans bredd
+        metrics, frame = self.fontMetrics(), 2 * self.frameWidth()
+        width = max(self.width() - frame - 16, 60)
+        heights = [metrics.boundingRect(0, 0, width, 10000, Qt.TextFlag.TextWordWrap, self.item(i).text()).height() + 4
+                   for i in range(self.count())]
+        return QSize(200, max(sum(heights), 2 * metrics.height()) + frame + 4)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(120, self.sizeHint().height())
+
+    def _rows_changed(self, *_) -> None:
+        self.updateGeometry()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.updateGeometry()  # raderna bryts på ett annat ställe
+
+
+class AssignPanel(QWidget):
+    """``on_select`` får ytan som panelen visar (eller None), så att den kan markeras i kartan. ``on_pick`` körs när man vill
+    börja klicka på ytor igen efter att ha använt ett annat verktyg."""
+
     def __init__(self, controller: PlanController, catalog_provider: Callable[[], cat.Catalog],
-                 candidates: list[Candidate], on_select: Optional[Callable[[Optional[Candidate]], None]] = None,
-                 parent=None):
+                 candidates: Iterable[Candidate] = (), on_select: Optional[Callable[[Optional[Candidate]], None]] = None,
+                 parent=None, on_pick: Optional[Callable[[], None]] = None):
         super().__init__(parent)
         self.controller = controller
         self.catalog_provider = catalog_provider
-        self.candidates = candidates
+        self.candidates: list[Candidate] = []
         self.on_select = on_select
+        self._identities: dict[tuple, str] = {}  # (tabell, fid) -> objektidentitet: fid ändras när planen sparas
+        self._preferred: Optional[str] = None  # fliken man valde sist gäller också nästa yta
         self._entries: list[cat.CatalogEntry] = []
-        self.setWindowTitle("Tilldela bestämmelser")
-        self.setMinimumWidth(620)
+        self._shown_rows: list[tuple] = []
+        self._shown_forms: Optional[frozenset] = None
 
         # -- vilken yta ---------------------------------------------------------------
-        self.area_combo = QComboBox()
-        self.area_combo.setToolTip("Flera ytor ligger här. Välj vilken yta bestämmelserna gäller.")
+        self.heading = plain(QLabel())
+        self.heading.setWordWrap(True)
+        font = self.heading.font()
+        font.setBold(True)
+        font.setPointSizeF(font.pointSizeF() + 1.5)
+        self.heading.setFont(font)
+        self.tabs = QTabBar()
+        self.tabs.setAccessibleName("Yta")
+        self.tabs.setExpanding(False)
+        self.tabs.setDrawBase(False)
 
         # -- tilldelade bestämmelser --------------------------------------------------
-        self.rows_list = QListWidget()
-        self.rows_list.setMinimumHeight(70)  # växer med rutan; en rullist dyker upp av sig själv om det behövs
+        self.rows_list = RowsList()
         self.btn_edit = QPushButton("Ändra…")
         self.btn_remove = QPushButton("Ta bort")
         self.btn_up = QPushButton("▲")
@@ -101,29 +172,31 @@ class AssignDialog(QDialog):
         self.btn_down = QPushButton("▼")
         self.btn_down.setToolTip("Flytta ned: bestämmelsen kommer senare i beteckningen.")
         for button in (self.btn_up, self.btn_down):
-            button.setFixedWidth(36)
-        self.btn_reindex = QPushButton("Indexera om")
-        self.btn_reindex.setToolTip("Numrera om indexet i beteckningen (t.ex. F1/F2) så att det följer den här "
+            button.setFixedWidth(30)
+        self.act_reindex = QAction("Indexera om", self)
+        self.act_reindex.setToolTip("Numrera om indexet i beteckningen (t.ex. F1/F2) så att det följer den här "
                                     "ordningen i stället för i vilken ordning bestämmelserna lades till.")
-        self.btn_quality = QPushButton("Kvalitet…")
-        self.btn_quality.setToolTip("Kvalitetsbeskrivning och användbarhet för den här bestämmelsen (krävs vid "
+        self.act_quality = QAction("Kvalitet…", self)
+        self.act_quality.setToolTip("Kvalitetsbeskrivning och användbarhet för den här bestämmelsen (krävs vid "
                                     "laga kraft).")
-        self.btn_height = QPushButton("Höjd…")
-        self.btn_height.setToolTip("Underkant och överkant i meter (RH2000) för bestämmelsen. Utan höjd gäller den på "
+        self.act_height = QAction("Höjd…", self)
+        self.act_height.setToolTip("Underkant och överkant i meter (RH2000) för bestämmelsen. Utan höjd gäller den på "
                                    "alla höjder. Gäller bara ytor.")
-        self.btn_regulates = QPushButton("Reglerar annan plan…")
-        self.btn_regulates.setToolTip("Anger att den här egenskapsbestämmelsen reglerar (hör ihop med) en annan "
+        self.act_regulates = QAction("Reglerar annan plan…", self)
+        self.act_regulates.setToolTip("Anger att den här egenskapsbestämmelsen reglerar (hör ihop med) en annan "
                                       "detaljplan, t.ex. vid samordning mellan grannplaner. Valfritt.")
+        self.btn_more = QToolButton()
+        self.btn_more.setText("Mer")
+        self.btn_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.btn_more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        more = QMenu(self.btn_more)
+        more.setToolTipsVisible(True)
+        more.addActions([self.act_quality, self.act_height, self.act_regulates, self.act_reindex])
+        self.btn_more.setMenu(more)
         rows_buttons = QHBoxLayout()
-        rows_buttons.addWidget(self.btn_up)
-        rows_buttons.addWidget(self.btn_down)
-        rows_buttons.addWidget(self.btn_reindex)
-        rows_buttons.addSpacing(12)
-        rows_buttons.addWidget(self.btn_edit)
-        rows_buttons.addWidget(self.btn_quality)
-        rows_buttons.addWidget(self.btn_height)
-        rows_buttons.addWidget(self.btn_regulates)
-        rows_buttons.addWidget(self.btn_remove)
+        rows_buttons.setSpacing(4)
+        for button in (self.btn_edit, self.btn_remove, self.btn_up, self.btn_down, self.btn_more):
+            rows_buttons.addWidget(button)
         rows_buttons.addStretch(1)
         assigned_box = QGroupBox("Ytans bestämmelser")
         assigned_layout = QVBoxLayout(assigned_box)
@@ -131,18 +204,16 @@ class AssignDialog(QDialog):
         assigned_layout.addLayout(rows_buttons)
 
         # -- redan använda bestämmelser -----------------------------------------------
-        self.used_combo = QComboBox()
-        self.used_combo.setToolTip("Bestämmelser som redan används någon annanstans i planen. Samma bestämmelse får "
-                                   "samma beteckning överallt.")
-        self.btn_add_used = QPushButton("Lägg till")
-        used_box = QGroupBox("Använd en bestämmelse som redan finns i planen")
-        used_layout = QHBoxLayout(used_box)
-        used_layout.addWidget(self.used_combo, 1)
-        used_layout.addWidget(self.btn_add_used)
+        self.used_box = QGroupBox("Finns redan i planen")
+        self.used_box.setToolTip("Bestämmelser som redan används någon annanstans i planen. Samma bestämmelse får samma "
+                                 "beteckning överallt.")
+        self._used_layout = FlowLayout(self.used_box)
+        self._used_layout.setContentsMargins(assigned_layout.contentsMargins())
         self._used_rows: list[dict] = []
+        self.used_buttons: list[QPushButton] = []
 
         # -- lägg till ----------------------------------------------------------------
-        self.chk_interpretation = QCheckBox("Visa tolkningsbestämmelser (för äldre planer)")
+        self.chk_interpretation = QCheckBox("Visa tolkningsbestämmelser (äldre planer)")
         self.chk_interpretation.setToolTip(
             "Tolkningsbestämmelserna är Boverkets sätt att återge en äldre plans bestämmelser i dagens katalog. Använd dem "
             "när du digitaliserar en plan som är upprättad enligt äldre regler. Valet kommer ihåg till nästa gång.")
@@ -150,8 +221,10 @@ class AssignDialog(QDialog):
         self.entry_combo = QComboBox()
         self.entry_combo.setEditable(True)
         self.entry_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.entry_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.entry_combo.setMinimumContentsLength(12)  # annars blir panelen lika bred som den längsta bestämmelsen
         self.entry_combo.setMaxVisibleItems(24)  # större ruta: fler rader syns utan att behöva rulla
-        self.entry_combo.lineEdit().setPlaceholderText("Sök och välj bestämmelse …")
+        self.entry_combo.lineEdit().setPlaceholderText("Sök, till exempel nockhöjd")
         self._search_filter = WordSearchFilter(self.entry_combo)
         self._search_filter.setSourceModel(self.entry_combo.model())
         completer = QCompleter(self._search_filter, self.entry_combo)
@@ -163,7 +236,10 @@ class AssignDialog(QDialog):
         self.entry_combo.lineEdit().textEdited.connect(self._search_filter.set_search_text)
         for view in (self.entry_combo.view(), completer.popup()):
             view.setMinimumWidth(POPUP_WIDTH)
-        self.variables = VariableForm()
+        self._on_screen = OnScreen(self)
+        for popup in (self.entry_combo.view().window(), completer.popup()):
+            popup.installEventFilter(self._on_screen)
+        self.variables = VariableForm(narrow=True)
         self.filter_note = plain(QLabel())
         self.filter_note.setWordWrap(True)
         theme.mute(self.filter_note)
@@ -171,7 +247,6 @@ class AssignDialog(QDialog):
         self.info.setWordWrap(True)
         theme.mute(self.info)
         self.btn_add = QPushButton("Lägg till")
-        self.btn_add.setDefault(True)
         self.btn_details = QPushButton("Anpassa formulering…")
         self.btn_details.setToolTip("Öppnar den fullständiga dialogen där du kan bläddra bland alla bestämmelser och anpassa "
                                     "ordalydelsen. Har du valt en bestämmelse i rullistan öppnas den förvald. Motivet skrivs "
@@ -194,68 +269,183 @@ class AssignDialog(QDialog):
         add_layout.addWidget(self.chk_all)
         add_layout.addLayout(add_buttons)
 
-        self.problems = plain(QLabel())
-        self.problems.setWordWrap(True)
+        self.problems = Notice()
         self.problems.setStyleSheet(theme.text_style("error"))
-        self.notice = plain(QLabel())
-        self.notice.setWordWrap(True)
+        self.notice = Notice()
         theme.mute(self.notice)
-        self.area_combo.setAccessibleName("Yta")
         self.rows_list.setAccessibleName("Ytans bestämmelser")
-        self.used_combo.setAccessibleName("Bestämmelser som finns i planen")
         self.entry_combo.setAccessibleName("Bestämmelse att lägga till")
-        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        self.buttons.button(QDialogButtonBox.StandardButton.Close).setText("Klar")
-        self.buttons.rejected.connect(self.accept)
+        self.hint = plain(QLabel(NEXT_HINT))
+        self.hint.setWordWrap(True)
+        theme.mute(self.hint)
+        self.btn_pick = QPushButton("Välj yta i kartan")
+        self.btn_pick.setToolTip("Slår på verktyget Tilldela, så att du kan klicka på ytor i kartan.")
+        self.btn_pick.setVisible(on_pick is not None)
+        if on_pick is not None:
+            self.btn_pick.clicked.connect(lambda _checked=False: on_pick())
 
-        layout = QVBoxLayout(self)
-        self.area_label = QLabel("Yta:")
-        layout.addWidget(self.area_label)
-        layout.addWidget(self.area_combo)
-        layout.addWidget(assigned_box, 1)  # tar den extra plats som finns när rutan görs större
-        layout.addWidget(used_box)
-        layout.addWidget(add_box)
-        layout.addWidget(self.notice)
-        layout.addWidget(self.problems)
-        layout.addWidget(self.buttons)
+        self.content = QWidget()
+        content = QVBoxLayout(self.content)
+        content.setContentsMargins(0, 0, 0, 0)
+        content.addWidget(self.heading)
+        content.addWidget(self.tabs)
+        content.addWidget(assigned_box)
+        content.addWidget(self.notice)
+        content.addWidget(self.problems)
+        content.addWidget(add_box)
+        content.addWidget(self.used_box)
+        inner = QWidget()
+        layout = QVBoxLayout(inner)
+        layout.addWidget(self.content)
+        layout.addWidget(self.hint)
+        layout.addWidget(self.btn_pick)
+        layout.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(inner)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setMinimumWidth(inner.minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width())
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll)
 
-        for index, candidate in enumerate(candidates):
-            self.area_combo.addItem(candidate.title, index)
-        self.area_combo.setVisible(len(candidates) > 1)
-        self.area_label.setVisible(len(candidates) > 1)
-        if len(candidates) == 1:
-            self.setWindowTitle(f"Tilldela bestämmelser – {candidates[0].title}")
-
-        self.area_combo.currentIndexChanged.connect(self._on_area)
+        self.tabs.currentChanged.connect(self._on_area)
+        self.tabs.tabBarClicked.connect(self._tab_clicked)
         self.entry_combo.currentIndexChanged.connect(self._on_entry)
         self.variables.changed.connect(self._update_state)
         self.rows_list.itemSelectionChanged.connect(self._update_state)
         self.btn_add.clicked.connect(self.add_selected)
         self.chk_interpretation.toggled.connect(self._on_interpretation_toggled)
-        self.used_combo.currentIndexChanged.connect(self._update_state)
-        self.btn_add_used.clicked.connect(self.add_used)
         self.btn_details.clicked.connect(self.add_with_details)
         self.btn_edit.clicked.connect(self.edit_selected)
-        self.btn_quality.clicked.connect(self.edit_quality)
-        self.btn_height.clicked.connect(self.edit_height)
-        self.btn_regulates.clicked.connect(self.edit_regulates)
+        self.act_quality.triggered.connect(lambda _checked=False: self.edit_quality())
+        self.act_height.triggered.connect(lambda _checked=False: self.edit_height())
+        self.act_regulates.triggered.connect(lambda _checked=False: self.edit_regulates())
         self.btn_remove.clicked.connect(self.remove_selected)
         self.btn_up.clicked.connect(lambda: self.move_selected(-1))
         self.btn_down.clicked.connect(lambda: self.move_selected(1))
-        self.btn_reindex.clicked.connect(self.reindex_rows)
-        self._on_area()
+        self.act_reindex.triggered.connect(lambda _checked=False: self.reindex_rows())
+        self.set_candidates(candidates)
 
     # -- vald yta ---------------------------------------------------------------------
+    def set_candidates(self, candidates: Iterable[Candidate]) -> None:
+        """Visar ytorna under ett klick, en per flik. Utan ytor säger panelen att man ska klicka i kartan."""
+        self.candidates = list(candidates)
+        self._identities = {}
+        for candidate in self.candidates:
+            self._remember(candidate)
+        first = next((i for i, c in enumerate(self.candidates) if c.table == self._preferred), 0)
+        self._fill_tabs(first)
+        self._on_area()
+
+    def _fill_tabs(self, current: int) -> None:
+        """Flikarna för ytorna. Användningen ligger alltid först, så att den har samma plats för varje yta."""
+        self.tabs.blockSignals(True)
+        while self.tabs.count():
+            self.tabs.removeTab(0)
+        names = [TABS[c.table] for c in self.candidates]
+        for index in sorted(range(len(self.candidates)), key=lambda i: self.candidates[i].table != cat.USE_LAYER):
+            name = names[index]
+            if names.count(name) > 1:
+                name = f"{name} {names[:index].count(name) + 1}"
+            tab = self.tabs.addTab(name)
+            self.tabs.setTabData(tab, index)
+            self.tabs.setTabToolTip(tab, self.candidates[index].title)
+            if index == current:
+                self.tabs.setCurrentIndex(tab)
+        self.tabs.setVisible(len(self.candidates) > 1)
+        self.tabs.blockSignals(False)
+        self.content.setVisible(bool(self.candidates))
+        self.hint.setText(NEXT_HINT if self.candidates else PICK_HINT)
+
+    def _tab_clicked(self, tab: int) -> None:
+        index = self.tabs.tabData(tab) if tab >= 0 else None
+        if index is not None:
+            self._preferred = self.candidates[index].table
+
+    def set_picking(self, on: bool) -> None:
+        """Om verktyget Tilldela är på. Annars visas knappen som slår på det igen."""
+        self.btn_pick.setVisible(not on)
+        self.hint.setVisible(on)
+
     def candidate(self) -> Optional[Candidate]:
-        index = self.area_combo.currentData()
+        index = self.tabs.tabData(self.tabs.currentIndex()) if self.tabs.count() else None
         return self.candidates[index] if index is not None and 0 <= index < len(self.candidates) else None
+
+    # -- planen ändras medan panelen är öppen -----------------------------------------------
+    def _remember(self, candidate: Candidate) -> None:
+        layer = self.controller.layer(candidate.table)
+        if layer is None or layer.fields().indexOf("objektidentitet") < 0:
+            return
+        feature = layer.getFeature(candidate.fid)
+        if feature.isValid() and feature["objektidentitet"]:
+            self._identities[candidate.table, candidate.fid] = str(feature["objektidentitet"])
+
+    def _still_there(self, candidate: Candidate) -> Optional[Candidate]:
+        """Ytan som den ser ut nu. En ny yta får ett annat fid när planen sparas och hittas då på sin objektidentitet."""
+        layer = self.controller.layer(candidate.table)
+        if layer is None:
+            return None
+        fid, identity = candidate.fid, self._identities.get((candidate.table, candidate.fid))
+        if not layer.getFeature(fid).isValid():
+            if identity is None:
+                return None
+            wanted = QgsExpression.createFieldEqualityExpression("objektidentitet", identity)
+            found = next(layer.getFeatures(QgsFeatureRequest().setFilterExpression(wanted)), None)
+            if found is None:
+                return None
+            fid = found.id()
+        return Candidate(candidate.table, fid, self.controller.describe_area(candidate.table, fid))
+
+    def sync(self) -> None:
+        """Läser om det som har ändrats i planen, t.ex. efter Ångra eller när planen sparats. Det man håller på att skriva
+        i sökrutan ligger kvar om urvalet av bestämmelser är detsamma."""
+        if not self.candidates:
+            return
+        current, before = self.candidate(), self.candidates
+        now = [self._still_there(c) for c in before]
+        if None in now:
+            kept = [c for c in now if c is not None]
+            self.set_candidates(kept)
+            return
+        self.candidates = now
+        if [(c.table, c.fid) for c in now] != [(c.table, c.fid) for c in before]:
+            self._identities = {}
+            for candidate in now:
+                self._remember(candidate)
+        candidate = now[before.index(current)]
+        self.heading.setText(candidate.title)
+        if self._forms(candidate) != self._shown_forms:
+            self._reload_entries()
+        if self._row_keys(candidate) != self._shown_rows:
+            self._reload_rows()
+        else:
+            self._reload_used()
+        self._update_others()
+        if self.on_select is not None:
+            self.on_select(candidate)
+
+    def _forms(self, candidate: Candidate) -> Optional[frozenset]:
+        """Det som avgör vilka bestämmelser som går att välja på ytan."""
+        if candidate.table in HELPER_TABLES:
+            return None
+        if candidate.table == cat.USE_LAYER:
+            return frozenset(e.id for e in self.controller.entries_for(self.catalog_provider(), candidate.table, candidate.fid,
+                                                                       self.chk_interpretation.isChecked()))
+        return frozenset(self.controller.allowed_forms(candidate.table, candidate.fid) or ())
+
+    def _row_keys(self, candidate: Candidate) -> list[tuple]:
+        return [(row["_fid"], rows.describe(row)) for row in self.controller.rows_of(candidate.table, candidate.fid)]
 
     def _on_area(self, *_):
         candidate = self.candidate()
         if self.on_select is not None:
             self.on_select(candidate)
+        self.heading.setText(candidate.title if candidate is not None else "")
         self._reload_entries()
         self._reload_rows()
+        self._others_shown = 0
         self._update_others()
         self.problems.setText("")
         self.notice.setText("")
@@ -279,7 +469,9 @@ class AssignDialog(QDialog):
             count = len(others)
             self.chk_all.setText(f"Lägg även på de {count} andra markerade ytorna" if count > 1
                                  else "Lägg även på den andra markerade ytan")
+        if len(others) != self._others_shown:  # annars gäller det man själv har valt
             self.chk_all.setChecked(True)
+        self._others_shown = len(others)
 
     def _targets(self) -> list[Candidate]:
         """Ytorna som en ny bestämmelse läggs på: den valda, och de andra markerade om valet är ibockat."""
@@ -333,20 +525,23 @@ class AssignDialog(QDialog):
         return done > 0
 
     def _replace_candidates(self, converted: list) -> None:
-        """Ett hjälpobjekt som fått en bestämmelse är nu ett planobjekt med ett nytt id: dialogen fortsätter med det nya
+        """Ett hjälpobjekt som fått en bestämmelse är nu ett planobjekt med ett nytt id: panelen fortsätter med det nya
         objektet, så att fler bestämmelser kan läggas på."""
         for old, new in converted:
             for index, candidate in enumerate(self.candidates):
                 if (candidate.table, candidate.fid) == (old.table, old.fid):
                     self.candidates[index] = new
-                    self.area_combo.setItemText(index, new.title)
+                    self._remember(new)
+        self._fill_tabs(self.tabs.tabData(self.tabs.currentIndex()))
         self._on_area()
 
     def _reload_entries(self):
         candidate = self.candidate()
         self._entries = self.controller.entries_for(self.catalog_provider(), candidate.table, candidate.fid,
                                                     self.chk_interpretation.isChecked()) if candidate else []
+        self._shown_forms = self._forms(candidate) if candidate else None
         self.filter_note.setText(self._filter_text(candidate))
+        self.filter_note.setVisible(bool(self.filter_note.text()))
         self.entry_combo.blockSignals(True)
         self.entry_combo.clear()
         self._row_of_entry = {}
@@ -379,6 +574,7 @@ class AssignDialog(QDialog):
         self._search_filter.set_search_text("")
         self.variables.set_entry(None)
         self.info.setText("")
+        self.info.hide()
         self._update_state()
 
     def _on_interpretation_toggled(self, checked: bool) -> None:
@@ -419,45 +615,59 @@ class AssignDialog(QDialog):
 
     def _reload_rows(self):
         candidate = self.candidate()
+        item = self.rows_list.currentItem()
+        marked = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         self.rows_list.clear()
         self._reload_used()
         if candidate is None:
             return
+        self._shown_rows = self._row_keys(candidate)
         for row in self.controller.rows_of(candidate.table, candidate.fid):
             item = QListWidgetItem(rows.describe(row))
             item.setData(Qt.ItemDataRole.UserRole, row["_fid"])
             item.setToolTip(as_text(row.get("bestammelsekod") or ""))
             self.rows_list.addItem(item)
-        if candidate is not None:  # rubrikerna i ytlistan visar antal och beteckning
-            index = self.area_combo.currentIndex()
-            self.area_combo.setItemText(index, self.controller.describe_area(candidate.table, candidate.fid))
+            if row["_fid"] == marked:
+                self.rows_list.setCurrentItem(item)
+        self.heading.setText(self.controller.describe_area(candidate.table, candidate.fid))  # visar antal och beteckning
         self._update_state()
 
     def _reload_used(self) -> None:
-        """Fyller rullistan med bestämmelser som redan används i planen och som passar ytan."""
+        """En knapp för varje bestämmelse som redan används i planen och som passar ytan."""
         candidate = self.candidate()
         allowed = {e.id for e in self.controller.entries_for(self.catalog_provider(), candidate.table, candidate.fid,
                                                              True)} if candidate else set()
         self._used_rows = [r for r in self.controller.plan_provisions(candidate.table, candidate.fid)
                            if r.get("planbestammelsekatalogreferens") in allowed] if candidate else []
-        self.used_combo.blockSignals(True)
-        self.used_combo.clear()
-        self.used_combo.addItem("Välj en bestämmelse som redan används …" if self._used_rows
-                                else "Inga andra bestämmelser av den här typen används i planen än")
-        for row in self._used_rows:
-            self.used_combo.addItem(rows.describe(row))
-            self.used_combo.setItemData(self.used_combo.count() - 1, row.get("bestammelsekod") or "",
-                                        Qt.ItemDataRole.ToolTipRole)
-        self.used_combo.setEnabled(bool(self._used_rows))
-        self.used_combo.blockSignals(False)
+        while self._used_layout.count():
+            widget = self._used_layout.takeAt(0).widget()
+            widget.hide()  # en knapp som just klickades får leva tills klicket är klart
+            widget.deleteLater()
+        self.used_buttons = []
+        for row in self._used_rows[:MAX_USED_BUTTONS]:
+            text = rows.describe(row)
+            label = (row.get("beteckning") or "").strip() or text
+            button = QPushButton("+ " + (label if len(label) <= 24 else label[:23] + "…"))
+            button.setToolTip(as_text(f"Lägg till {text}"))
+            button.clicked.connect(lambda _checked=False, chosen=row: self.add_used(chosen))
+            self._used_layout.addWidget(button)
+            self.used_buttons.append(button)
+        if len(self._used_rows) > MAX_USED_BUTTONS:
+            more = QToolButton()
+            more.setText("Fler")
+            more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            menu = QMenu(more)
+            for row in self._used_rows[MAX_USED_BUTTONS:]:
+                menu.addAction(rows.describe(row).replace("&", "&&")).triggered.connect(
+                    lambda _checked=False, chosen=row: self.add_used(chosen))
+            more.setMenu(menu)
+            self._used_layout.addWidget(more)
+        self.used_box.setVisible(bool(self._used_rows))
 
-    def add_used(self) -> None:
-        """Lägger den valda, redan använda bestämmelsen på ytan: samma text, värden och beteckning som den har
-        på andra ytor i planen."""
-        candidate, index = self.candidate(), self.used_combo.currentIndex() - 1
-        if candidate is None or not 0 <= index < len(self._used_rows):
-            return
-        row, catalog = self._used_rows[index], self.catalog_provider()
+    def add_used(self, row: dict) -> None:
+        """Lägger en redan använd bestämmelse på ytan: samma text, värden och beteckning som den har på andra ytor i
+        planen."""
+        catalog = self.catalog_provider()
         entry = catalog.get(row["planbestammelsekatalogreferens"])
         if entry is None:
             self.problems.setText("Bestämmelsen finns inte i den katalog som är laddad. Uppdatera katalogen först.")
@@ -480,25 +690,26 @@ class AssignDialog(QDialog):
         entry = self.current_entry()
         self.variables.set_entry(entry)
         self.info.setText(entry.allmanna_rad.strip().split("\n")[0] if entry and entry.allmanna_rad else "")
+        self.info.setVisible(bool(self.info.text()))
+        self.entry_combo.lineEdit().setCursorPosition(0)  # en lång text visas från början
         self._update_state()
 
     def _update_state(self, *_):
         entry = self.current_entry()
         self.btn_add.setEnabled(entry is not None and not self.variables.problems())
-        self.btn_add_used.setEnabled(self.used_combo.currentIndex() > 0)
         self.btn_details.setEnabled(entry is None or not entry.is_technical)
         selected = self.rows_list.currentItem() is not None
         self.btn_edit.setEnabled(selected)
-        self.btn_quality.setEnabled(selected)
+        self.act_quality.setEnabled(selected)
         selected_row = self._selected_row()
-        self.btn_height.setEnabled(selected_row is not None and selected_row.get("tabell") in
+        self.act_height.setEnabled(selected_row is not None and selected_row.get("tabell") in
                                    (cat.USE_LAYER, "egenskap_yta"))
-        self.btn_regulates.setEnabled(selected_row is not None and selected_row.get("tabell") in cat.PROPERTY_LAYERS)
+        self.act_regulates.setEnabled(selected_row is not None and selected_row.get("tabell") in cat.PROPERTY_LAYERS)
         self.btn_remove.setEnabled(selected)
         row = self.rows_list.currentRow()
         self.btn_up.setEnabled(selected and row > 0)
         self.btn_down.setEnabled(selected and row < self.rows_list.count() - 1)
-        self.btn_reindex.setEnabled(self.rows_list.count() > 1)
+        self.act_reindex.setEnabled(self.rows_list.count() > 1)
 
     # -- kommandon ----------------------------------------------------------------------
     def _run(self, action) -> bool:

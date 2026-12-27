@@ -14,7 +14,8 @@ from plan_case import HAVE_QGIS, pump  # noqa: E402
 if HAVE_QGIS:
     from qgis.PyQt.QtWidgets import QApplication
     from rita_detaljplan.core import assignments, rows
-    from rita_detaljplan.gui.plan_toolbar import ICONS, PlanToolBar
+    from rita_detaljplan.gui.icons import ICONS
+    from rita_detaljplan.gui.plan_toolbar import PlanToolBar
     from rita_detaljplan.gui.planbeskrivning_host import SYFTE_MAX, QgisHost
     from test_export import ExportCase
 else:  # pragma: no cover
@@ -78,7 +79,7 @@ class PlanbeskrivningButtonTests(ExportCase):
     # -- knappen -----------------------------------------------------------------------------
     def test_the_button_sits_in_the_toolbar_and_needs_a_plan_area(self):
         action = self.toolbar.act_planbeskrivning
-        self.assertIn(action, self.toolbar.actions())
+        self.assertIn(action, self.toolbar.groups.tools)
         self.assertEqual(action.text(), "Tagga planbeskrivning")
         self.assertTrue(action.isEnabled())
         self.assertIn("Tagga planbeskrivning", action.toolTip())

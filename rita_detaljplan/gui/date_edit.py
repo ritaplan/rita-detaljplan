@@ -3,13 +3,12 @@ datum i. Ett valt datum skrivs in i rutan; i en ruta med flera datum (``multiple
 efter de som redan står där."""
 from __future__ import annotations
 
-from pathlib import Path
 
 from qgis.PyQt.QtCore import QDate, Qt
-from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QCalendarWidget, QLineEdit, QMenu, QWidgetAction
 
-ICON = Path(__file__).resolve().parent.parent / "icons" / "calendar.svg"
+from .icons import icon
+
 
 
 class DateLineEdit(QLineEdit):
@@ -17,7 +16,7 @@ class DateLineEdit(QLineEdit):
         super().__init__(parent)
         self.multiple = multiple
         self.setPlaceholderText("ÅÅÅÅ-MM-DD")
-        self.calendar_action = self.addAction(QIcon(str(ICON)), QLineEdit.ActionPosition.TrailingPosition)
+        self.calendar_action = self.addAction(icon("calendar.svg"), QLineEdit.ActionPosition.TrailingPosition)
         self.calendar_action.setToolTip("Välj datum i en kalender")
         self.calendar_action.triggered.connect(self.open_calendar)
         self.menu = None

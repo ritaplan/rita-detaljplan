@@ -2,6 +2,29 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## Ej utgivet
+
+### Nytt
+
+- **Tilldela bestämmelser i en panel till höger**
+  - Panelen ersätter dialogrutan som låste kartan. Klicka på en yta, ändra dess bestämmelser och klicka på nästa yta.
+    Verktyget är på tills du väljer ett annat eller stänger panelen.
+  - Ligger ytor på varandra väljer du med flikarna **Användning** och **Egenskaper**. Valet följer med till nästa yta.
+  - Bestämmelser som redan finns i planen läggs till med ett klick under **Finns redan i planen**.
+  - Kvalitet, höjd, reglerar annan plan och indexera om ligger under **Mer**.
+  - Panelen följer med när du ångrar, sparar eller tar bort en yta. Ytan är markerad i kartan bara medan panelen visar den.
+
+### Ändrat
+
+- **Verktygsfältet har grupper med namn**
+  - Knapparna ligger under **Plan**, **Redigera**, **Rita**, **Bestämmelser**, **Leverera** och **AI**.
+  - Knappar som hör ihop delar plats, och pilen bredvid visar resten: 29 knappar har blivit 22. Inget verktyg har tagits bort, och
+    kortkommandona är desamma.
+- **Nya ikoner**
+  - Alla ikoner är omritade i samma stil och har en egen variant för mörkt tema. Den gula färgen är samma som Bostäder har på
+    plankartan.
+  - Det flytande verktygsfältet i kartan är mörkt i mörkt tema.
+
 ## [0.2.9] – rättat fel i AI-assistentens panel
 
 ### Rättat

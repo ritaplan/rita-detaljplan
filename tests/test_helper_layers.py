@@ -21,8 +21,9 @@ if HAVE_QGIS:
     from rita_detaljplan.core import assignments, geopackage, importer, model, storage
     from rita_detaljplan.core.project import (HELPER_GROUP_NAME, create_plan_project, find_layer, find_plan_group,
                                               load_plan, upgrade_symbology)
-    from rita_detaljplan.gui.assign_dialog import AssignDialog
-    from rita_detaljplan.gui.plan_toolbar import HELPER_NAMES, ICONS, PlanToolBar
+    from rita_detaljplan.gui.assign_panel import AssignPanel
+    from rita_detaljplan.gui.plan_toolbar import HELPER_NAMES, PlanToolBar
+    from rita_detaljplan.gui.icons import ICONS
     from test_toolbar import GuiCase
 else:  # pragma: no cover
     GuiCase = unittest.TestCase
@@ -334,7 +335,7 @@ class HelperControllerTests(GuiCase):
 
 
 @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
-class HelperAssignDialogTests(GuiCase):
+class HelperAssignPanelTests(GuiCase):
     def setUp(self):
         super().setUp()
         self.draw("detaljplan", PLAN)
@@ -342,7 +343,7 @@ class HelperAssignDialogTests(GuiCase):
 
     def dialog(self):
         candidates = self.controller.candidates_at(QgsPointXY(20, 20), 0.5)
-        dialog = AssignDialog(self.controller, lambda: self.catalog, candidates, lambda c: None)
+        dialog = AssignPanel(self.controller, lambda: self.catalog, candidates, lambda c: None)
         self.addCleanup(dialog.deleteLater)
         return dialog
 
@@ -360,10 +361,10 @@ class HelperAssignDialogTests(GuiCase):
         self.assertEqual(dialog.problems.text(), "")
         self.assertEqual(self.layers["hjalpyta"].featureCount(), 0)
         self.assertEqual(self.layers["anvandning_yta"].featureCount(), 1)
-        self.assertEqual(dialog.candidate().table, "anvandning_yta", "dialogen fortsätter med det nya objektet")
+        self.assertEqual(dialog.candidate().table, "anvandning_yta", "panelen fortsätter med det nya objektet")
         self.assertIn("Hjälpobjektet blev användningsområde", dialog.notice.text())
         self.assertEqual(dialog.rows_list.count(), 1, "bestämmelsen syns i listan över objektets bestämmelser")
-        self.assertTrue(dialog.area_combo.itemText(0).startswith("Användningsområde"))
+        self.assertTrue(dialog.heading.text().startswith("Användningsområde"))
 
     def test_a_provision_that_does_not_fit_is_explained_and_the_helper_stays(self):
         helper = self.add("hjalpyta", OUTSIDE_WKT)
@@ -382,10 +383,10 @@ class HelperAssignDialogTests(GuiCase):
         line = self.add("hjalplinje", LINE_INSIDE)
         candidates = self.controller.candidates_at(QgsPointXY(20, 50), 0.5)
         self.assertEqual(candidates[0].table, "hjalplinje")
-        self.assertEqual(AssignDialog._catalog_layer(candidates[0]), "egenskap_linje")
+        self.assertEqual(AssignPanel._catalog_layer(candidates[0]), "egenskap_linje")
         area = self.controller.candidates_at(QgsPointXY(30, 30), 0.5)
         self.assertEqual(area[0].table, "hjalpyta")
-        self.assertIsNone(AssignDialog._catalog_layer(area[0]))
+        self.assertIsNone(AssignPanel._catalog_layer(area[0]))
         self.assertTrue(line.isValid())
 
 
@@ -397,19 +398,19 @@ class HelperToolbarTests(GuiCase):
         self.addCleanup(self.toolbar.deleteLater)
 
     def test_the_helper_button_has_a_dropdown_with_line_first_then_area_and_point(self):
-        button = self.toolbar.widgetForAction(self.toolbar.draw_actions[HELPER_LAYER])
+        button = self.toolbar.groups.button_for(self.toolbar.draw_actions[HELPER_LAYER])
         self.assertIsInstance(button, QToolButton)
         self.assertEqual(button.popupMode(), QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         actions = button.menu().actions()
-        self.assertEqual([a.text() for a in actions], ["Hjälplinje", "Hjälpyta", "Hjälppunkt"])
-        self.assertEqual(actions, [self.toolbar.draw_actions[t] for t in (HELPER_LAYER, HELPER_AREA, HELPER_POINT)])
+        self.assertEqual([a.text() for a in actions], ["Hjälplinje", "Hjälpyta", "Hjälppunkt", "Importera geometrier"])
+        self.assertEqual(actions[:3], [self.toolbar.draw_actions[t] for t in (HELPER_LAYER, HELPER_AREA, HELPER_POINT)])
         self.assertEqual(list(HELPER_NAMES.values()), ["Hjälplinje", "Hjälpyta", "Hjälppunkt"])
 
-    def test_only_the_line_sits_in_the_toolbar_itself_and_it_is_the_default_action_of_the_button(self):
-        in_bar = self.toolbar.actions()
-        self.assertIn(self.toolbar.draw_actions[HELPER_LAYER], in_bar)
-        self.assertNotIn(self.toolbar.draw_actions[HELPER_AREA], in_bar)
-        self.assertNotIn(self.toolbar.draw_actions[HELPER_POINT], in_bar)
+    def test_the_helper_tools_and_the_import_share_one_button_that_starts_with_the_line(self):
+        button = self.toolbar.groups.button_for(self.toolbar.draw_actions[HELPER_LAYER])
+        self.assertIs(button.defaultAction(), self.toolbar.draw_actions[HELPER_LAYER])
+        for action in (self.toolbar.draw_actions[HELPER_AREA], self.toolbar.draw_actions[HELPER_POINT], self.toolbar.act_import):
+            self.assertIs(self.toolbar.groups.button_for(action), button)
 
     def test_the_three_draw_actions_have_icons_and_tips_and_the_icon_files_are_valid_svg(self):
         import xml.etree.ElementTree as ET
@@ -428,7 +429,7 @@ class HelperToolbarTests(GuiCase):
         self.assertFalse(self.toolbar.draw_actions[HELPER_LAYER].isChecked())
 
     def test_the_button_shows_and_draws_with_the_helper_kind_chosen_last(self):
-        button = self.toolbar.widgetForAction(self.toolbar.draw_actions[HELPER_LAYER])
+        button = self.toolbar.groups.button_for(self.toolbar.draw_actions[HELPER_LAYER])
         self.assertIs(button.defaultAction(), self.toolbar.draw_actions[HELPER_LAYER])
         for table in (HELPER_AREA, HELPER_POINT, HELPER_LAYER):
             action = self.toolbar.draw_actions[table]
@@ -438,9 +439,7 @@ class HelperToolbarTests(GuiCase):
             self.assertEqual(button.toolTip(), action.toolTip(), table)
         self.assertIsNotNone(button.menu(), "rullgardinen finns kvar")
 
-    def test_the_import_button_sits_after_the_helper_button_and_follows_the_editing_state(self):
-        actions = self.toolbar.actions()
-        self.assertEqual(actions.index(self.toolbar.act_import), actions.index(self.toolbar.draw_actions[HELPER_LAYER]) + 1)
+    def test_the_import_follows_the_editing_state(self):
         self.toolbar.refresh()
         self.assertTrue(self.toolbar.act_import.isEnabled())
         for layer in self.layers.values():

@@ -15,7 +15,7 @@ from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QApplication, QCheckBox, QComboBox,
                                  QDateEdit, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView,
                                  QInputDialog, QLabel, QLineEdit, QListView, QMessageBox, QPlainTextEdit, QProgressBar, QRadioButton, QSplitter,
-                                 QTabBar, QTabWidget, QTextEdit, QToolButton, QWidget)
+                                 QTabBar, QTextEdit, QToolButton, QWidget)
 
 PACKAGE = __name__.split(".")[0]
 OWN = "ritaDetaljplan"  # egenskap på en meddelanderuta som hör till QGIS huvudfönster men är pluginets
@@ -129,8 +129,8 @@ class WindowDriver:
         self._controls = {}
         others = [self.title(w) for w in self.windows() if w is not window]
         lines = [f"Fönster: {self.title(window)}" + (f" (också öppna: {', '.join(others)})" if others else "")]
-        for tabs in window.findChildren(QTabWidget):
-            if tabs.isVisibleTo(window):
+        for tabs in window.findChildren(QTabBar):
+            if tabs.isVisibleTo(window) and tabs.count():
                 names = [text_of(tabs.tabText(i)) + (" (vald)" if i == tabs.currentIndex() else "") for i in range(tabs.count())]
                 lines.append("Flikar: " + ", ".join(names))
         widgets = [w for w in window.findChildren(QWidget) if w.isVisibleTo(window) and w is not window]
@@ -344,7 +344,7 @@ class WindowDriver:
     def choose_tab(self, name: str) -> str:
         window = self._window if self._window is not None and not sip.isdeleted(self._window) and self._window in self.windows() \
             else self._pick()
-        for tabs in window.findChildren(QTabWidget):
+        for tabs in window.findChildren(QTabBar):
             for i in range(tabs.count()):
                 if text_of(tabs.tabText(i)).lower() == name.strip().lower() and tabs.isVisibleTo(window):
                     if not tabs.isTabEnabled(i):

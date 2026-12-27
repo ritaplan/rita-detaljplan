@@ -1098,7 +1098,7 @@ class ToolBarTests(TopologyCase):
 
     def test_the_button_has_an_icon_and_needs_a_plan_area(self):
         import xml.etree.ElementTree as ET
-        from rita_detaljplan.gui.plan_toolbar import ICONS
+        from rita_detaljplan.gui.icons import ICONS
         self.assertFalse(self.toolbar.act_validate.icon().isNull())
         self.assertTrue(ET.parse(ICONS / "validate.svg").getroot().tag.endswith("svg"))
         self.save()

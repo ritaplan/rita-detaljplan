@@ -20,9 +20,10 @@ if HAVE_QGIS:
     from rita_detaljplan.controller import PlanController
     from rita_detaljplan.core import assignments
     from rita_detaljplan.core.catalog_store import CatalogError, CatalogService
-    from rita_detaljplan.gui.assign_dialog import AssignDialog, entry_text
+    from rita_detaljplan.gui.assign_panel import AssignPanel, entry_text
     from rita_detaljplan.gui.assign_tool import AssignTool
-    from rita_detaljplan.gui.plan_toolbar import DRAW_BUTTONS, ICONS, PlanToolBar
+    from rita_detaljplan.gui.plan_toolbar import DRAW_BUTTONS, PlanToolBar
+    from rita_detaljplan.gui.icons import ICONS
     from test_catalog_store import FakeApi
 
 
@@ -139,12 +140,13 @@ class ToolBarTests(GuiCase):
                                                             "egenskap_yta_sekundar", "egenskap_linje", "egenskap_punkt",
                                                             "hjalplinje", "hjalpyta", "hjalppunkt"])
 
-    def test_the_toolbar_has_no_palette_dropdown_or_status_label(self):
+    def test_the_toolbar_has_no_palette_dropdown_and_only_the_names_of_the_groups(self):
         # kommandoradens etikett hör inte hit: den är barn till kartduken (en flytande ruta ovanpå kartan), inte
         # till verktygsfältet.
         from qgis.PyQt.QtWidgets import QComboBox, QLabel
         self.assertEqual(self.toolbar.findChildren(QComboBox), [])
-        self.assertEqual(self.toolbar.findChildren(QLabel), [])
+        self.assertEqual([label.text() for label in self.toolbar.findChildren(QLabel)],
+                         ["Plan", "Redigera", "Rita", "Bestämmelser", "Leverera", "AI"])
 
     def test_new_and_open_stay_available_without_a_plan(self):
         from qgis.core import QgsProject
@@ -170,7 +172,7 @@ class ToolBarTests(GuiCase):
     def test_there_is_no_plan_import_button_in_the_toolbar(self):
         # importen av en leverans (JSON) ligger i menyn; knappen act_import importerar bara geometrier till hjälplagren
         self.assertFalse(any("leverans" in a.text().lower() and "import" in a.text().lower()
-                             for a in self.toolbar.actions()))
+                             for a in self.toolbar.groups.tools))
         self.assertEqual(self.toolbar.act_import.text(), "Importera geometrier")
 
     def test_deselect_all_is_available_with_a_plan_and_clears_the_selection(self):
@@ -199,7 +201,7 @@ class ToolBarTests(GuiCase):
 
     def test_the_settings_are_in_the_ngp_dialog_and_the_check_has_its_own_button(self):
         self.assertFalse(hasattr(self.toolbar, "act_settings"))
-        texts = [a.text() for a in self.toolbar.actions()]
+        texts = [a.text() for a in self.toolbar.groups.tools]
         self.assertFalse(any("Inställningar" in t for t in texts), texts)
         self.assertIn("Kontrollera planen", texts)
         self.assertIn("Leverans och export", texts)
@@ -220,7 +222,7 @@ class ToolBarTests(GuiCase):
         self.assertEqual(self.toolbar.toggleViewAction().text(), "Rita Detaljplan")
 
     def test_new_and_open_come_first(self):
-        actions = [a for a in self.toolbar.actions() if not a.isSeparator()]
+        actions = [a for a in self.toolbar.groups.tools if not a.isSeparator()]
         self.assertEqual(actions[:2], [self.toolbar.act_new, self.toolbar.act_open])
 
     def test_dragging_selects_everything_the_rectangle_touches(self):
@@ -484,7 +486,7 @@ class ToolBarTests(GuiCase):
         self.assertFalse(outside.ok)
         self.assertTrue(self.toolbar.act_fill_use.isChecked(), "man får försöka igen utan att knappen stängs av")
 
-    def test_the_fill_property_and_assign_tools_also_deactivate_themselves(self):
+    def test_the_fill_property_tool_deactivates_itself_but_the_assign_tool_stays_on(self):
         from qgis.core import QgsPointXY
         self.toolbar.start()
         self.build_plan(uses=(LEFT,))
@@ -492,9 +494,9 @@ class ToolBarTests(GuiCase):
         self.assertTrue(self.toolbar.fill_tool.click(QgsPointXY(20, 50)).ok)
         self.assertFalse(self.toolbar.act_fill_property.isChecked())
         self.toolbar.act_assign.trigger()
-        with mock.patch("rita_detaljplan.gui.plan_toolbar.AssignDialog"):
-            self.toolbar.assign_tool.click(QgsPointXY(20, 50))
-        self.assertFalse(self.toolbar.act_assign.isChecked())
+        self.toolbar.assign_tool.click(QgsPointXY(20, 50))
+        self.assertTrue(self.toolbar.act_assign.isChecked(), "man ska kunna klicka på nästa yta")
+        self.assertIs(self.canvas.mapTool(), self.toolbar.assign_tool)
 
     def test_the_fill_property_button_is_a_click_tool_that_excludes_the_others(self):
         self.toolbar.start()
@@ -728,7 +730,7 @@ class ToolBarTests(GuiCase):
         self.assertFalse(any(self.layers[t].labelsEnabled() for t in LABEL_TABLES))
 
     def test_the_label_button_is_in_both_toolbars(self):
-        self.assertIn(self.toolbar.act_hide_labels, self.toolbar.actions())
+        self.assertIn(self.toolbar.act_hide_labels, self.toolbar.groups.tools)
         self.assertIn(self.toolbar.act_hide_labels, self.toolbar.bottom_toolbar.actions())
 
     def test_unchecking_the_active_draw_button_actually_stops_the_capture_tool(self):
@@ -818,18 +820,6 @@ class ToolBarTests(GuiCase):
             self.toolbar.stop()
         self.assertFalse(any(a.isChecked() for a in self.toolbar.draw_actions.values()))
 
-    def test_clicking_with_the_assign_tool_opens_the_dialog_for_the_areas_under_the_click(self):
-        self.toolbar.start()
-        self.build_plan()
-        with mock.patch("rita_detaljplan.gui.plan_toolbar.AssignDialog") as dialog_cls:
-            found = self.toolbar.assign_tool.click(QgsPointXY(75, 50))
-        self.assertEqual(len(found), 1)
-        dialog_cls.assert_called_once()
-        args = dialog_cls.call_args.args
-        self.assertIs(args[0], self.controller)
-        self.assertEqual(args[2], found)
-        self.assertEqual(args[3], self.toolbar.assign_tool.highlight)
-        dialog_cls.return_value.exec.assert_called_once()
 
 
 class ShortcutTests(GuiCase):
@@ -981,8 +971,8 @@ class BottomToolBarTests(GuiCase):
         actions = {b.defaultAction() for b in self.buttons()}
         self.assertIn(self.toolbar.act_fill_use, actions)
         self.assertIn(self.toolbar.act_fill_property, actions)
-        self.assertIn(self.toolbar.act_fill_use, self.toolbar.actions())
-        self.assertIn(self.toolbar.act_fill_property, self.toolbar.actions())
+        self.assertIn(self.toolbar.act_fill_use, self.toolbar.groups.tools)
+        self.assertIn(self.toolbar.act_fill_property, self.toolbar.groups.tools)
 
     def test_select_deselect_and_label_are_in_both_toolbars(self):
         # markera/avmarkera alla/text sitter i både det övre verktygsfältet (där man väljer geometri att rita)
@@ -991,9 +981,9 @@ class BottomToolBarTests(GuiCase):
         self.assertIn(self.toolbar.act_select, actions)
         self.assertIn(self.toolbar.act_deselect, actions)
         self.assertIn(self.toolbar.act_label, actions)
-        self.assertIn(self.toolbar.act_select, self.toolbar.actions())
-        self.assertIn(self.toolbar.act_deselect, self.toolbar.actions())
-        self.assertIn(self.toolbar.act_label, self.toolbar.actions())
+        self.assertIn(self.toolbar.act_select, self.toolbar.groups.tools)
+        self.assertIn(self.toolbar.act_deselect, self.toolbar.groups.tools)
+        self.assertIn(self.toolbar.act_label, self.toolbar.groups.tools)
 
     def test_vertex_tool_is_added_as_a_button(self):
         # QGIS eget verktyg för brytpunkter, riktat mot det aktiva lagret – inte ombyggt.
@@ -1188,17 +1178,12 @@ class AssignToolTests(GuiCase):
         self.assertEqual(self.tool.click(QgsPointXY(20, 50)), [])
         self.assertIn("Börja rita planbestämmelser", self.reports[-1][0])
 
-    def test_the_chosen_area_is_highlighted_and_the_highlight_is_cleared_afterwards(self):
-        seen = []
-
-        def open_dialog(candidates, tool):
-            tool.highlight(candidates[0])
-            seen.append(tool._rubber.numberOfVertices())
-
-        tool = AssignTool(self.canvas, self.controller, open_dialog, lambda *_: None)
+    def test_the_chosen_area_is_highlighted_until_the_highlight_is_cleared(self):
+        tool = AssignTool(self.canvas, self.controller, lambda found, t: t.highlight(found[0]), lambda *_: None)
         tool.click(QgsPointXY(20, 50))
-        self.assertGreater(seen[0], 0, "ytan markeras medan dialogen är öppen")
-        self.assertEqual(tool._rubber.numberOfVertices(), 0, "markeringen tas bort när dialogen stängts")
+        self.assertGreater(tool._rubber.numberOfVertices(), 0)
+        tool.clear_highlight()
+        self.assertEqual(tool._rubber.numberOfVertices(), 0)
 
     def test_highlighting_nothing_or_a_missing_area_does_not_fail(self):
         self.tool.highlight(None)
@@ -1215,7 +1200,7 @@ class DialogCase(GuiCase):
 
     def open(self, point=(20, 50)):
         candidates = self.controller.candidates_at(QgsPointXY(*point), 0.5)
-        dialog = AssignDialog(self.controller, lambda: self.catalog, candidates, self.selected.append)
+        dialog = AssignPanel(self.controller, lambda: self.catalog, candidates, self.selected.append)
         self.addCleanup(dialog.deleteLater)
         return dialog
 
@@ -1231,22 +1216,22 @@ class DialogCase(GuiCase):
         dialog.btn_add.click()
 
 
-class AssignDialogTests(DialogCase):
-    def test_one_area_hides_the_area_chooser_and_names_the_area_in_the_title(self):
+class AssignPanelTests(DialogCase):
+    def test_one_area_hides_the_tabs_and_names_the_area_in_the_heading(self):
         dialog = self.open((20, 50))
-        self.assertTrue(dialog.area_combo.isHidden())
-        self.assertIn("Användningsområde", dialog.windowTitle())
+        self.assertTrue(dialog.tabs.isHidden())
+        self.assertIn("Användningsområde", dialog.heading.text())
         self.assertEqual(self.selected[-1].table, "anvandning_yta")
 
-    def test_several_areas_show_a_chooser_and_switching_changes_everything_below(self):
+    def test_several_areas_show_tabs_and_switching_changes_everything_below(self):
         self.draw("egenskap_yta", INSIDE)
         dialog = self.open((20, 20))
-        self.assertFalse(dialog.area_combo.isHidden())
-        self.assertEqual(dialog.area_combo.count(), 2)
-        self.assertTrue(dialog.area_combo.itemText(0).startswith("Egenskapsområde"))
+        self.assertFalse(dialog.tabs.isHidden())
+        self.assertEqual([dialog.tabs.tabText(i) for i in range(dialog.tabs.count())], ["Användning", "Egenskaper"])
+        self.assertTrue(dialog.heading.text().startswith("Egenskapsområde"))
         self.assertEqual(dialog.candidate().table, "egenskap_yta")
         self.assertTrue(all(e.layer_name == "egenskap_yta" for e in dialog._entries))
-        dialog.area_combo.setCurrentIndex(1)
+        dialog.tabs.setCurrentIndex(0)
         self.assertEqual(dialog.candidate().table, "anvandning_yta")
         self.assertTrue(all(e.layer_name == "anvandning_yta" for e in dialog._entries))
         self.assertEqual([c.table for c in self.selected], ["egenskap_yta", "anvandning_yta"],
@@ -1304,28 +1289,24 @@ class AssignDialogTests(DialogCase):
         self.assertLess(dialog._search_filter.rowCount(), dialog.entry_combo.count())
 
     def test_the_search_popup_is_wide_enough_for_long_texts(self):
-        from rita_detaljplan.gui.assign_dialog import POPUP_WIDTH
+        from rita_detaljplan.gui.assign_panel import POPUP_WIDTH
         dialog = self.open()
         self.assertGreaterEqual(dialog.entry_combo.view().minimumWidth(), POPUP_WIDTH)
         self.assertGreaterEqual(dialog.entry_combo.completer().popup().minimumWidth(), POPUP_WIDTH)
         self.assertGreaterEqual(dialog.entry_combo.maxVisibleItems(), 20)
 
-    def test_the_assigned_rows_list_fills_its_box_and_grows_with_the_dialog(self):
+    def test_the_list_is_as_high_as_its_rows_so_that_nothing_has_to_be_scrolled(self):
         dialog = self.open((20, 50))
-        self.assertEqual(dialog.rows_list.verticalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.assertGreater(dialog.rows_list.maximumHeight(), 1000, "ingen fast högsta höjd")
-        layout = dialog.layout()
-        box = dialog.rows_list.parentWidget()
-        self.assertEqual(layout.stretch(layout.indexOf(box)), 1, "rutan tar den extra platsen")
-        dialog.resize(700, 400)
+        dialog.resize(dialog.minimumWidth(), 900)
         dialog.show()
         pump()
-        small = dialog.rows_list.height()
-        dialog.resize(700, 900)
-        pump()
-        self.assertGreater(dialog.rows_list.height(), small + 200)
-        inner = box.contentsRect().height() - dialog.btn_edit.height()
-        self.assertGreaterEqual(dialog.rows_list.height(), inner - 60, "listan fyller rutan, inte en liten del av den")
+        empty = dialog.rows_list.height()
+        for text in ("Marken får inte förses med byggnad. ", "Högsta nockhöjd är 8,0 meter. ", "Endast radhus. "):
+            dialog.rows_list.addItem(text * 6)  # långa texter bryts på flera rader
+        for _ in range(5):  # höjden går genom flera layouter
+            pump()
+        self.assertGreater(dialog.rows_list.height(), empty)
+        self.assertEqual(dialog.rows_list.verticalScrollBar().maximum(), 0)
 
     def mark(self, *features):
         from rita_detaljplan.controller import Candidate
@@ -1466,17 +1447,15 @@ class AssignDialogTests(DialogCase):
         self.add_via(first, entry)
         label = self.controller.rows_of("anvandning_yta", self.use_a.id())[0]["beteckning"]
         other = self.open((80, 50))
-        self.assertGreaterEqual(other.used_combo.count(), 2)
-        self.assertFalse(other.btn_add_used.isEnabled(), "inget valt än")
-        other.used_combo.setCurrentIndex(1)
-        self.assertTrue(other.btn_add_used.isEnabled())
-        other.btn_add_used.click()
+        self.assertEqual([b.text() for b in other.used_buttons], [f"+ {label}"])
+        self.assertIn("Motorsport", other.used_buttons[0].toolTip())
+        other.used_buttons[0].click()
         self.assertEqual(other.problems.text(), "")
         rows_b = self.controller.rows_of("anvandning_yta", self.use_b.id())
         self.assertEqual([r["beteckning"] for r in rows_b], [label])
         self.assertEqual(other.rows_list.count(), 1)
-        self.assertEqual(other.used_combo.count(), 1, "redan tillagd: finns inte kvar att välja")
-        self.assertFalse(other.used_combo.isEnabled())
+        self.assertEqual(other.used_buttons, [], "redan tillagd: finns inte kvar att välja")
+        self.assertTrue(other.used_box.isHidden())
 
     def test_the_used_list_only_offers_provisions_for_the_same_kind_of_area(self):
         first = self.open((20, 50))
@@ -1484,8 +1463,7 @@ class AssignDialogTests(DialogCase):
         self.draw("egenskap_yta", INSIDE)
         prop_dialog = self.open((20, 20))
         self.assertEqual(prop_dialog.candidate().table, "egenskap_yta")
-        self.assertEqual(prop_dialog.used_combo.count(), 1, "användningar erbjuds inte till en egenskapsyta")
-        self.assertFalse(prop_dialog.used_combo.isEnabled())
+        self.assertEqual(prop_dialog.used_buttons, [], "användningar erbjuds inte till en egenskapsyta")
 
     def test_add_is_disabled_until_a_provision_is_chosen_and_its_values_are_valid(self):
         dialog = self.open((20, 50))
@@ -1506,7 +1484,7 @@ class AssignDialogTests(DialogCase):
         self.add_via(dialog, pick(self.catalog, "DP_KM_J2"))
         self.assertEqual(dialog.rows_list.count(), 1)
         self.assertIn("Industri", dialog.rows_list.item(0).text())
-        self.assertIn("· J ·", dialog.area_combo.itemText(0))
+        self.assertIn("· J ·", dialog.heading.text())
         self.assertEqual(dialog.entry_combo.lineEdit().text(), "", "rullistan är redo för nästa bestämmelse")
         self.assertEqual(dialog.problems.text(), "")
 
@@ -1542,14 +1520,14 @@ class AssignDialogTests(DialogCase):
         self.assertTrue(dialog.btn_remove.isEnabled())
         dialog.btn_remove.click()
         self.assertEqual(dialog.rows_list.count(), 0)
-        self.assertIn("saknar bestämmelse", dialog.area_combo.itemText(0))
+        self.assertIn("saknar bestämmelse", dialog.heading.text())
 
     def test_the_quality_button_is_only_enabled_with_a_selected_provision(self):
         dialog = self.open((20, 50))
         self.add_via(dialog, pick(self.catalog, "DP_KM_J2"))
-        self.assertFalse(dialog.btn_quality.isEnabled())
+        self.assertFalse(dialog.act_quality.isEnabled())
         dialog.rows_list.setCurrentRow(0)
-        self.assertTrue(dialog.btn_quality.isEnabled())
+        self.assertTrue(dialog.act_quality.isEnabled())
 
     def test_the_quality_button_opens_the_quality_dialog_for_the_selected_provision(self):
         from rita_detaljplan.gui.quality_panel import QualityDialog
@@ -1559,8 +1537,8 @@ class AssignDialogTests(DialogCase):
         row_fid = dialog.rows_list.item(0).data(Qt.ItemDataRole.UserRole)
         fake = mock.Mock(spec=QualityDialog)
         fake.exec.return_value = True
-        with mock.patch("rita_detaljplan.gui.assign_dialog.QualityDialog", return_value=fake) as cls:
-            dialog.btn_quality.click()
+        with mock.patch("rita_detaljplan.gui.assign_panel.QualityDialog", return_value=fake) as cls:
+            dialog.act_quality.trigger()
         cls.assert_called_once_with(row_fid, self.controller, dialog)
         fake.exec.assert_called_once()
 
@@ -1586,7 +1564,7 @@ class AssignDialogTests(DialogCase):
         dialog = self.open((20, 50))
         self.add_via(dialog, pick(self.catalog, "DP_KM_J2"))
         dialog.rows_list.setCurrentRow(0)
-        self.assertFalse(dialog.btn_regulates.isEnabled(), "det här är en användningsbestämmelse")
+        self.assertFalse(dialog.act_regulates.isEnabled(), "det här är en användningsbestämmelse")
 
     def test_the_regulates_button_opens_the_regulates_dialog_for_a_property_provision(self):
         from rita_detaljplan.gui.regulates_dialog import RegulatesPlanDialog
@@ -1594,12 +1572,12 @@ class AssignDialogTests(DialogCase):
         dialog = self.open((20, 20))
         self.add_via(dialog, pick(self.catalog, layer="egenskap_yta", contains="byggnadsarea"), "30")
         dialog.rows_list.setCurrentRow(0)
-        self.assertTrue(dialog.btn_regulates.isEnabled())
+        self.assertTrue(dialog.act_regulates.isEnabled())
         row_fid = dialog.rows_list.item(0).data(Qt.ItemDataRole.UserRole)
         fake = mock.Mock(spec=RegulatesPlanDialog)
         fake.exec.return_value = True
-        with mock.patch("rita_detaljplan.gui.assign_dialog.RegulatesPlanDialog", return_value=fake) as cls:
-            dialog.btn_regulates.click()
+        with mock.patch("rita_detaljplan.gui.assign_panel.RegulatesPlanDialog", return_value=fake) as cls:
+            dialog.act_regulates.trigger()
         cls.assert_called_once_with(row_fid, self.controller, dialog)
         fake.exec.assert_called_once()
 
@@ -1655,7 +1633,7 @@ class AssignDialogTests(DialogCase):
         fake.values.return_value = filled(new)
         fake.custom_formulation.return_value = None
         dialog.rows_list.setCurrentRow(0)
-        with mock.patch("rita_detaljplan.gui.assign_dialog.BestammelseDialog", return_value=fake) as cls:
+        with mock.patch("rita_detaljplan.gui.assign_panel.BestammelseDialog", return_value=fake) as cls:
             dialog.btn_edit.click()
         self.assertEqual(cls.call_args.args[1], "anvandning_yta", "dialogen begränsas till ytans lager")
         self.assertEqual(cls.call_args.args[2].kod, "DP_KM_J2", "förifylld med nuvarande bestämmelse")
@@ -1675,7 +1653,7 @@ class AssignDialogTests(DialogCase):
         fake.selected_entry.return_value = entry
         fake.values.return_value = filled(entry, "30")
         fake.custom_formulation.return_value = "Byggnadsarean är högst [utnyttjandegrad:decimaltal] % av tomten."
-        with mock.patch("rita_detaljplan.gui.assign_dialog.BestammelseDialog", return_value=fake) as cls:
+        with mock.patch("rita_detaljplan.gui.assign_panel.BestammelseDialog", return_value=fake) as cls:
             dialog.btn_details.click()
         self.assertEqual(cls.call_args.args[3][0].value, "30", "värdena förs över till den fullständiga dialogen")
         row = assignments.rows_of_area(self.controller.project, "egenskap_yta", self.controller.candidates_at(
@@ -1695,7 +1673,7 @@ class AssignDialogTests(DialogCase):
         fake.custom_formulation.return_value = None
         fake.label.return_value = None
         dialog.chk_interpretation.setChecked(True)
-        with mock.patch("rita_detaljplan.gui.assign_dialog.BestammelseDialog", return_value=fake) as cls:
+        with mock.patch("rita_detaljplan.gui.assign_panel.BestammelseDialog", return_value=fake) as cls:
             dialog.btn_details.click()
         self.assertIsNone(cls.call_args.args[2], "ingen bestämmelse förvald")
         self.assertIsNone(cls.call_args.args[3])
@@ -1730,12 +1708,6 @@ class AssignDialogTests(DialogCase):
         dialog = self.open((20.1, 40))
         self.assertEqual(dialog.candidate().table, "egenskap_linje")
         self.assertTrue(all(e.layer_name == "egenskap_linje" for e in dialog._entries))
-
-    def test_closing_the_dialog_keeps_the_changes(self):
-        dialog = self.open((20, 50))
-        self.add_via(dialog, pick(self.catalog, "DP_KM_J2"))
-        dialog.buttons.rejected.emit()
-        self.assertEqual(self.layers["anvandning_yta"].getFeature(self.use_a.id())["bestammelser"], 1)
 
 
 class PluginTests(GuiCase):

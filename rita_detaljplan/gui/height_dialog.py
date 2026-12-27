@@ -1,4 +1,4 @@
-"""Bestämmelsens höjd (underkant och överkant i meter, RH2000): knappen Höjd… i tilldelningsdialogen (``AssignDialog``).
+"""Bestämmelsens höjd (underkant och överkant i meter, RH2000): knappen Höjd… i panelen Tilldela bestämmelser (``AssignPanel``).
 
 Ingen höjd: bestämmelsen gäller obegränsat i höjdled (som en vanlig yta). En höjd: den gäller inte under (underkant)
 eller över (överkant) höjden. Båda: en kropp. Det som levereras till NGP följer av det, se ``core.vertical``."""

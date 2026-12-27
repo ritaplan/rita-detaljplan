@@ -1,6 +1,6 @@
 """Vilken annan detaljplan en egenskapsbestämmelse reglerar (``reglerarDetaljplan``, NIS Detaljplan 4.1) – en
 UUID-referens till en annan plan, t.ex. vid samordning mellan grannplaner. Finns bara för egenskapsbestämmelser
-(se ``core.catalog.PROPERTY_LAYERS``); knappen för det ligger i tilldelningsdialogen (``AssignDialog``)."""
+(se ``core.catalog.PROPERTY_LAYERS``); knappen för det ligger i panelen Tilldela bestämmelser (``AssignPanel``)."""
 from __future__ import annotations
 
 import re

@@ -4,18 +4,16 @@ Kortkommandona för QGIS egen Ångra och Gör om (Ctrl+Z och Ctrl+Skift+Z) gör 
 QGIS egna knappar och menyval är orörda. Filen är gemensam för Rita Detaljplan och Rita Översiktsplan."""
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Callable, Hashable, Optional
 
 from qgis.gui import QgsMapToolCapture
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QObject
-from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction, QWidget
 
 from ..core.undo import UndoHistory
+from .icons import icon
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 UNDO_TIP = ("Ångra: tar tillbaka det senaste du gjorde i planen, i alla lager det ändrade. Går att använda flera gånger, "
             "tills planen sparas.")
 REDO_TIP = "Gör om: gör det du nyss ångrade igen."
@@ -31,8 +29,8 @@ class UndoActions(QObject):
                  report: Callable[[str], None], parent=None):
         super().__init__(parent)
         self._iface, self._history, self._plan, self._report = iface, history, plan, report
-        self.act_undo = QAction(QIcon(str(ICONS / "undo.svg")), "Ångra", self)
-        self.act_redo = QAction(QIcon(str(ICONS / "redo.svg")), "Gör om", self)
+        self.act_undo = QAction(icon("undo.svg"), "Ångra", self)
+        self.act_redo = QAction(icon("redo.svg"), "Gör om", self)
         self.act_undo.triggered.connect(lambda _checked=False: self.undo())
         self.act_redo.triggered.connect(lambda _checked=False: self.redo())
         history.changed.connect(self.refresh)

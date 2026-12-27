@@ -25,11 +25,11 @@ from ..core.plan_overview import PlanRow
 from . import theme
 from .copy_plan_dialog import CopyPlanDialog
 from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
+from .icons import icon
 from .import_plan_dialog import JSON, ImportPlanDialog
 from .richtext import as_text, plain
 from .window_driver import users_choice
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 ALL = ""  # filtervärde för "alla"
 LOCK_FREE, LOCK_TAKEN = "free", "taken"
 PROTECTED, EDITABLE = "protected", "editable"
@@ -88,10 +88,6 @@ def natural_key(text: str) -> tuple:
         return (1, ())
     parts = re.split(r"(\d+)", text.casefold())
     return (0, tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in parts if part != ""))
-
-
-def icon(name: str) -> QIcon:
-    return QIcon(str(ICONS / name))
 
 
 class Banner(QLabel):
