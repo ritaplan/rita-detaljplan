@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [0.2.11] – importera planbestämmelser från en pdf med AI
+## [Ej utgivet]
 
 ### Nytt
 
@@ -22,6 +22,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 - Ikonerna för att rita egenskapsområde och sekundär egenskapsgräns är gröna, som ikonen Fyll egenskap.
 - Ikonen Ny detaljplan har samma gula, orange och gröna färg som användningarna på kartan.
+- **Kontrollera planen:** rutorna för NGP-kontroll och Topologikontroll är lika breda, och lägre från början. Antalet fel och
+  varningar, och kryssrutorna för vad som visas, står på en egen rad under rubriken. Alla knappar ligger under listorna.
 
 ## [0.2.10] – nya dialoger, senaste planer under Öppna och förlopp som går att avbryta
 
