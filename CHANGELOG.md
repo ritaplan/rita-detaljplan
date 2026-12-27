@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet]
+## [0.2.11] – importera planbestämmelser från en pdf med AI
 
 ### Nytt
 
@@ -15,7 +15,13 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
 - **Rutor i AI-assistenten:** hur du använder den, ett tips och ansvarstexten. Alla syns när panelen öppnas, och varje ruta går att
   stänga med ett kryss. Behöver kopplingen uppdateras står det i en egen röd ruta överst.
+- Panelen påminner om att den måste vara öppen för att kopplingen ska fungera. Den går att minimera.
 - AI-assistenten kan söka i katalogen utan att en yta är ritad, och efter flera bestämmelser på en gång.
+
+### Ändrat
+
+- Ikonerna för att rita egenskapsområde och sekundär egenskapsgräns är gröna, som ikonen Fyll egenskap.
+- Ikonen Ny detaljplan har samma gula, orange och gröna färg som användningarna på kartan.
 
 ## [0.2.10] – nya dialoger, senaste planer under Öppna och förlopp som går att avbryta
 

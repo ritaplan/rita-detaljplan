@@ -48,7 +48,8 @@ HELP = ("Hur du använder assistenten\n"
         "1. Första gången: klicka på Installera (kugghjulet).\n"
         "2. Klicka på pennan i verktygsfältet.\n"
         "3. Skriv i Claude eller ChatGPT vad som ska ritas, till exempel \"Läs planen i QGIS och lägg prickmark 4,5 meter från "
-        "gränsen på den markerade ytan\".")
+        "gränsen på den markerade ytan\".\n"
+        "4. Låt den här panelen vara öppen. Stängs den bryts kopplingen, men du kan minimera den med strecket.")
 TIP = ("Tips\n"
        "Du kan importera planbestämmelser från en pdf. Bifoga plankartan i chatten och skriv \"Importera planbestämmelserna till "
        "QGIS\". Du granskar dem i en lista innan de läggs in.")
@@ -255,7 +256,7 @@ class AssistantPanel(QFrame):
         self.close_button = QToolButton()
         self.close_button.setText("✕")
         self.close_button.setAutoRaise(True)
-        self.close_button.setToolTip("Stäng panelen och kopplingen.")
+        self.close_button.setToolTip("Stäng panelen och bryt kopplingen. Minimera i stället om AI:n ska fortsätta.")
         self.close_button.clicked.connect(lambda _checked=False: self.stop())
         self.minimize_button = QToolButton()
         self.minimize_button.setText("–")
