@@ -7,8 +7,10 @@ och Rita Översiktsplan."""
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Optional
 
-from qgis.PyQt.QtCore import QRectF, QSize, Qt
+from qgis import utils
+from qgis.PyQt.QtCore import QPoint, QRectF, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPen
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
                                  QLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QToolButton,
@@ -17,7 +19,10 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDateTimeE
 from . import theme
 
 GREY = ("#f5f5f7", "#2b2b2d")  # fönstrets yta i (ljust tema, mörkt tema), samma som AI-assistentens panel
-OPACITY = 0.97  # nästan tätt: bakom en dialog ligger ofta text, inte bara kartan
+WIDTH, SMALL = 900, 640  # så breda öppnas dialogerna, och de som bara har några fält
+FEW_FIELDS = 540  # en dialog som inte behöver vara bredare än så öppnas i den mindre bredden
+SHARE = 0.92  # på en smal skärm görs en dialog inte bredare än den här delen av skärmen
+TOP = 60  # plats för QGIS meddelanderad, som visas överst i kartan
 RADIUS, EDGE, ICON = 8, 6, 22
 MARGINS = (14, 12, 14, 12)  # luften runt innehållet
 CLOSE = "windowClose"  # kryssets namn, så att AI-assistenten kan skilja det från dialogens egen knapp Stäng
@@ -149,9 +154,15 @@ def panel_style() -> str:
 
 
 def background() -> QColor:
-    colour = QColor(GREY[theme.is_dark()])
-    colour.setAlphaF(OPACITY)
-    return colour
+    """Tät: genom en genomskinlig dialog lyser texten i fönstret bakom."""
+    return QColor(GREY[theme.is_dark()])
+
+
+def roomy(width: int, room: QSize) -> int:
+    """Dialogens bredd när den öppnas: en av två, så att fönstren ligger lika. En dialog som behöver mer får det, om skärmen
+    räcker."""
+    wanted = min(SMALL if width <= FEW_FIELDS else WIDTH, int(room.width() * SHARE))
+    return min(max(width, wanted), room.width())
 
 
 def card(content: QLayout) -> QGroupBox:
@@ -316,13 +327,37 @@ class _Styled:
         skärmens höjd, och då kläms innehållet ihop."""
         chosen = self.testAttribute(Qt.WidgetAttribute.WA_Resized)
         size = self.size() if chosen else self.sizeHint().expandedTo(self.minimumSize())  # en dialog kan ha fält som heter width
-        width, height = size.width(), size.height() + (self.title_bar.sizeHint().height() if chosen else 0)
-        needed = layout.totalHeightForWidth(width) if layout.hasHeightForWidth() else layout.totalMinimumSize().height()
-        height = max(height, needed)
-        if self.screen() is not None:
-            room = self.screen().availableGeometry().size()
-            width, height = min(width, room.width()), min(height, room.height())
-        self.resize(width, height)
+        room = self.screen().availableGeometry().size()
+        width = roomy(size.width(), room)
+        height = size.height() + (self.title_bar.sizeHint().height() if chosen else 0)
+        if layout.hasHeightForWidth():
+            needed = layout.totalHeightForWidth(width)
+            height = max(height, needed) if chosen else max(needed, self.minimumHeight())  # bredare: färre rader text
+        else:
+            height = max(height, layout.totalMinimumSize().height())
+        self.resize(width, min(height, room.height()))
+
+    def _over(self) -> Optional[QWidget]:
+        """Det som dialogen öppnas över: kartan, eller fönstret som den hör till, till exempel layouten."""
+        iface = utils.iface
+        parent = self.parentWidget()
+        root = parent.window() if parent is not None else None
+        while root is not None and root.parentWidget() is not None:
+            root = root.parentWidget().window()
+        if iface is not None and (root is None or root is iface.mainWindow()):
+            return iface.mapCanvas()
+        return root
+
+    def place(self) -> None:
+        """Alla dialoger öppnas på samma ställe: mitt över kartan i sidled, nedanför QGIS meddelanden, och alltid helt på
+        skärmen."""
+        over = self._over()
+        if over is None or not over.isVisible():
+            return
+        room = over.screen().availableGeometry()
+        spot = over.mapToGlobal(QPoint((over.width() - self.width()) // 2, TOP))
+        self.move(max(room.left(), min(spot.x(), room.right() + 1 - self.width())),
+                  max(room.top(), min(spot.y(), room.bottom() + 1 - self.height())))
 
     @staticmethod
     def _mark_primary(box: QDialogButtonBox) -> None:
@@ -336,9 +371,14 @@ class _Styled:
                 return
 
     def setVisible(self, visible: bool) -> None:  # noqa: N802 - Qt-namn
+        opens = visible and not self.isVisible()
         if visible:
             self._dress()
+        if opens:
+            self.place()
         super().setVisible(visible)
+        if opens:
+            self.place()  # frågor och en del dialoger får sin storlek först när de visas
 
     def user_resizes(self) -> None:
         """Anropas när användaren börjar dra i en kant."""

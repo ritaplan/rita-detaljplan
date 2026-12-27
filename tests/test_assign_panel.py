@@ -143,11 +143,17 @@ class AssignWindowTests(GuiCase):
             self.window.fit()
             self.settle()
             self.assertTrue(self.panel.wide)
-            self.assertGreater(self.window.width(), width)
+            self.assertEqual(self.window.width(), width)
             self.assertEqual(self.hidden_part(), 0)
         self.window.fit()
         self.assertFalse(self.panel.wide)
         self.assertEqual(self.window.width(), width)
+
+    def test_the_list_has_room_for_some_rows_from_the_start(self):
+        self.click(20, 50)
+        rows = self.panel.rows_list
+        self.assertLess(rows.count(), 3)
+        self.assertGreater(rows.height(), 4 * rows.sizeHintForRow(0))
 
     def test_the_window_stays_where_it_was_put(self):
         self.click(20, 50)

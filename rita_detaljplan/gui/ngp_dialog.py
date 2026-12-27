@@ -218,7 +218,6 @@ class NgpDialog(DialogWindow):
         self._first = True
         self._forced = False
         self.refresh()
-        self.adjustSize()  # så hög som innehållet kräver för dialogens bredd, utan död yta
 
     # -- innehåll -----------------------------------------------------------------------
     def config(self) -> NgpConfig:

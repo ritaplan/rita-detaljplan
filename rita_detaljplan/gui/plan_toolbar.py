@@ -1252,8 +1252,6 @@ class PlanToolBar(QToolBar):
         self.assign_panel.set_picking(self.iface.mapCanvas().mapTool() is self.assign_tool)
         self.assign_window.show()
         self.assign_window.fit()
-        beside = self.assistant.width() + self.assign_window.MARGIN if self.assistant is not None and self.assistant.isVisible() else 0
-        self.assign_window.place(beside)
 
     def _pick_area(self) -> None:
         self.act_assign.setChecked(True)

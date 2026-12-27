@@ -9,6 +9,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 - **Tilldela bestämmelser utan att kartan låses**
   - Fönstret Tilldela bestämmelser ligger över kartan. Klicka på en yta, ändra dess bestämmelser och klicka på nästa yta.
     Verktyget är på tills du väljer ett annat, och fönstret ligger kvar där du ställer det.
+  - Listan över ytans bestämmelser visar fem rader från början och växer när de blir fler.
   - Fönstret är så högt som innehållet kräver och får två spalter på en låg skärm. Det ligger nedanför QGIS meddelanden.
   - Ligger ytor på varandra väljer du med flikarna **Användning** och **Egenskaper**. Valet följer med till nästa yta.
   - Bestämmelser som redan finns i planen läggs till med ett klick under **Finns redan i planen**.
@@ -23,6 +24,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - **Planens uppgifter** har en meny till vänster i stället för flikar. En bock visar att avsnittets krav är
     uppfyllda och ett kryss att något måste rättas.
   - *Kontrollera planen* har samma stil.
+  - Dialogerna öppnas på samma ställe, mitt över kartan och nedanför QGIS meddelanden. De är bredare än förut men ryms alltid på
+    skärmen.
   - Fönstret flyttas i rubrikraden och ändrar storlek i kanterna. Stilen följer ljust och mörkt tema.
 - **Färre knappar i verktygsfältet**
   - Knappar som hör ihop delar plats, och pilen bredvid visar resten: 29 knappar har blivit 24. Inget verktyg har tagits bort, och

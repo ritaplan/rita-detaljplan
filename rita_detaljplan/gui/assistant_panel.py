@@ -19,12 +19,12 @@ from ..core.ai_tools import PlanTools
 from ..core.mcp_server import CHATGPT, CLAUDE, ToolServer
 from ..core.undo import Step, UndoHistory
 from . import theme
-from .dialog_window import GREY, TOKENS
+from .dialog_window import GREY, TOKENS, TOP
 from .icons import icon
 from .richtext import plain
 
 WIDTH, HEIGHT, MARGIN = 340, 340, 14
-TOP, BOTTOM = 60, 62  # plats för QGIS meddelanderad ovanför panelen och verktygsraden i nederkant under den
+BOTTOM = 62  # plats för verktygsraden i nederkant under panelen
 LAMP, SCROLL_WIDTH = 8, 8
 PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslaget
 CLOCK = Qt.ItemDataRole.UserRole

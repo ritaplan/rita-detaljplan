@@ -12,9 +12,10 @@ try:
     start_app()
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QLabel, QLineEdit, QListWidget,
-                                     QMessageBox, QVBoxLayout)
+                                     QMainWindow, QMessageBox, QVBoxLayout)
 
-    from rita_detaljplan.gui.dialog_window import DialogWindow, InputDialog, MessageBox, style
+    from rita_detaljplan.gui.dialog_window import (SHARE, SMALL, TOP, WIDTH, DialogWindow, InputDialog, MessageBox,
+                                                   style)
     from rita_detaljplan.gui.side_tabs import SideTabs
     HAVE_QGIS = True
 except ImportError:
@@ -99,6 +100,36 @@ class DialogWindowTests(unittest.TestCase):
     def test_the_images_of_the_controls_exist(self):
         for name in re.findall(r'url\("([^"]+)"\)', style()):
             self.assertTrue(Path(name).is_file(), name)
+
+    def test_every_dialog_opens_at_the_same_place_over_the_map_and_inside_the_screen(self):
+        window = QMainWindow()
+        self.addCleanup(window.deleteLater)
+        canvas = QLabel()
+        window.setCentralWidget(canvas)
+        window.show()
+        room = window.screen().availableGeometry()
+        window.setGeometry(room)
+        iface = mock.Mock()
+        iface.mapCanvas.return_value, iface.mainWindow.return_value = canvas, window
+        few, more, large = DialogWindow(window), DialogWindow(window), DialogWindow(window)
+        more.setMinimumWidth(600)
+        large.resize(5000, 5000)
+        question = MessageBox(QMessageBox.Icon.Question, "Fråga", "Vill du spara?", QMessageBox.StandardButton.Yes, window)
+        opened = (few, more, large, question)
+        with mock.patch("qgis.utils.iface", iface):
+            for dialog in opened:
+                if dialog is not question:
+                    QVBoxLayout(dialog).addWidget(QLabel("Text"))
+                dialog.show()
+        middle = canvas.mapToGlobal(canvas.rect().center()).x()
+        below = canvas.mapToGlobal(canvas.rect().topLeft()).y() + TOP
+        for dialog in opened:
+            self.assertTrue(room.contains(dialog.geometry()), dialog.geometry())
+            self.assertLessEqual(abs(dialog.geometry().center().x() - middle), 1)
+        for dialog in (few, more, question):
+            self.assertEqual(dialog.y(), below)
+        share = int(room.width() * SHARE)
+        self.assertEqual([d.width() for d in (few, more, large)], [min(SMALL, share), min(WIDTH, share), room.width()])
 
     def test_a_group_becomes_a_box_unless_it_holds_a_list(self):
         dialog = self.dialog()

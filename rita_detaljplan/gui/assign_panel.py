@@ -39,10 +39,9 @@ from ..core import bestammelse as bm
 from ..core import catalog as cat
 from ..core import rows, settings
 from . import theme
-from .assistant_panel import TOP
 from .bestammelse_dialog import BestammelseDialog
 from .check_panel import Notice
-from .dialog_window import DialogWindow
+from .dialog_window import TOP, WIDTH, DialogWindow, roomy
 from .flow_layout import FlowLayout
 from .height_dialog import HeightDialog
 from .icons import icon
@@ -64,6 +63,7 @@ def entry_text(entry: cat.CatalogEntry) -> str:
     return f"{label} – {entry.formulering}  ({kind}{entry.anvandningsform})"
 
 
+LEAST_ROWS = 5  # så många rader visar listan över ytans bestämmelser från början
 POPUP_WIDTH = 720  # mm-oberoende pixelbredd: så att långa bestämmelsetexter inte klipps i rullistan
 
 
@@ -106,7 +106,7 @@ class OnScreen(QObject):
 
 
 class RowsList(QListWidget):
-    """Ytans bestämmelser: listan är så hög som raderna kräver, så att det som ligger under kommer direkt efter dem."""
+    """Ytans bestämmelser: listan har plats för några rader från början och växer när de blir fler."""
 
     def __init__(self):
         super().__init__()
@@ -121,10 +121,11 @@ class RowsList(QListWidget):
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt-namn
         # sizeHintForRow räknar inte med att texten bryts, så radernas höjd mäts med listans bredd
         metrics, frame = self.fontMetrics(), 2 * self.frameWidth()
+        row = metrics.height() + 8  # med luften i raden
         width = max(self.width() - frame - 16, 60)
-        heights = [metrics.boundingRect(0, 0, width, 10000, Qt.TextFlag.TextWordWrap, self.item(i).text()).height() + 8  # luften i raden
+        heights = [metrics.boundingRect(0, 0, width, 10000, Qt.TextFlag.TextWordWrap, self.item(i).text()).height() + 8
                    for i in range(self.count())]
-        return QSize(200, max(sum(heights), 2 * metrics.height()) + frame + 4)
+        return QSize(200, max(sum(heights), LEAST_ROWS * row) + frame + 4)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(120, self.sizeHint().height())
@@ -883,8 +884,8 @@ class AssignWindow(DialogWindow):
     """Fönstret runt panelen. Det är alltid så högt som innehållet kräver, eller högre om användaren har dragit ut det,
     och ligger där användaren senast ställde det."""
 
-    WIDTH, WIDE, MARGIN = 400, 740, 14
-    TALL = 700  # så högt kan fönstret bli i en spalt; finns inte den höjden får det två
+    MARGIN = 14
+    TALL = 770  # så högt kan fönstret bli i en spalt; finns inte den höjden får det två
     shown = pyqtSignal(bool)
 
     def __init__(self, panel: AssignPanel, canvas: QWidget, parent=None):
@@ -917,9 +918,8 @@ class AssignWindow(DialogWindow):
         bottom = self.screen().availableGeometry().bottom() - self.MARGIN
         top = min(self._top(), bottom - self.minimumSizeHint().height())
         inner, scroll = self.panel.inner, self.panel.scroll
-        was_wide = self.panel.wide
         self.panel.set_wide(bottom - top < self.TALL)
-        normal = self.WIDE if self.panel.wide else self.WIDTH
+        normal = roomy(WIDTH, self.screen().availableGeometry().size())
         self._fitting = True
         try:
             for _ in range(5):  # texter och listor bryts om efter bredden, så höjden kan behöva räknas om
@@ -929,7 +929,7 @@ class AssignWindow(DialogWindow):
                 content = max(content, inner.minimumSizeHint().height())
                 height = max(self.height() + content - scroll.viewport().height(), self._least)
                 height = min(height, bottom - top)
-                width = self.width() if self._placed and self.panel.wide == was_wide else normal
+                width = self.width() if self._placed else normal
                 if (width, height) == (self.width(), self.height()):
                     break
                 self.resize(width, height)
@@ -959,13 +959,16 @@ class AssignWindow(DialogWindow):
             self._least = event.size().height()
         self._fit_timer.start(150 if self._dragged else 0)  # när användaren har dragit klart, eller systemet har ändrat storleken
 
-    def place(self, beside: int = 0) -> None:
-        """Första gången: till höger över kartan, nedanför QGIS meddelanden, och till vänster om AI-assistenten (``beside``) om den är öppen."""
+    def _over(self) -> QWidget:
+        return self._canvas
+
+    def place(self) -> None:
+        """Första gången på samma ställe som de andra dialogerna, sedan där användaren har ställt det."""
         if self._placed:
             return
-        self._placed = True
-        left = self._canvas.mapToGlobal(QPoint(self._canvas.width() - beside - self.MARGIN - self.width(), 0)).x()
-        self.move(left, self._top())
+        self.fit()
+        super().place()
+        self._placed = self.isVisible()  # innan dess är höjden inte klar
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt-namn
         super().showEvent(event)
