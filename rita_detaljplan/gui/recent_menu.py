@@ -1,4 +1,4 @@
-"""Menyn under Öppna: öppna från fil eller databas, och de planer man senast arbetade med.
+"""Menyn som Öppna visar: öppna från fil eller databas, och de planer man senast arbetade med.
 
 Filen är gemensam för Rita Detaljplan och Rita Översiktsplan."""
 from __future__ import annotations
@@ -15,6 +15,7 @@ from .icons import icon
 from .theme import colour, is_dark
 
 HEADING = "Senaste planer"
+EMPTY = "Planer du öppnar visas här"
 GONE, NO_CONNECTION = "hittas inte", "anslutningen saknas"
 ICON, EDGE, GAP, SPACE = 18, 10, 9, 24
 WIDEST = 560  # ett längre namn kortas av
@@ -136,13 +137,14 @@ class RecentMenu(QMenu):
         if connections:
             self._add(Row("Öppna från databasen…", "database.svg", parent=self), self._open_database)
         plans = self._plans.plans()
-        if not plans:
-            return
         self.addSeparator()
         heading = QWidgetAction(self)
         heading.setDefaultWidget(Heading(HEADING, self))
         heading.setEnabled(False)
         self.addAction(heading)
+        if not plans:
+            self._add(Row(EMPTY, parent=self), lambda: None, False)
+            return
         gone = missing_files(plans)
         for plan in plans:
             problem = (GONE if plan.path in gone and not plan.in_database else

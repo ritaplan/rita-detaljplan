@@ -6,21 +6,24 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer
+from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from qgis.PyQt.QtWidgets import (QBoxLayout, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLayout, QScrollArea, QVBoxLayout,
                                  QWidget)
 
 from . import theme
 from .about_dialog import logo_pixmap, metadata
-from .dialog_window import RADIUS, SHARE, DialogWindow, TitleBar, _edges
+from .dialog_window import RADIUS, DialogWindow, TitleBar
 
+BRAND = Path(__file__).resolve().parent.parent / "data" / "ritaplan.svg"
 PICTURE = Path(__file__).resolve().parent.parent / "data" / "omslag.jpg"
 CAPTION = "Förslag till stadsplan för Lidköpings stad, 1906"
-WIDTH, HEIGHT = 960, 600
+WIDTH = 960  # bredden när fönstret inte ligger över en karta
 CARD, SPACE, INSIDE = 440, 24, 26  # kortets bredd, luften runt det och i det
 LOGO = 76
-NARROW = 800  # smalare än så görs fönstret bara om skärmen är smalare
+LOWEST = 280  # är kartan lägre får fönstret ligga närmare kartans kanter
+AIR = 12  # luften när det är trångt
+BESIDE, ABOVE = 25, 50  # luften mellan fönstret och kartans kanter, samma som QGIS startruta har
 SHADE = QColor(15, 17, 20)
 TINT_STRENGTH = 0.7
 SHEET = """
@@ -59,30 +62,47 @@ def side_by_side(*columns: QBoxLayout) -> QHBoxLayout:
     return row
 
 
-class CoverWindow(DialogWindow):
-    """``set_content`` tar emot fälten och knapparna. Fönstret flyttas genom att man drar i kartan eller i rubriken."""
+class Heading(TitleBar):
+    """Rubriken på kortet. Fönstret följer kartan och flyttas därför inte."""
 
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        event.ignore()
+
+
+class CoverWindow(DialogWindow):
+    """``set_content`` tar emot fälten och knapparna. Fönstret fyller kartan och följer den när den ändras, som QGIS startruta."""
+
+    RESIZABLE = False
     TINT = ""  # färgen som läggs över kartan
 
     def __init__(self, name: str, parent=None):
         super().__init__(parent)
-        self.setStyleSheet(SHEET)
         self._picture = QPixmap(str(PICTURE))
         self._fields: QWidget | None = None
+        self._points = 0
+        self._followed: set[QWidget] = set()
         self._area = QScrollArea()
         self.card = QFrame()
         self.card.setObjectName("coverCard")
         self.card.setFixedWidth(CARD)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(SPACE + 12, SPACE, SPACE, SPACE)
-        row.setSpacing(SPACE)
-        row.addLayout(self._brand(name), 1)
-        row.addWidget(self.card)
+        row = self._row = QHBoxLayout(self)
+        row.setSizeConstraint(QHBoxLayout.SizeConstraint.SetNoConstraint)  # fönstret ska kunna krympa med kartan
+        self.side = QWidget()
+        self.side.setLayout(self._brand(name))
+        row.addWidget(self.side, 1)
+        row.addWidget(self.card, 0, Qt.AlignmentFlag.AlignVCenter)
 
     def _brand(self, name: str) -> QVBoxLayout:
         meta = metadata()
-        logo = QLabel()
-        logo.setPixmap(logo_pixmap(LOGO))
+        self.logo, self.brand = QLabel(), QLabel()
+        self.logo.setPixmap(logo_pixmap(LOGO))
+        self.brand.setPixmap(logo_pixmap(LOGO, file=BRAND))
+        self.brand.setAccessibleName("Rita Plan")
+        logos = QHBoxLayout()
+        logos.setSpacing(12)
+        logos.addWidget(self.logo)
+        logos.addWidget(self.brand)
+        logos.addStretch(1)
         self.name = QLabel(name)
         self.name.setProperty("cover", "name")
         self.version = QLabel(f"Version {meta.get('version', '')}")
@@ -100,9 +120,10 @@ class CoverWindow(DialogWindow):
         self.caption = QLabel(CAPTION)
         self.caption.setProperty("cover", "caption")
         column = QVBoxLayout()
+        column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(6)
         column.addStretch(1)
-        column.addWidget(logo)
+        column.addLayout(logos)
         column.addSpacing(6)
         column.addWidget(self.name)
         column.addLayout(facts)
@@ -111,7 +132,7 @@ class CoverWindow(DialogWindow):
         return column
 
     def set_content(self, fields: QLayout, buttons: QDialogButtonBox) -> None:
-        self.title_bar = TitleBar(self)
+        self.title_bar = Heading(self)
         self.title_bar.findChild(QFrame, "windowLine").hide()
         self.title_bar.layout().itemAt(0).layout().setContentsMargins(INSIDE, 14, 10, 6)
         font = self.title_bar.title.font()
@@ -127,7 +148,7 @@ class CoverWindow(DialogWindow):
         for page in (self._area.viewport(), self._fields):
             page.setAutoFillBackground(False)
         self._buttons = QHBoxLayout()
-        self._buttons.setContentsMargins(INSIDE, 10, INSIDE, 18)
+        self._buttons.setContentsMargins(INSIDE, 10, INSIDE, 14)
         self._buttons.addWidget(buttons)
         column = QVBoxLayout(self.card)
         column.setContentsMargins(0, 0, 0, 0)
@@ -137,51 +158,79 @@ class CoverWindow(DialogWindow):
         column.addLayout(self._buttons)
         self._mark_primary(buttons)
 
-    # -- storlek ----------------------------------------------------------------------
-    def _needed(self) -> int:
-        """Höjden som alla fält får plats i."""
+    # -- storlek och plats ------------------------------------------------------------
+    def _card_height(self) -> int:
+        """Höjden på kortet när alla fält får plats."""
         inside = CARD - 2
         layout = self._fields.layout()
         fields = layout.totalHeightForWidth(inside) if layout.hasHeightForWidth() else layout.totalSizeHint().height()
-        return (2 * SPACE + 2 + self.title_bar.sizeHint().height() + fields + self._buttons.totalSizeHint().height())
+        return 2 + self.title_bar.sizeHint().height() + fields + self._buttons.totalSizeHint().height()
+
+    def _room(self) -> QRect:
+        """Fönstret fyller kartan, med samma luft till kanterna som QGIS startruta. Syns inte kartan, eller är den för liten
+        för fälten, ligger fönstret mitt på skärmen."""
+        over = self._over()
+        if over is not None and over.isVisible():
+            canvas = QRect(over.mapToGlobal(QPoint(0, 0)), over.size())
+            room = canvas.intersected(over.screen().availableGeometry())
+            for beside, above in ((BESIDE, ABOVE), (AIR, AIR)):  # en liten karta: mindre luft, så att fälten syns
+                inside = room.adjusted(beside, above, -beside, -above)
+                if inside.width() >= CARD + 2 * AIR and inside.height() >= min(LOWEST, self._card_height() + 2 * AIR):
+                    return inside
+        screen = (over or self).screen().availableGeometry()
+        room = QRect(QPoint(0, 0), QSize(min(WIDTH, screen.width()), min(self._card_height() + 2 * SPACE, screen.height())))
+        room.moveCenter(screen.center())
+        return room
 
     def _dress(self) -> None:
-        if self._handles:
-            return
-        self._handles = tuple(_edges(self))
-        room = self.screen().availableGeometry().size()
-        width = min(max(NARROW, int(room.width() * SHARE)), WIDTH, room.width())
-        if width < 900:  # en smal skärm: namnet får plats bredvid kortet
-            self.setStyleSheet(SHEET.replace("36px", "26px"))
-        self.setMinimumSize(min(NARROW, room.width()), min(420, room.height()))
-        height = max(HEIGHT, self._needed())
-        kept = self.remembered_size()
-        if kept is not None:
-            width, height = max(self.minimumWidth(), kept.width()), max(self.minimumHeight(), kept.height())
-        self.resize(min(width, room.width()), min(height, room.height()))
+        self.place()
+
+    def place(self) -> None:
+        room = self._room()
+        self._arrange(room.size())
+        self.setGeometry(room)
+
+    def _arrange(self, size: QSize) -> None:
+        """Kortet med fälten syns alltid. Märkena och namnet ligger bredvid, ovanför i en hög och smal karta, eller göms."""
+        points = 26 if size.width() < 900 else 48 if size.width() >= 1300 else 36
+        if self._points != points:
+            self._points = points
+            self.setStyleSheet(SHEET.replace("36px", f"{points}px"))
+        self.name.ensurePolished()
+        brand, card = self.side.layout().totalMinimumSize(), self._card_height()
+        beside = size.width() >= 3 * SPACE + 12 + brand.width() + CARD
+        stacked = not beside and size.height() >= card + brand.height() + 3 * SPACE
+        self.side.setVisible(beside or stacked)
+        air = SPACE if size.height() >= card + 2 * SPACE else AIR
+        left = SPACE + 12 if beside else max(AIR, (size.width() - CARD) // 2)
+        self._row.setDirection(QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom)
+        self._row.setContentsMargins(left, air, SPACE if beside else left, air)
+        self._row.setSpacing(SPACE if beside or stacked else 0)
+        self.card.setFixedHeight(min(card, size.height() - 2 * air))
+
+    def _follow(self) -> None:
+        if self.isVisible():
+            self.place()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        super().showEvent(event)
+        over = self._over()
+        if over is not None and not self._followed:
+            self._followed = {over, over.window()}  # kartan ändras när en panel öppnas, och flyttas med QGIS fönster
+            for widget in self._followed:
+                widget.installEventFilter(self)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        for widget in self._followed:
+            widget.removeEventFilter(self)
+        self._followed = set()
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt-namn
-        if watched is self._fields and event.type() == QEvent.Type.LayoutRequest and self.isVisible():
-            QTimer.singleShot(0, self._grow)
+        if event.type() == (QEvent.Type.LayoutRequest if watched is self._fields else QEvent.Type.Resize) or (
+                watched is not self._fields and event.type() == QEvent.Type.Move):
+            QTimer.singleShot(0, self._follow)  # till exempel när fälten för databasen visas
         return super().eventFilter(watched, event)
-
-    def _grow(self) -> None:
-        """Fler fält, till exempel för databasen: fönstret växer om de inte får plats, men aldrig utanför skärmen."""
-        if self._needed() <= self.height():
-            return
-        room = self.screen().availableGeometry()
-        self.resize(self.width(), min(self._needed(), room.height()))
-        self.move(self.x(), max(room.top(), min(self.y(), room.bottom() + 1 - self.height())))
-
-    # -- flytta fönstret i kartan -------------------------------------------------------
-    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt-namn
-        self.title_bar.mousePressEvent(event)
-
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        self.title_bar.mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        self.title_bar.mouseReleaseEvent(event)
 
     # -- kartan -------------------------------------------------------------------------
     def paintEvent(self, _event) -> None:  # noqa: N802

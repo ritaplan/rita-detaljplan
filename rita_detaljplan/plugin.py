@@ -94,7 +94,7 @@ class DetaljplanPlugin:
                                  "planmosaik": self.open_mosaic, "ngp_installningar": self.open_settings,
                                  "uppdatera_katalogen": self.update_catalog, "stang_plan": self.close_plan,
                                  "om": self.open_about, "exempellayout": self.create_example_sheet}
-        self.toolbar.groups.button_for(self.toolbar.act_open).set_arrow_menu(
+        self.toolbar.groups.button_for(self.toolbar.act_open).set_whole_menu(
             RecentMenu(self.recent, storage.postgis_connections, self.open_plan_file, self.open_database_manager,
                        self.open_recent, self.toolbar))
         self.toolbar.plan_changed.connect(self.remember_plan)

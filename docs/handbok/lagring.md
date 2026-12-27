@@ -35,9 +35,10 @@ databasen sätts upp, vilka rättigheter som krävs och vad felmeddelandena bety
 
 ## Öppna en plan
 
-Klicka på **Öppna** i verktygsfältet. Finns det databasanslutningar får du välja fil eller databas.
+Klicka på **Öppna** i verktygsfältet. Välj **Öppna fil…** eller **Öppna från databasen…**, som finns när QGIS har en sparad
+databasanslutning.
 
-Pilen bredvid knappen visar också de fem **senaste planerna** du arbetade med. Klicka på en för att öppna den:
+Menyn visar också de fem **senaste planerna** du arbetade med. Klicka på en för att öppna den:
 
 - Är planen redan öppen blir den aktiv.
 - Är kartan tom öppnas projektet som planen låg i, om det är sparat, så att bakgrundskartan kommer med. Annars läggs planen till i

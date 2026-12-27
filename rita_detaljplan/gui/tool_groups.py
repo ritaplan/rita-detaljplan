@@ -38,6 +38,11 @@ class ToolButton(QToolButton):
         self.setMenu(menu)
         self.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
 
+    def set_whole_menu(self, menu: QMenu) -> None:
+        """Hela knappen öppnar menyn, så att den inte behöver letas upp under pilen."""
+        self.setMenu(menu)
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+
     def _choose(self, action: QAction) -> None:
         self._chosen = action
         self._show()

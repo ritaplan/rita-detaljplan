@@ -1881,6 +1881,22 @@ class PluginTests(GuiCase):
                         "den nya planens lager har lagts till")
         self.assertEqual(find_plan_group(QgsProject.instance()).name(), "annan_plan", "den nya planen är den aktiva")
 
+    def test_one_click_on_open_shows_the_menu_with_the_recent_plans(self):
+        from qgis.PyQt.QtCore import QTimer
+        from qgis.PyQt.QtTest import QTest
+        toolbar = self.plugin.toolbar
+        button = toolbar.groups.button_for(toolbar.act_open)
+        seen = []
+
+        def look():
+            seen.append((button.menu().isVisible(), [action.text() for action in button.menu().actions()]))
+            button.menu().close()
+
+        QTimer.singleShot(200, look)
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        self.assertTrue(seen[0][0])
+        self.assertIn("Öppna fil…", seen[0][1])
+
     def test_the_open_plan_is_first_among_the_recent_plans(self):
         from qgis.core import QgsProject
         self.plugin.recent = RecentPlans(f"rita_test/{os.getpid()}")

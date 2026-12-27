@@ -185,7 +185,7 @@ class SteeringTests(WindowCase):
             self.assertTrue(callable(getattr(self.tools, f"_{tool['name']}")))
         plugin = DetaljplanPlugin(self.iface)
         with mock.patch("rita_detaljplan.plugin.PlanToolBar", return_value=mock.MagicMock()) as bar, \
-                mock.patch("rita_detaljplan.plugin.LayoutLegendTool"), mock.patch("rita_detaljplan.plugin.StatusBarHeightGuard"), \
+                mock.patch("rita_detaljplan.plugin.LayoutLegendTool"), mock.patch("rita_detaljplan.plugin.RecentMenu"), mock.patch("rita_detaljplan.plugin.StatusBarHeightGuard"), \
                 mock.patch.object(plugin, "_add_action"), mock.patch.object(plugin, "_brand_menu"), \
                 mock.patch.object(self.iface, "addToolBar", create=True), mock.patch.object(self.iface, "addPluginToMenu", create=True):
             plugin.initGui()

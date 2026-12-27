@@ -106,7 +106,7 @@ Knapparna ligger i grupper, med ett streck mellan. En knapp med en liten pil har
 
 | Grupp | Knappar | Läs mer |
 |---|---|---|
-| **Plan** | **Ny detaljplan**, **Öppna** (under pilen: senaste planer), **Databashanteraren** (under pilen: **Checka ut / Checka in**) och **Planens uppgifter** | [Lagring](lagring.md), [Planens uppgifter](planens-uppgifter.md) |
+| **Plan** | **Ny detaljplan**, **Öppna** (en meny med fil, databas och senaste planer), **Databashanteraren** (under pilen: **Checka ut / Checka in**) och **Planens uppgifter** | [Lagring](lagring.md), [Planens uppgifter](planens-uppgifter.md) |
 | **Redigera** | **Pennan** öppnar planlagren för redigering och byts då mot **disketten**, som avslutar och frågar om ändringarna ska sparas. **Ångra**, **Gör om**, **Markera** och **Avmarkera alla**. | [Rita planen](rita-planen.md) |
 | **Rita** | Planområde, användning, egenskap (under pilen: sekundär egenskap), egenskapslinje, egenskapspunkt, **Fyll användning**, **Fyll egenskap** och hjälplinje (under pilen: hjälpyta, hjälppunkt och **Importera geometrier**) | [Rita planen](rita-planen.md) |
 | **Bestämmelser** | **Tilldela bestämmelser**, **Kopiera bestämmelser** och **Text**, som flyttar en text (under pilen: **Dölj texter**) | [Bestämmelser](bestammelser.md) |

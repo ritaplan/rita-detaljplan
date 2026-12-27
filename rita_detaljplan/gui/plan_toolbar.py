@@ -192,7 +192,7 @@ class PlanToolBar(QToolBar):
         self.act_new = QAction(icon("new.svg"), NEW_TIP, self)
         self.act_new.setToolTip(NEW_TIP)
         self.act_open = QAction(icon("open.svg"), OPEN_TIP, self)
-        self.act_open.setToolTip(OPEN_TIP)
+        self.act_open.setToolTip("Öppna detaljplan: från fil, databas eller en av de senaste planerna")
         self.act_database = QAction(icon("database.svg"), "Databashanteraren", self)
         self.act_database.setToolTip(DATABASE_TIP)
         self.act_checkout = QAction(icon("checkout.svg"), "Checka ut", self)

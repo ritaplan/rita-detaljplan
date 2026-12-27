@@ -86,13 +86,18 @@ class MenuTests(unittest.TestCase):
     def rows(menu):
         return [a for a in menu.actions() if isinstance(a, QWidgetAction) and isinstance(a.defaultWidget(), PlanRow)]
 
-    def test_without_plans_and_connections_there_is_only_open_file(self):
-        self.assertEqual([a.text() for a in self.menu().actions()], ["Öppna fil…"])
+    def test_without_connections_there_is_no_row_for_the_database(self):
+        self.assertEqual([a.text() for a in self.menu().actions() if a.isEnabled() and a.text()], ["Öppna fil…"])
 
     def test_the_commands_open_a_file_and_the_database(self):
         for action in self.menu(["db"]).actions():
             action.trigger()
         self.assertEqual(self.opened, ["fil", "databas"])
+
+    def test_an_empty_list_says_what_will_be_shown_there(self):
+        last = self.menu().actions()[-1]
+        self.assertIn("visas här", last.text())
+        self.assertFalse(last.isEnabled())
 
     def test_a_click_on_a_row_opens_the_plan(self):
         self.plans.add(RecentPlan("Kv. Lärkan", path=str(self.file), kommun="Eskilstuna", status="samråd"))
