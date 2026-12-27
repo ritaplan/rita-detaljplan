@@ -6,9 +6,10 @@ from pathlib import Path
 from qgis.PyQt.QtCore import QByteArray, QSize, Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices, QFont, QPainter, QPixmap
 from qgis.PyQt.QtSvg import QSvgRenderer
-from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout
+from qgis.PyQt.QtWidgets import QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout
 
 from . import theme
+from .dialog_window import DialogWindow
 
 PLUGIN_DIR = Path(__file__).resolve().parent.parent
 LOGO_FILE = PLUGIN_DIR / "icon.svg"
@@ -38,7 +39,7 @@ def logo_pixmap(size: int, scale: float = 2.0) -> QPixmap:
     return pixmap
 
 
-class AboutDialog(QDialog):
+class AboutDialog(DialogWindow):
     def __init__(self, parent=None):
         super().__init__(parent)
         meta = metadata()

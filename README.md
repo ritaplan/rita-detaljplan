@@ -89,7 +89,7 @@ Vill du köra direkt från källkoden, se [Utveckling](docs/utveckling.md).
 4. Rita **användningsområden** som täcker planområdet, och därefter **egenskapsområden** och linjer.
 5. Klicka med **Planbestämmelser**-verktyget på en yta och välj bestämmelser ur katalogen.
 6. Avsluta redigeringen (sparar planen). Klicka på skölden (*Kontrollera planen*), rätta det som är fel och leverera via
-   **Leverans och export** (brickan med en pil uppåt).
+   **Leverans och export** (pilen uppåt).
 7. **Plankartan:** välj *Rita Detaljplan → Skapa exempellayout för plankarta…*, eller öppna en egen layout och klicka
    **Teckenförklaring** i verktygsfältet *Rita Detaljplan*.
 

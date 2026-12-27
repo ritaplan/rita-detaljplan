@@ -8,12 +8,13 @@ from pathlib import Path
 from qgis.core import QgsCoordinateReferenceSystem
 from qgis.gui import QgsFileWidget
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
                                  QRadioButton, QVBoxLayout, QWidget)
 
 from ..core import catalog as cat
 from ..core import geopackage, storage
 from . import theme
+from .cover_window import CoverWindow, crs_name, labelled, side_by_side
 from .kommun_combo import KommunCombo
 
 
@@ -52,25 +53,31 @@ def safe_filename(name: str) -> str:
     return re.sub(r"[^\w\-]+", "_", name.strip(), flags=re.UNICODE).strip("_")
 
 
-class NewPlanDialog(QDialog):
+GAP = 10  # mellan fälten
+
+
+class NewPlanDialog(CoverWindow):
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__("Rita Detaljplan", parent)
         self.setWindowTitle("Ny detaljplan")
-        self.setMinimumWidth(460)
 
         self.kommun = KommunCombo()
         self.kommun.setToolTip("Kommunen planen ligger i. Kommunkoden används som producent vid leverans till NGP.")
         self.planbeteckning = QLineEdit()
         self.planbeteckning.setPlaceholderText("Kommunens beteckning eller ett arbetsnamn")
+        self.planbeteckning.setToolTip("Planens beteckning. Den blir också namnet på projektfilen.")
         self.folder = QgsFileWidget()
+        self.folder.setToolTip("Mappen där projektfilen sparas.")
         self.folder.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
         self.crs = QComboBox()
         for epsg in geopackage.epsg_codes():
-            self.crs.addItem(f"EPSG:{epsg} – {QgsCoordinateReferenceSystem(f'EPSG:{epsg}').description()}", epsg)
+            self.crs.addItem(crs_name(QgsCoordinateReferenceSystem(f"EPSG:{epsg}").description()), epsg)
+            self.crs.setItemData(self.crs.count() - 1, f"EPSG:{epsg}", Qt.ItemDataRole.ToolTipRole)
         self.crs.setCurrentIndex(0)
 
         # -- var planen ska lagras ---------------------------------------------------------
-        self.use_file = QRadioButton("Lokal fil (GeoPackage)")
+        self.use_file = QRadioButton("Lokal fil")
+        self.use_file.setToolTip("Planen sparas som en GeoPackage-fil (.gpkg).")
         self.use_postgis = QRadioButton("PostGIS-databas")
         self.use_file.setChecked(True)
         self.connection = QComboBox()
@@ -96,31 +103,24 @@ class NewPlanDialog(QDialog):
             self.use_postgis.setToolTip("Det finns inga PostgreSQL-anslutningar i QGIS. Lägg till en under "
                                         "Lager → Lägg till lager → Lägg till PostgreSQL-lager → Ny.")
         self.postgis_box = QWidget()
-        postgis_form = QFormLayout(self.postgis_box)
-        postgis_form.setContentsMargins(0, 0, 0, 0)
-        postgis_form.addRow("Anslutning", self.connection)
-        postgis_form.addRow("Schema", self.schema)
-        postgis_form.addRow("Plan-id", self.plan)
+        database = QVBoxLayout(self.postgis_box)
+        database.setContentsMargins(0, 0, 0, 0)
+        database.setSpacing(GAP)
+        database.addLayout(labelled("Anslutning", self.connection))
+        database.addLayout(side_by_side(labelled("Schema", self.schema), labelled("Plan-id", self.plan)))
         self.postgis_box.setVisible(False)
         where = QHBoxLayout()
+        where.setSpacing(18)
         where.addWidget(self.use_file)
         where.addWidget(self.use_postgis)
         where.addStretch(1)
 
-        form = QFormLayout()
-        form.addRow("Kommun", self.kommun)
-        form.addRow("Planbeteckning / filnamn", self.planbeteckning)
-        form.addRow("Lagras i", where)
-        form.addRow("", self.postgis_box)
-        form.addRow("Projektfil i mapp", self.folder)
-        form.addRow("Koordinatsystem", self.crs)
         self.catalog_version = QComboBox()
         fill_catalog_versions(self.catalog_version)
+        self.catalog_version.setItemText(0, "Senaste (rekommenderas)")
         self.catalog_version.setToolTip(CATALOG_VERSION_TIP)
-        form.addRow("Katalogversion", self.catalog_version)
         self.digitising = QCheckBox("Jag digitaliserar en äldre plan")
         self.digitising.setToolTip("Digitaliseringsläge för en äldre plan: motiv till planbestämmelserna krävs inte, och tolkningsbestämmelserna (Boverkets bestämmelser för äldre planer) visas direkt när du tilldelar bestämmelser. Slå av läget innan en ny plan levereras: NGP kräver motiv för planer påbörjade efter 2021.")
-        form.addRow("Digitaliseringsläge", self.digitising)
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Skapa")
@@ -128,9 +128,17 @@ class NewPlanDialog(QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
 
-        layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addWidget(self.buttons)
+        fields = QVBoxLayout()
+        fields.setSpacing(GAP)
+        fields.addLayout(labelled("Kommun", self.kommun))
+        fields.addLayout(labelled("Planbeteckning", self.planbeteckning))
+        fields.addLayout(labelled("Lagras i", where))
+        fields.addWidget(self.postgis_box)
+        fields.addLayout(labelled("Mapp", self.folder))
+        fields.addLayout(side_by_side(labelled("Koordinatsystem", self.crs), labelled("Katalogversion", self.catalog_version)))
+        fields.addWidget(self.digitising)
+        fields.addStretch(1)
+        self.set_content(fields, self.buttons)
 
         self.kommun.currentTextChanged.connect(self._update_ok)
         self.planbeteckning.textChanged.connect(self._update_ok)

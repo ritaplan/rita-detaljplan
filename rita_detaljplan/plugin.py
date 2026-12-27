@@ -10,18 +10,21 @@ from pathlib import Path
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsTask
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QCursor, QIcon
-from qgis.PyQt.QtWidgets import QAction, QApplication, QInputDialog, QMenu, QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QMenu
 
 from .controller import PlanController
 from .core import catalog as cat
 from .core.catalog_store import CatalogError, CatalogService
 from .core import (archive, checkout, example_sheet, example_sheet_layout, importer, legend_layout, mosaic,
-                   storage)
+                   progress, storage)
 from .core import import_ngp as import_ngp_module
+from .core.recent_plans import RecentPlan, RecentPlans
 from .core.project import (activate_plan_group, collapse_plan_group, create_plan_project, create_postgis_plan_project,
                            find_plan_group, load_plan, plan_groups, remove_plan)
+from .gui.dialog_window import InputDialog as QInputDialog, MessageBox as QMessageBox
 from .gui.file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .gui.about_dialog import AboutDialog
+from .gui.icons import icon
 from .gui.import_dialog import ImportDialog
 from .gui.import_report_dialog import ImportReportDialog
 from .gui.archive_dialog import ArchiveDialog, build_archive
@@ -32,12 +35,15 @@ from .gui.layout_legend import LayoutLegendTool
 from .gui.mosaic_dialog import MosaicDialog
 from .gui.plan_info_dialog import PlanInfoDialog
 from .gui.plan_toolbar import PlanToolBar
+from .gui.progress_window import busy
+from .gui.recent_menu import RecentMenu
 from .gui.richtext import plain
 from .gui.database_manager_dialog import DatabaseManagerDialog
 from .gui.settings_dialog import SettingsDialog
 from .gui.statusbar_guard import StatusBarHeightGuard
 
 MENU = "&Rita Detaljplan"
+RECENT_PLANS = "detaljplan_ngp/recent_plans"
 
 
 class Outcome(Enum):
@@ -61,7 +67,6 @@ class OpenResult:
         return self.outcome is not Outcome.ERROR
 TITLE = "Rita Detaljplan"
 BUNDLED_CATALOG = Path(__file__).parent / "data" / "planbestammelsekatalog.json"
-ICONS = Path(__file__).parent / "icons"
 BRAND_ICON = Path(__file__).parent / "icon.svg"
 
 
@@ -75,6 +80,7 @@ class DetaljplanPlugin:
         self.layout_legend: LayoutLegendTool | None = None
         self.statusbar_guard: StatusBarHeightGuard | None = None
         self._tasks: list[QgsTask] = []
+        self.recent = RecentPlans(RECENT_PLANS)  # senaste planer, i menyn under Öppna
 
     # -- livscykel ----------------------------------------------------------------
     def initGui(self):  # noqa: N802 - namnet krävs av QGIS
@@ -88,6 +94,11 @@ class DetaljplanPlugin:
                                  "planmosaik": self.open_mosaic, "ngp_installningar": self.open_settings,
                                  "uppdatera_katalogen": self.update_catalog, "stang_plan": self.close_plan,
                                  "om": self.open_about, "exempellayout": self.create_example_sheet}
+        self.toolbar.groups.button_for(self.toolbar.act_open).set_whole_menu(
+            RecentMenu(self.recent, storage.postgis_connections, self.open_plan_file, self.open_database_manager,
+                       self.open_recent, self.toolbar))
+        self.toolbar.plan_changed.connect(self.remember_plan)
+        QgsProject.instance().projectSaved.connect(self.remember_plan)  # projektfilen öppnas med planen nästa gång
         self.iface.addToolBar(self.toolbar, Qt.ToolBarArea.TopToolBarArea)
         self.toolbar.register_shortcuts()  # verktygen kan få egna genvägar i Inställningar → Kortkommandon
         # det andra verktygsfältet (self.toolbar.bottom_toolbar) läggs till och dockas längst ned av PlanToolBar
@@ -97,13 +108,13 @@ class DetaljplanPlugin:
         # statusraden får inte hoppa en pixel när laddningsstapeln visas: det startar om ritningen i all oändlighet
         self.statusbar_guard = StatusBarHeightGuard.install(self.iface.mainWindow())
 
-        self._add_action("Ny detaljplan…", self.new_plan, QIcon(str(ICONS / "new.svg")))  # samma ikon som i verktygsfältet
-        self._add_action("Öppna detaljplan (GeoPackage)…", self.open_plan)
-        self._add_action("Databashanteraren…", self.open_database_manager, QIcon(str(ICONS / "database.svg")))
-        self._add_action("Importera leverans (JSON)…", self.import_plan)
-        self._add_action("Importera geometrier…", self.import_geometry)
-        self._add_action("Byt aktiv plan…", self.switch_plan)  # flera planer kan vara laddade samtidigt
-        self._add_action("Stäng aktiv plan", self.close_plan)
+        self._add_action("Ny detaljplan…", self.new_plan, icon("new.svg"))  # samma ikon som i verktygsfältet
+        self._add_action("Öppna detaljplan (GeoPackage)…", self.open_plan, icon("open.svg"))
+        self._add_action("Databashanteraren…", self.open_database_manager, icon("database.svg"))
+        self._add_action("Importera leverans (JSON)…", self.import_plan, icon("import_plan.svg"))
+        self._add_action("Importera geometrier…", self.import_geometry, icon("import_geometry.svg"))
+        self._add_action("Byt aktiv plan…", self.switch_plan, icon("switch_plan.svg"))  # flera planer kan vara laddade samtidigt
+        self._add_action("Stäng aktiv plan", self.close_plan, icon("close_plan.svg"))
         self.iface.addPluginToMenu(MENU, self._separator())
         tools = self.toolbar.toggleViewAction()
         # samma åtgärd visas i QGIS lista över verktygsfält: den behåller verktygsfältets namn, Rita Detaljplan
@@ -112,17 +123,22 @@ class DetaljplanPlugin:
         more_tools = self.toolbar.bottom_toolbar.toggleViewAction()
         self.iface.addPluginToMenu(MENU, more_tools)
         self.actions.append(more_tools)
-        self._add_action("Uppdatera planbestämmelsekatalogen…", self.update_catalog)
-        self._add_action("Inställning anslutning NGP…", self.open_settings)
-        self._add_action("Skapa exempellayout för plankarta…", self.create_example_sheet)
+        self._add_action("Uppdatera planbestämmelsekatalogen…", self.update_catalog, icon("refresh.svg"))
+        self._add_action("Inställning anslutning NGP…", self.open_settings, icon("install.svg"))
+        self._add_action("Skapa exempellayout för plankarta…", self.create_example_sheet, icon("layout.svg"))
         self.iface.addPluginToMenu(MENU, self._separator())
-        self._add_action("Skapa arkivpaket…", lambda _checked=False: self.open_archive())
-        self._add_action("Kontrollera arkivpaket…", self.verify_archive)
+        self._add_action("Skapa arkivpaket…", lambda _checked=False: self.open_archive(), icon("archive.svg"))
+        self._add_action("Kontrollera arkivpaket…", self.verify_archive, icon("archive_check.svg"))
         self.iface.addPluginToMenu(MENU, self._separator())
-        self._add_action("Om Rita Detaljplan…", self.open_about)
+        self._add_action("Om Rita Detaljplan…", self.open_about, icon("about.svg"))
         self._brand_menu()
+        self.iface.currentThemeChanged.connect(self.toolbar.theme_changed)
 
     def unload(self):
+        if self.toolbar is not None:
+            QgsProject.instance().projectSaved.disconnect(self.remember_plan)
+        if self.toolbar is not None:
+            self.iface.currentThemeChanged.disconnect(self.toolbar.theme_changed)
         if self.statusbar_guard is not None:
             self.statusbar_guard.release()
             self.statusbar_guard = None
@@ -197,6 +213,7 @@ class DetaljplanPlugin:
             self._warn("Rita planområdet först. Planens uppgifter hör till planområdet.")
             return
         PlanInfoDialog(self.controller, self.iface.mainWindow()).exec()
+        self.remember_plan()  # namnet eller statusen kan vara ändrade
 
     def choose_sheet_format(self, suggested: tuple[str, str]):
         """Frågar efter pappersformat och riktning; ``suggested`` är förvalt. None om man avbryter."""
@@ -241,14 +258,15 @@ class DetaljplanPlugin:
         dialog = ArchiveDialog(self.controller, parent or self.iface.mainWindow())
         if not dialog.exec():
             return None
-        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
-            package = build_archive(self.controller, dialog.options())
+            with busy(parent or self.iface.mainWindow(), "Skapar arkivpaketet", cancellable=True):
+                package = build_archive(self.controller, dialog.options(), progress=progress.report)
+        except progress.Cancelled:
+            self._info("Avbröt arkivpaketet. Inget sparades.")
+            return None
         except archive.ArchiveError as exc:
             self._error(str(exc))
             return None
-        finally:
-            QApplication.restoreOverrideCursor()
         self._info(f"Arkivpaketet {package.folder.name} är skapat med {len(package.records)} filer i "
                    f"{package.folder.parent}.")
         if package.notes:
@@ -435,8 +453,8 @@ class DetaljplanPlugin:
             self.open_plan_file()
             return
         menu = QMenu(self.iface.mainWindow())
-        file_action = menu.addAction(QIcon(str(ICONS / "open.svg")), "Lokal fil (GeoPackage)…")
-        db_action = menu.addAction(QIcon(str(ICONS / "checkout.svg")), "PostGIS-databas…")
+        file_action = menu.addAction(icon("open.svg"), "Lokal fil (GeoPackage)…")
+        db_action = menu.addAction(icon("checkout.svg"), "PostGIS-databas…")
         chosen = menu.exec(QCursor.pos())
         if chosen is file_action:
             self.open_plan_file()
@@ -488,8 +506,11 @@ class DetaljplanPlugin:
         if freeze:
             canvas.freeze(True)
         try:
-            results = [self._open_one_postgis(connection, schema, plan_id, want_checkout)
-                       for connection, schema, plan_id in selections]
+            results = []
+            for connection, schema, plan_id in selections:
+                results.append(self._open_one_postgis(connection, schema, plan_id, want_checkout))
+                if want_checkout and self.toolbar is not None and self.toolbar.checkout.cancelled:
+                    break  # avbröt utcheckningen: hämta inte resten heller
         finally:
             if freeze:
                 canvas.freeze(False)
@@ -503,7 +524,9 @@ class DetaljplanPlugin:
         # är flera planer laddade frågar pennan vilken som ska redigeras.
         try:
             # verktygsraden uppdateras en gång när planen är inläst, inte för varje lager som läggs till
-            with self.toolbar.refresh_suspended() if self.toolbar is not None else nullcontext():
+            with self.toolbar.refresh_suspended() if self.toolbar is not None else nullcontext(), \
+                    busy(self.iface.mainWindow(), "Öppnar planen"):
+                progress.report(f"Läser {plan_id} ur databasen", now=True)
                 load_plan(plan, QgsProject.instance())
             lock = checkout.read_lock(plan)
             protection = checkout.read_protection(plan)
@@ -554,8 +577,10 @@ class DetaljplanPlugin:
 
     def open_plan_file(self):
         path, _ = QFileDialog.getOpenFileName(self.iface.mainWindow(), "Öppna detaljplan", "", "GeoPackage (*.gpkg)")
-        if not path:
-            return
+        if path:
+            self._open_file(path)
+
+    def _open_file(self, path) -> None:
         # läggs till bredvid en ev. tidigare laddad plan och blir den aktiva (se load_plan/activate_plan_group) –
         # är flera planer laddade frågar pennan vilken som ska redigeras.
         try:
@@ -567,6 +592,57 @@ class DetaljplanPlugin:
         if self.controller is not None:
             self.controller.attach()
         self._info(f"Laddade {Path(path).name}")
+
+    # -- senaste planer --------------------------------------------------------------
+    def remember_plan(self) -> None:
+        """Lägger den aktiva planen överst bland de senaste planerna. En utcheckad plan hör till databasen, inte till den
+        lokala kopian."""
+        project = QgsProject.instance()
+        group = find_plan_group(project)
+        source = checkout.group_source(project, group) if group is not None else None
+        if source is None or self.controller is None:
+            return
+        values = self.controller.plan_values()
+        where = {"path": str(source.path)} if source.kind == "geopackage" else {
+            "connection": source.connection_name, "schema": source.schema, "plan_id": source.plan_id}
+        self.recent.add(RecentPlan(name=values["namn"] or group.name() or source.name, kommun=values["kommun"] or "",
+                                   status=values["status"] or "", project=project.fileName(), **where))
+
+    def _loaded_plan(self, source):
+        """Gruppen för en plan som redan är laddad i projektet, eller None."""
+        project = QgsProject.instance()
+        return next((group for group in plan_groups(project) if checkout.group_source(project, group) == source), None)
+
+    def _activate_loaded(self, source) -> bool:
+        group = self._loaded_plan(source)
+        if group is None:
+            return False
+        if group != find_plan_group(QgsProject.instance()):
+            if self.controller.editing:
+                self._warn("Avsluta redigeringen innan du byter plan.")
+                return True
+            self.controller.activate_plan(group)
+        self.toolbar.refresh()
+        self.remember_plan()
+        self._info(f"Planen {group.name()} är öppen och aktiv.")
+        return True
+
+    def open_recent(self, recent: RecentPlan) -> None:
+        """Öppnar en av de senaste planerna. Är den redan laddad blir den aktiv. Är kartan tom öppnas projektet planen låg i,
+        så att bakgrundskartan kommer med. Annars läggs planen till i det öppna projektet."""
+        source = (storage.PostgisStorage(recent.connection, recent.schema, recent.plan_id) if recent.in_database
+                  else storage.GeoPackageStorage(recent.path))
+        if self._activate_loaded(source):
+            return
+        project = QgsProject.instance()
+        if recent.project and not project.mapLayers() and not project.isDirty() and Path(recent.project).is_file():
+            self.iface.addProject(recent.project)
+            if self._activate_loaded(source):
+                return
+        if recent.in_database:
+            self._report_postgis([self._open_one_postgis(recent.connection, recent.schema, recent.plan_id, False)])
+        else:
+            self._open_file(recent.path)
 
     def switch_plan(self):
         """Byter aktiv plan: frågar vilken, om fler än en är laddad (se ``PlanToolBar.switch_plan``). Till

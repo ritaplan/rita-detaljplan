@@ -9,11 +9,12 @@ from typing import Callable, Optional
 
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QCheckBox, QDialogButtonBox, QGroupBox, QHBoxLayout, QLabel,
                                  QLineEdit, QListWidget, QPushButton, QVBoxLayout)
 
 from ..controller import PlanController
 from ..core import archive, export_ngp, geopackage, kommuner
+from .dialog_window import DialogWindow
 from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .about_dialog import metadata
 from .richtext import plain
@@ -101,7 +102,7 @@ def build_archive(controller: PlanController, options: ArchiveOptions, app: Opti
                                      plan=plan_metadata(controller))
 
 
-class ArchiveDialog(QDialog):
+class ArchiveDialog(DialogWindow):
     """Frågar vad som ska med i arkivpaketet och var det ska sparas. ``options()`` ger valen när dialogen accepterats."""
 
     def __init__(self, controller: PlanController, parent=None):
@@ -142,7 +143,6 @@ class ArchiveDialog(QDialog):
 
         self.list = QListWidget()
         self.list.setMinimumHeight(70)
-        self.list.setMaximumHeight(120)
         self.btn_add = QPushButton("Lägg till filer…")
         self.btn_add.clicked.connect(self._add_documents)
         self.btn_remove = QPushButton("Ta bort")

@@ -3,15 +3,16 @@ from __future__ import annotations
 
 from typing import Optional
 
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout,
+from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout,
                                  QWidget)
 
 from ..core import codelists, mosaic, storage
 from . import theme
+from .dialog_window import DialogWindow
 from .richtext import as_text, plain
 
 
-class MosaicDialog(QDialog):
+class MosaicDialog(DialogWindow):
     def __init__(self, parent=None, connections: Optional[dict] = None, connection: Optional[str] = None,
                  schema: Optional[str] = None):
         """``connection`` och ``schema`` är det som redan är valt när dialogen öppnas (om de finns)."""

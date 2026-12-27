@@ -10,7 +10,7 @@ from typing import Callable, Hashable, Optional
 
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QEvent, QRect, QSignalBlocker, QSize, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPalette
+from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPalette
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QStyle,
                                  QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
@@ -19,31 +19,23 @@ from ..core.ai_tools import PlanTools
 from ..core.mcp_server import CHATGPT, CLAUDE, ToolServer
 from ..core.undo import Step, UndoHistory
 from . import theme
+from .dialog_window import MARGINS, TOP, fill, style
+from .icons import icon
 from .richtext import plain
 
 WIDTH, HEIGHT, MARGIN = 340, 340, 14
-TOP, BOTTOM = 60, 62  # plats för QGIS meddelanderad ovanför panelen och verktygsraden i nederkant under den
+BOTTOM = 62  # plats för verktygsraden i nederkant under panelen
 LAMP, SCROLL_WIDTH = 8, 8
 PAD, TIME_WIDTH = 8, 42  # luft runt texten i en rad, och bredden för klockslaget
 CLOCK = Qt.ItemDataRole.UserRole
 BOXED = Qt.ItemDataRole.UserRole + 1  # raden ritas som en inforuta, med kant och ett i
 BOX_INSET, INFO_SIZE = 4, 16
-GREY = "#f5f5f5"  # samma ljusgrå som verktygsfältet i nederkant
-OPACITY = 0.85  # kartan skymtar igenom, men texten går att läsa
 STYLE = """
-#DetaljplanAssistantPanel { background-color: BACKGROUND; border: 1px solid rgba(0, 0, 0, 60); border-radius: 10px; }
-#DetaljplanAssistantPanel QListWidget { border: none; background: transparent; }
-#DetaljplanAssistantPanel QToolButton { border: none; border-radius: 6px; padding: 4px; }
-#DetaljplanAssistantPanel QToolButton::menu-indicator { image: none; }
-#DetaljplanAssistantPanel QToolButton:hover { background-color: rgba(128, 128, 128, 50); }
-#DetaljplanAssistantPanel QToolButton:pressed { background-color: rgba(128, 128, 128, 90); }
-#DetaljplanAssistantPanel QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
-#DetaljplanAssistantPanel QScrollBar::handle:vertical { background: rgba(128, 128, 128, 120); border-radius: 4px; min-height: 24px; }
-#DetaljplanAssistantPanel QScrollBar::add-line:vertical, #DetaljplanAssistantPanel QScrollBar::sub-line:vertical { height: 0; }
-#DetaljplanAssistantPanel QScrollBar::add-page:vertical, #DetaljplanAssistantPanel QScrollBar::sub-page:vertical { background: none; }
-#AssistantLine { background-color: rgba(128, 128, 128, 70); }
-"""
-ICONS = Path(__file__).resolve().parent.parent / "icons"
+#DetaljplanAssistantPanel { background-color: @WINDOW; border: 1px solid @BORDER; border-radius: 8px; }
+#DetaljplanAssistantPanel QListWidget { background-color: @CARD; border: 1px solid @LINE; border-radius: 7px;
+    padding: 4px; }
+#AssistantLine { background-color: @LINE; }
+"""  # läggs till efter dialogernas gemensamma formatmall
 WAITING = "Inte ansluten"
 START_APP = "Starta Claude eller ChatGPT"
 INSTALL_TIP = "Installera kopplingen i Claude eller ChatGPT. Behövs en gång för varje app, och igen när panelen ber om det."
@@ -200,7 +192,7 @@ class AssistantPanel(QFrame):
         self.minimize_button.setToolTip("Minimera panelen till bara stjärnorna. Kopplingen är fortfarande öppen.")
         self.minimize_button.clicked.connect(lambda _checked=False: self.minimize(True))
         self.stars = QLabel()  # samma stjärnor som knappen i verktygsfältet
-        self.stars.setPixmap(QIcon(str(ICONS / "ai.svg")).pixmap(QSize(22, 22)))
+        self.stars.setPixmap(icon("ai.svg").pixmap(QSize(22, 22)))
         title = QLabel("AI-assistent")
         font = title.font()
         font.setBold(True)
@@ -239,16 +231,21 @@ class AssistantPanel(QFrame):
         bottom.addWidget(self.undo_button)
         bottom.addWidget(self.redo_button)
         layout = QVBoxLayout(self)
-        layout.setSpacing(8)
+        layout.setContentsMargins(1, 1, 1, 1)  # innanför kantlinjen
+        layout.setSpacing(0)
+        self._top = top
         layout.addLayout(top)
         self.body = QWidget()  # allt som göms när panelen minimeras
         inner = QVBoxLayout(self.body)
         inner.setContentsMargins(0, 0, 0, 0)
-        inner.setSpacing(8)
-        inner.addWidget(self._line())
-        inner.addWidget(self.log, 1)
-        inner.addWidget(self._line())
-        inner.addLayout(bottom)
+        inner.setSpacing(0)
+        inner.addWidget(self._line())  # rubrikraden skiljs av med ett streck, som i dialogerna
+        content = QVBoxLayout()
+        content.setContentsMargins(MARGINS[0], MARGINS[1], MARGINS[2], 8)
+        content.setSpacing(8)
+        content.addWidget(self.log, 1)
+        content.addLayout(bottom)
+        inner.addLayout(content, 1)
         layout.addWidget(self.body, 1)
         self._hidden_when_small = (title, self.lamp, self.status, self.minimize_button, self.close_button, self.body)
         self.minimize(False)
@@ -280,13 +277,13 @@ class AssistantPanel(QFrame):
         self.minimized = small
         for widget in self._hidden_when_small:
             widget.setVisible(not small)
-        self.layout().setContentsMargins(*((8, 8, 8, 8) if small else (12, 10, 10, 8)))
+        self._top.setContentsMargins(*((8, 8, 8, 8) if small else (MARGINS[0], 9, 8, 7)))
         self._show_tip()
         self.reposition()
 
-    def _app_button(self, icon: str, name: str, tip: str, action: Callable[[str], None]) -> QToolButton:
+    def _app_button(self, icon_name: str, name: str, tip: str, action: Callable[[str], None]) -> QToolButton:
         """En knapp som frågar vilken app det gäller."""
-        button = self._button(icon, name)
+        button = self._button(icon_name, name)
         button.setToolTip(tip)
         menu = QMenu(button)
         for app in (CLAUDE, CHATGPT):
@@ -295,9 +292,9 @@ class AssistantPanel(QFrame):
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         return button
 
-    def _button(self, icon: str, name: str, action: Optional[Callable[[], None]] = None) -> QToolButton:
+    def _button(self, icon_name: str, name: str, action: Optional[Callable[[], None]] = None) -> QToolButton:
         button = QToolButton()
-        button.setIcon(QIcon(str(ICONS / icon)))
+        button.setIcon(icon(icon_name))
         button.setIconSize(QSize(22, 22))
         button.setAccessibleName(name)
         if action is not None:
@@ -509,10 +506,11 @@ class AssistantPanel(QFrame):
         state = self.status.toolTip() or f"{self.status.text()}."
         self.stars.setToolTip(f"{state} Klicka för att visa panelen." if self.minimized else "")
 
+    def follow_theme(self) -> None:
+        self._set_background()
+
     def _set_background(self) -> None:
-        colour = QGuiApplication.palette().color(QPalette.ColorRole.Window) if theme.is_dark() else QColor(GREY)
-        rgba = f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {round(OPACITY * 255)})"
-        self.setStyleSheet(STYLE.replace("BACKGROUND", rgba))
+        self.setStyleSheet(style() + fill(STYLE))
 
     def _set_status(self, text: str, kind: str, detail: str = "") -> None:
         self.status.setText(text)

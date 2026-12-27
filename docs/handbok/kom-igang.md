@@ -44,10 +44,10 @@ bland QGIS menyer för tillägg.
 1. Välj **Rita Detaljplan → Ny detaljplan…** eller klicka på ikonen *Ny detaljplan* i verktygsfältet.
 2. Fyll i dialogen:
    - **Kommun** – välj i listan. Du kan skriva för att söka bland alla 290 kommuner.
-   - **Planbeteckning / filnamn** – används också som namn på filen.
-   - **Lagras i** – *Lokal fil (GeoPackage)* eller *PostGIS-databas*. Välj GeoPackage om du är osäker.
+   - **Planbeteckning** – används också som namn på filen.
+   - **Lagras i** – *Lokal fil* (GeoPackage) eller *PostGIS-databas*. Välj GeoPackage om du är osäker.
      Se [Lagring och databaser](lagring.md).
-   - **Projektfil i mapp** – var QGIS-projektet sparas.
+   - **Mapp** – var QGIS-projektet sparas.
    - **Koordinatsystem** – SWEREF 99.
    - **Katalogversion** – vilken version av Boverkets planbestämmelsekatalog planen ritas med. Välj *Senaste* för en ny
      plan (se nedan).
@@ -98,28 +98,22 @@ Läget gäller bara den planen och sparas i projektet.
 
 Pluginet har två verktygsfält. Knapparna visas som ikoner; håll muspekaren över en ikon för att se vad den gör.
 
-<!-- BILD: verktygsfalt-oversikt.png | Det övre verktygsfältet Rita Detaljplan med numrerade knappar -->
+<!-- BILD: verktygsfalt-oversikt.png | Det övre verktygsfältet Rita Detaljplan med sina grupper -->
 
 ### Det övre verktygsfältet
 
-| Knapp | Vad den gör | Läs mer |
-|---|---|---|
-| Ny detaljplan / Öppna | Skapar eller öppnar en plan. | [Lagring](lagring.md) |
-| **Pennan** – Börja rita planbestämmelser | Öppnar alla planlager för redigering. | [Rita planen](rita-planen.md) |
-| **Disketten** – Avsluta redigering | Avslutar och frågar om ändringarna ska sparas. | [Rita planen](rita-planen.md) |
-| **Ångra** / **Gör om** | Tar tillbaka det senaste du gjorde, i alla lager det ändrade. | [Rita planen](rita-planen.md#ångra) |
-| Ritknappar | Planområde, användning, egenskap, sekundär egenskap, egenskapslinje, egenskapspunkt och hjälplager. | [Rita planen](rita-planen.md) |
-| Importera geometrier | Hämtar geometrier från ett annat lager eller en fil. | [Rita planen](rita-planen.md#importera-geometrier) |
-| Planbestämmelser / Kopiera bestämmelser | Ger ytorna bestämmelser. | [Bestämmelser](bestammelser.md) |
-| Planens uppgifter | Namn, syfte, status, beslut, handlingar och checklista. | [Planens uppgifter](planens-uppgifter.md) |
-| **Skölden** – Kontrollera planen | Granskar planen mot Lantmäteriets regler (NGP), och hittar och rättar små glapp och brytpunkter. Färgen visar den senaste kontrollen. | [Kontrollera planen](kontrollera.md) |
-| Leverans och export | Leverera till NGP, spara som JSON eller skapa arkivpaket. | [Leverera](leverera.md) |
-| Tagga planbeskrivning | Taggar planbeskrivningen i Word. | [Tagga planbeskrivning](tagga-planbeskrivning.md) |
-| Databashanteraren | Öppnar, importerar och exporterar planer i en PostGIS-databas. | [Lagring](lagring.md#importera-och-exportera-planer) |
-| Checka ut / Checka in | För planer i en PostGIS-databas. | [Lagring](lagring.md#checka-ut-och-checka-in) |
+Knapparna ligger i grupper, med ett streck mellan. En knapp med en liten pil har fler verktyg: klicka på pilen för att se dem.
 
-Det övre verktygsfältet har också **Markera**, **Avmarkera alla**, **Text**, **Dölj texter**, **Fyll användning** och
-**Fyll egenskap**.
+| Grupp | Knappar | Läs mer |
+|---|---|---|
+| **Plan** | **Ny detaljplan**, **Öppna** (en meny med fil, databas och senaste planer), **Databashanteraren** (under pilen: **Checka ut / Checka in**) och **Planens uppgifter** | [Lagring](lagring.md), [Planens uppgifter](planens-uppgifter.md) |
+| **Redigera** | **Pennan** öppnar planlagren för redigering och byts då mot **disketten**, som avslutar och frågar om ändringarna ska sparas. **Ångra**, **Gör om**, **Markera** och **Avmarkera alla**. | [Rita planen](rita-planen.md) |
+| **Rita** | Planområde, användning, egenskap (under pilen: sekundär egenskap), egenskapslinje, egenskapspunkt, **Fyll användning**, **Fyll egenskap** och hjälplinje (under pilen: hjälpyta, hjälppunkt och **Importera geometrier**) | [Rita planen](rita-planen.md) |
+| **Bestämmelser** | **Tilldela bestämmelser**, **Kopiera bestämmelser** och **Text**, som flyttar en text (under pilen: **Dölj texter**) | [Bestämmelser](bestammelser.md) |
+| **Leverera** | **Kontrollera planen** (skölden, vars färg visar den senaste kontrollen), **Leverans och export** och **Tagga planbeskrivning** | [Kontrollera planen](kontrollera.md), [Leverera](leverera.md), [Tagga planbeskrivning](tagga-planbeskrivning.md) |
+| **AI** | **AI-assistent** | [AI-assistenten](ai-assistent.md) |
+
+Egenskap och hjälplager visar det verktyg du valde sist.
 
 ### Det flytande verktygsfältet
 
@@ -151,6 +145,11 @@ Ett tryck gör samma sak som ett klick på knappen: ritverktyg och andra växlin
 grå (till exempel för att ingen plan är öppen) gör ingenting. Inga genvägar är förvalda, så inget krockar med QGIS egna
 genvägar eller andra tillägg. Genvägarna sparas i din QGIS-profil. Undvik enkla bokstäver utan Ctrl, Alt eller Skift, som
 också skrivs i formulär och tabeller i QGIS.
+
+## Pluginets fönster
+
+Alla fönster öppnas på samma ställe, mitt över kartan. Flytta ett fönster genom att dra i rubrikraden och ändra storleken
+genom att dra i en kant. Fönstret öppnas lika stort nästa gång.
 
 ## Nästa steg
 

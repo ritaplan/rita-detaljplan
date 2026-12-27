@@ -1,7 +1,5 @@
-"""Verktygsfältet för planarbetet, längst upp i QGIS. Bara ikoner; texten finns i verktygstipsen.
-
-    [ny plan] [öppna] | [börja rita] [avsluta] | [planens uppgifter] | [planområde] [användning] [egenskapsyta]
-    [egenskapslinje] | [tilldela]
+"""Verktygsfältet för planarbetet, längst upp i QGIS: ikoner i namngivna grupper (Plan, Redigera, Rita, Bestämmelser,
+Leverera). Texten finns i verktygstipsen, och verktyg som hör ihop delar knapp (se ``tool_groups``).
 
 Hierarkin styr knapparna: användning kan inte ritas förrän planområdet finns, och egenskap inte förrän en
 användning finns. En avstängd knapp förklarar varför i sitt verktygstips. Läget (planområdets storlek, hur stor
@@ -17,12 +15,11 @@ from typing import Callable, Optional
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsTask
 from qgis.gui import QgsGui, QgsMapToolCapture, QgsRubberBand
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import Qt, QTimer
-from qgis.PyQt.QtGui import QColor, QIcon
-from qgis.PyQt.QtGui import QCursor
-from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QMenu, QMessageBox, QToolBar, QToolButton, QWidget)
+from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QCursor
+from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QMenu, QToolBar, QWidget)
 
-from ..controller import (EDIT_TABLES, HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, PLAN_LAYER, Candidate,
+from ..controller import (EDIT_TABLES, HELPER_AREA, HELPER_LAYER, HELPER_POINT, PLAN_LAYER, Candidate,
                           PlanController)
 from ..core import catalog as cat
 from ..core import checkout as co
@@ -31,8 +28,9 @@ from ..core import ngp_client as ngp
 from ..core.ai_tools import PlanTools
 from ..core.undo import UndoHistory
 from ..core.project import collapse_plan_group, find_plan_group, plan_groups, table_of
+from .dialog_window import MessageBox as QMessageBox
 from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
-from .assign_dialog import AssignDialog
+from .assign_panel import AssignPanel, AssignWindow
 from .assign_tool import AssignTool
 from .assistant_host import AssistantHost
 from .assistant_panel import AssistantPanel
@@ -40,20 +38,22 @@ from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
 from .delivery_dialog import DeliveryDialog
+from .check_panel import dress_panel
 from .check_shield import CheckShield
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
+from .icons import icon
 from .ngp_dialog import ARCHIVE, FILE, NgpDialog, NgpRequest
 from .label_tool import LabelTool
 from .notices import push
 from .plan_check_panel import PlanCheckPanel
 from .select_tool import SelectTool
+from .tool_groups import ToolButton, ToolGroups
 from .topology_panel import TopologyPanel
 from .topology_preview import TopologyPreview
 from .undo_actions import UndoActions
 from .validation_panel import ValidationPanel
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 
 SECONDARY_BUTTON = "egenskap_yta_sekundar"  # ritar i lagret egenskap_yta, men ytorna får sekundär egenskapsgräns
 LAYER_OF = {SECONDARY_BUTTON: "egenskap_yta"}  # knapp -> lager, när de inte är samma
@@ -111,7 +111,8 @@ COPY_TIP = ("Kopiera bestämmelser: klicka på en egenskapsyta (eller egenskapsl
 AI_ON_TIP = "AI-assistent: ansluten. Klicka för att stänga panelen och kopplingen."
 AI_TIP = ("AI-assistent: låter Claude eller ChatGPT läsa och rita i planen. Öppnar en panel som visar vad som görs. Planen går att "
           "nå bara medan panelen är öppen.")
-ASSIGN_TIP = "Planbestämmelser: klicka på en yta för att tilldela den en eller flera bestämmelser."
+ASSIGN_TIP = ("Tilldela bestämmelser: klicka på en yta i kartan för att se och ändra dess "
+              "bestämmelser, och sedan på nästa.")
 HIDE_LABELS_TIP = ("Dölj texterna: stänger tillfälligt av beteckningarna på kartan (E1, e2 …) så att de inte ligger i "
                    "vägen när du ritar. Klicka igen för att visa dem.")
 SHOW_LABELS_TIP = "Texterna är dolda. Klicka för att visa beteckningarna på kartan igen."
@@ -135,16 +136,14 @@ PLANBESKRIVNING_TIP = ("Tagga planbeskrivning: öppnar programmet för att tagga
                        "syfte och motiv på planen.")
 
 
-def icon(name: str) -> QIcon:
-    return QIcon(str(ICONS / name))
-
-
 def _unless_plan(has_plan: bool, reason: str) -> str:
     """Tipset för en avstängd knapp: att ingen plan är öppen går före varje annan orsak."""
     return reason if has_plan else NO_PLAN
 
 
 class PlanToolBar(QToolBar):
+    plan_changed = pyqtSignal()  # en annan plan har blivit aktiv, och dess lager är på plats
+
     def __init__(self, iface, controller: PlanController, catalog_provider: Callable[[], cat.Catalog],
                  on_new: Optional[Callable[[], None]] = None, on_open: Optional[Callable[[], None]] = None,
                  on_info: Optional[Callable[[], None]] = None, parent=None,
@@ -169,6 +168,11 @@ class PlanToolBar(QToolBar):
         self._shortcuts: list[QAction] = []  # se register_shortcuts
         self._shortcut_manager = self._shortcut_parent = None
         self._refresh_pending = False
+        self._shown_plan: Optional[str] = None
+        self._plan_timer = QTimer(self)  # en gång per plan: lagren läggs till ett i taget
+        self._plan_timer.setSingleShot(True)
+        self._plan_timer.setInterval(150)
+        self._plan_timer.timeout.connect(self.plan_changed)
         self._issue_band = QgsRubberBand(iface.mapCanvas(), Qgis.GeometryType.Polygon)  # "Visa i kartan" för en avvikelse
         self._issue_band.setColor(QColor(179, 38, 30))
         self._issue_band.setFillColor(QColor(0, 0, 0, 0))  # bara kontur: planens egna färger ska synas under
@@ -179,55 +183,42 @@ class PlanToolBar(QToolBar):
         self._issue_timer.timeout.connect(self._clear_issue_mark)
         self._topology_preview = TopologyPreview(iface.mapCanvas())  # förslagen i topologikontrollen, före och efter
         self.commands: dict[str, Callable] = {}  # menyns kommandon, för AI-assistenten (se DetaljplanPlugin.initGui)
+        self.assign_panel = self.assign_window = None  # skapas vid första klicket på en yta
+        self._assign_plan: Optional[str] = None  # planen som ytan i fönstret hör till
         self.check_panel = self.check_dock = None  # panelen i nederkant, skapas första gången den öppnas
         self.assistant: Optional[AssistantPanel] = None  # AI-assistenten, skapas första gången den öppnas
-
 
         # ny plan och öppna finns alltid tillgängliga; resten hör till en öppen plan
         self.act_new = QAction(icon("new.svg"), NEW_TIP, self)
         self.act_new.setToolTip(NEW_TIP)
         self.act_open = QAction(icon("open.svg"), OPEN_TIP, self)
-        self.act_open.setToolTip(OPEN_TIP)
+        self.act_open.setToolTip("Öppna detaljplan: från fil, databas eller en av de senaste planerna")
         self.act_database = QAction(icon("database.svg"), "Databashanteraren", self)
         self.act_database.setToolTip(DATABASE_TIP)
-        self.addAction(self.act_new)
-        self.addAction(self.act_open)
-        self.addAction(self.act_database)
         self.act_checkout = QAction(icon("checkout.svg"), "Checka ut", self)
         self.act_checkout.setToolTip(CHECKOUT_TIP)
-        self.addAction(self.act_checkout)
         self.checkout = CheckoutActions(controller, self._report, self, after=self.refresh)
-        self.addSeparator()
 
         self.act_start = QAction(icon("start.svg"), "Börja rita planbestämmelser", self)
         self.act_stop = QAction(icon("stop.svg"), "Avsluta redigering", self)
         self.act_start.setToolTip(START_TIP)
         self.act_stop.setToolTip(STOP_TIP)
-        self.addAction(self.act_start)
-        self.addAction(self.act_stop)
         # reglerna reagerar inte på det som ångras: planen ska bli precis som den var
         self.history = UndoHistory(around=controller.unruled, parent=self)
         self.undo_actions = UndoActions(iface, self.history, self._plan_key, self._report, self)
         self.act_undo, self.act_redo = self.undo_actions.act_undo, self.undo_actions.act_redo
-        self.addAction(self.act_undo)
-        self.addAction(self.act_redo)
         self.history.changed.connect(self._plan_edited)
         self.act_info = QAction(icon("info.svg"), "Planens uppgifter", self)
         self.act_info.setToolTip(INFO_TIP)
-        self.addAction(self.act_info)
         self.act_validate = QAction("Kontrollera planen", self)
         self.act_validate.setToolTip(CHECK_TIP)
         self.shield = CheckShield([self.act_validate])
-        self.addAction(self.act_validate)
         self.act_deliver = QAction(icon("deliver.svg"), "Leverans och export", self)
         self.act_deliver.setToolTip(DELIVER_TIP)
-        self.addAction(self.act_deliver)
         self.act_planbeskrivning = QAction(icon("planbeskrivning.svg"), "Tagga planbeskrivning", self)
         self.act_planbeskrivning.setToolTip(PLANBESKRIVNING_TIP)
-        self.addAction(self.act_planbeskrivning)
         self.planbeskrivning_window = None  # programmets fönster, om det är öppet
         self._tasks: list = []
-        self.addSeparator()
         # markera/avmarkera alla/text: egna verktyg (inte QGIS egna). Samma knappar läggs till både här och i det
         # andra verktygsfältet (se bottom_toolbar-uppsättningen längre ned) – en QAction kan sitta i flera
         # verktygsfält samtidigt, de visar bara samma ikryssade/aktiva läge oavsett vilken av dem man klickar på.
@@ -239,81 +230,52 @@ class PlanToolBar(QToolBar):
         self.act_label = QAction(icon("text.svg"), "Text", self)
         self.act_label.setCheckable(True)
         self.act_label.setToolTip(LABEL_TIP)
-        self.addAction(self.act_select)
-        self.addAction(self.act_deselect)
-        self.addAction(self.act_label)
         self.act_hide_labels = QAction(icon("labels.svg"), "Dölj texter", self)
         self.act_hide_labels.setCheckable(True)
         self.act_hide_labels.setToolTip(HIDE_LABELS_TIP)
         self.act_hide_labels.toggled.connect(self._labels_toggled)
-        self.addAction(self.act_hide_labels)
-        self.addSeparator()
 
         self.draw_group = QActionGroup(self)
         self.draw_group.setExclusive(False)
         self.draw_actions: dict[str, QAction] = {}
 
-        def add_draw_button(table: str, icon_name: str, tip: str, in_toolbar: bool = True):
-            action = QAction(icon(icon_name), HELPER_NAMES.get(table, tip), self)
+        def add_draw_button(table: str, icon_name: str, tip: str):
+            action = QAction(icon(icon_name), HELPER_NAMES.get(table) or SHORTCUT_DRAW_NAMES[table], self)
             action.setCheckable(True)
             action.setToolTip(tip)
             action.setData(tip)
             self.draw_group.addAction(action)
-            if in_toolbar:
-                self.addAction(action)
             self.draw_actions[table] = action
 
         for button in DRAW_BUTTONS:
             add_draw_button(*button)
-        self.addSeparator()
 
         # fyll användning/egenskap: egna verktyg (inte QGIS egna). Samma knappar läggs till både här och i det
         # andra verktygsfältet (se bottom_toolbar-uppsättningen längre ned), som markera/avmarkera/text ovan.
-        self.act_fill_use = QAction(icon("fill_use.svg"), FILL_USE_TIP, self)
+        self.act_fill_use = QAction(icon("fill_use.svg"), "Fyll användning", self)
         self.act_fill_use.setCheckable(True)
         self.act_fill_use.setToolTip(FILL_USE_TIP)
-        self.act_fill_property = QAction(icon("fill_property.svg"), FILL_PROPERTY_TIP, self)
+        self.act_fill_property = QAction(icon("fill_property.svg"), "Fyll egenskap", self)
         self.act_fill_property.setCheckable(True)
         self.act_fill_property.setToolTip(FILL_PROPERTY_TIP)
-        self.addAction(self.act_fill_use)
-        self.addAction(self.act_fill_property)
-        add_draw_button(*HELPER_BUTTON)
-        # rullgardin från samma knapp: hjälplinje är alltid första valet, sedan hjälpyta och hjälppunkt
-        self._helper_menu = QMenu(self)
-        self._helper_menu.addAction(self.draw_actions[HELPER_LAYER])
-        for button in HELPER_MORE_BUTTONS:
-            add_draw_button(*button, in_toolbar=False)
-            self._helper_menu.addAction(self.draw_actions[button[0]])
-        self._helper_button = self.widgetForAction(self.draw_actions[HELPER_LAYER])
-        if isinstance(self._helper_button, QToolButton):
-            self._helper_button.setMenu(self._helper_menu)
-            self._helper_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-            # knappen visar (och ritar med) det senast valda hjälpobjektet: ikonen byts till yta eller punkt
-            for table in HELPER_TABLES:
-                action = self.draw_actions[table]
-                action.triggered.connect(lambda _checked=False, a=action: self._helper_button.setDefaultAction(a))
+        for button in (HELPER_BUTTON, *HELPER_MORE_BUTTONS):
+            add_draw_button(*button)
         self.act_import = QAction(icon("import_geometry.svg"), "Importera geometrier", self)
         self.act_import.setToolTip(IMPORT_TIP)
-        self.addAction(self.act_import)
-        self.addSeparator()
 
-        self.act_assign = QAction(icon("assign.svg"), "Planbestämmelser", self)
+        self.act_assign = QAction(icon("assign.svg"), "Tilldela bestämmelser", self)
         self.act_assign.setCheckable(True)
         self.act_assign.setToolTip(ASSIGN_TIP)
-        self.addAction(self.act_assign)
         self.act_copy = QAction(icon("copy.svg"), "Kopiera bestämmelser", self)
         self.act_copy.setCheckable(True)
         self.act_copy.setToolTip(COPY_TIP)
-        self.addAction(self.act_copy)
-        self.addSeparator()
 
         self._ai_connected = False
         self.act_ai = QAction(icon("ai.svg"), "AI-assistent", self)
         self.act_ai.setToolTip(AI_TIP)
-        self.addAction(self.act_ai)
+        self._build_groups()
 
-        self.assign_tool = AssignTool(iface.mapCanvas(), controller, self.open_assign_dialog, self._report,
-                                      on_done=self._deactivate_assign)
+        self.assign_tool = AssignTool(iface.mapCanvas(), controller, self.open_assign_window, self._report)
         self.copy_tool = CopyTool(iface.mapCanvas(), controller, self.choose_candidate, self._report)
         self.fill_tool = FillTool(iface.mapCanvas(), controller, controller.fill_property, self._report,
                                   on_done=self._deactivate_fill)
@@ -423,6 +385,24 @@ class PlanToolBar(QToolBar):
         self.destroyed.connect(_cleanup_bottom_toolbar)
 
         self.refresh()
+
+    def _build_groups(self) -> None:
+        """Knapparna i den ordning man arbetar. Allt som ritar samma sorts objekt delar en knapp, som visar det man valde sist."""
+        draw = self.draw_actions
+        properties = [draw["egenskap_yta"], draw[SECONDARY_BUTTON]]
+        fills = [self.act_fill_use, self.act_fill_property]
+        helpers = [draw[table] for table in (HELPER_LAYER, HELPER_AREA, HELPER_POINT)]
+        self.groups = ToolGroups(self)
+        self.groups.add("Plan", self.act_new, self.act_open, ToolButton([self.act_database, self.act_checkout]),
+                        self.act_info)
+        self.groups.add("Redigera", ToolButton([self.act_start, self.act_stop], menu=False), self.act_undo, self.act_redo,
+                        self.act_select, self.act_deselect)
+        self.groups.add("Rita", draw[PLAN_LAYER], draw[cat.USE_LAYER], ToolButton(properties, sticky=properties),
+                        draw["egenskap_linje"], draw["egenskap_punkt"], *fills,
+                        ToolButton([*helpers, self.act_import], sticky=helpers))
+        self.groups.add("Bestämmelser", self.act_assign, self.act_copy, ToolButton([self.act_label, self.act_hide_labels]))
+        self.groups.add("Leverera", self.act_validate, self.act_deliver, self.act_planbeskrivning)
+        self.groups.add("AI", self.act_ai)
 
     # -- ångra -------------------------------------------------------------------------
     def _plan_key(self) -> Optional[str]:
@@ -551,6 +531,9 @@ class PlanToolBar(QToolBar):
         self._refresh_assign_actions(has_plan, editing, has_use=bool(light and editing and light.has_use))
         self._show_status(self._cached_status_text(where) if has_plan else "")
         self._update_bottom_toolbar_visibility()
+        if self._plan_key() != self._shown_plan:
+            self._shown_plan = self._plan_key()
+            self._plan_timer.start()
 
     def _refresh_icon_size(self) -> None:
         """QGIS ikonstorlek läses om varje gång: direkt efter en omstart av QGIS kunde den vara för liten när
@@ -629,6 +612,7 @@ class PlanToolBar(QToolBar):
         self.act_assign.setEnabled(assign_ok)
         self.act_assign.setToolTip(assign_reason)
         self._release_if_unusable(self.act_assign, assign_ok)
+        self._sync_assign_window(assign_ok)
         copy_ok = assign_ok and has_use  # att kopiera bestämmelser kräver färdiga planobjekt, inte bara hjälpobjekt
         self.act_ai.setEnabled(has_plan)
         self._show_ai()
@@ -901,8 +885,10 @@ class PlanToolBar(QToolBar):
                 break
 
     def toggle_assign(self, checked: bool):
+        """Knappen slår på verktyget. Fönstret öppnas när man klickar på en yta och stängs när man klickar på knappen igen."""
         if not checked:
             self._unset_assign_tool()
+            self._close_assign_window()
             return
         for action in self.draw_actions.values():
             action.setChecked(False)
@@ -1028,6 +1014,24 @@ class PlanToolBar(QToolBar):
     def _show_ai(self) -> None:
         self.act_ai.setToolTip(AI_ON_TIP if self._ai_connected else AI_TIP if self.act_ai.isEnabled() else NO_PLAN)
 
+    def theme_changed(self, *_) -> None:
+        """QGIS har bytt tema: färgerna följer med utan omstart."""
+        self.bottom_toolbar.follow_theme()
+        if self.assistant is not None:
+            self.assistant.follow_theme()
+        if self.check_panel is not None:
+            dress_panel(self.check_panel)
+        self._drop_assign_window()
+
+    def _drop_assign_window(self) -> None:
+        """Fönstret byggs på nytt nästa gång det behövs."""
+        window, self.assign_window = self.assign_window, None
+        if window is not None:
+            window.hide()
+            window.deleteLater()
+        self.assign_panel = None
+        self.assign_tool.clear_highlight()
+
     def close_assistant(self) -> None:
         """Tar bort panelen när pluginet stängs av (den hör till kartduken, inte till verktygsfältet)."""
         if self.assistant is not None:
@@ -1036,11 +1040,16 @@ class PlanToolBar(QToolBar):
             self.assistant = None
             self._ai_changed(False)
 
+    def panels(self) -> list:
+        """Pluginets paneler i QGIS huvudfönster."""
+        return [self.check_dock] if self.check_dock is not None else []
+
     def close_panel(self) -> None:
-        """Tar bort panelen när pluginet stängs av (den hör till huvudfönstret, inte till verktygsfältet)."""
+        """Tar bort panelen och fönstret när pluginet stängs av (de hör till huvudfönstret, inte till verktygsfältet)."""
         self._topology_preview.clear()
         remove_panel(self.iface, self.check_dock)
         self.check_panel = self.check_dock = None
+        self._drop_assign_window()
 
     def _show_item(self, item):
         """Markerar och zoomar till ytan ett förslag (``Change``) eller en avvikelse (``Issue``) gäller."""
@@ -1240,11 +1249,55 @@ class PlanToolBar(QToolBar):
         self._uncheck_label()
         self.iface.mapCanvas().setMapTool(self.fill_tool)
 
-    def open_assign_dialog(self, candidates: list[Candidate], tool: AssignTool):
-        """Öppnar dialogen för ytorna under klicket och markerar den valda ytan i kartan medan den är öppen."""
-        dialog = AssignDialog(self.controller, self.catalog_provider, candidates, tool.highlight,
-                              self.iface.mainWindow())
-        dialog.exec()
+    # -- fönstret Tilldela bestämmelser --------------------------------------------------
+    def open_assign_window(self, candidates: list[Candidate], _tool: Optional[AssignTool] = None) -> None:
+        """Visar ytorna under klicket i fönstret, som markerar den valda ytan i kartan."""
+        if self.assign_window is None:
+            self.assign_panel = AssignPanel(self.controller, self.catalog_provider, (), self.assign_tool.highlight,
+                                            on_pick=self._pick_area)
+            self.assign_window = AssignWindow(self.assign_panel, self.iface.mapCanvas(), self.iface.mainWindow())
+            self.assign_window.shown.connect(self._assign_window_shown)
+        self._assign_plan = self._plan_key()
+        self.assign_panel.set_candidates(candidates)
+        self.assign_panel.set_picking(self.iface.mapCanvas().mapTool() is self.assign_tool)
+        self.assign_window.show()
+        self.assign_window.fit()
+
+    def _pick_area(self) -> None:
+        self.act_assign.setChecked(True)
+        self.toggle_assign(True)
+
+    def _assign_window_shown(self, visible: bool) -> None:
+        """Markeringen i kartan syns bara medan fönstret gör det. Verktyget är på, så att nästa klick öppnar fönstret igen."""
+        if self.assign_window is not None and not visible:
+            self.assign_tool.clear_highlight()
+            if self.assign_window.isHidden():  # inte när QGIS bara har minimerats
+                self.assign_panel.set_candidates([])
+
+    def _close_assign_window(self) -> None:
+        if self.assign_window is not None:
+            self.assign_window.hide()
+
+    def _sync_assign_window(self, usable: bool) -> None:
+        """Fönstret följer planen. Det stängs när det inte längre går att tilldela, t.ex. när redigeringen avslutas eller
+        ytan tas bort."""
+        if self.assign_window is None or self.assign_window.isHidden():
+            return
+        if usable and self._assign_plan == self._plan_key():
+            self.assign_panel.sync()
+            if self.assign_panel.candidates:
+                return
+        self._close_assign_window()
+
+    def _follow_tool(self, tool) -> None:
+        """Fönstret visar om det går att klicka på ytor. Det stängs när man börjar rita eller använder ett annat av
+        pluginets verktyg, så att det inte ligger i vägen, men ligger kvar när man bara flyttar kartan."""
+        if self.assign_window is None or self.assign_window.isHidden():
+            return
+        self.assign_panel.set_picking(tool is self.assign_tool)
+        others = (self.copy_tool, self.fill_tool, self.fill_use_tool, self.select_tool, self.label_tool)
+        if tool in others or isinstance(tool, QgsMapToolCapture):
+            self._close_assign_window()
 
     # -- verktygsbyten ----------------------------------------------------------------
     def _unset_assign_tool(self):
@@ -1270,12 +1323,6 @@ class PlanToolBar(QToolBar):
     def _uncheck_fill_use(self):
         if self.act_fill_use.isChecked():
             self.act_fill_use.setChecked(False)
-
-    def _deactivate_assign(self):
-        """Stänger av tilldelningsverktyget: körs när det använts en gång, så man inte behöver göra det för hand."""
-        self._uncheck_assign()
-        self._uncheck_copy()
-        self._unset_assign_tool()
 
     def _deactivate_fill(self):
         self._uncheck_fill()
@@ -1324,6 +1371,7 @@ class PlanToolBar(QToolBar):
 
     def _on_tool_set(self, tool, _previous=None):
         """När användaren väljer något annat verktyg släpps våra knappar."""
+        self._follow_tool(tool)
         if isinstance(tool, QgsMapToolCapture):
             # enable() (se _enable_cad) "fäster" bara på riktigt när ett ritverktyg faktiskt är aktivt – att bara
             # slå på det när redigeringen startar (innan något ritverktyg valts) räckte inte i praktiken.

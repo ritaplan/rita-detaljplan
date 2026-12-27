@@ -399,15 +399,15 @@ class QgisProjectTests(unittest.TestCase):
         self.assertNotIn("hjalplinje", [r[1] for r in model.RELATIONS], "hör inte till planen")
         self.assertEqual(helper.editFormConfig().suppress(), QgsEditFormConfig.FeatureFormSuppress.SuppressOn)
 
-    def test_helper_lines_are_drawn_solid_cyan_with_some_transparency(self):
+    def test_helper_lines_are_drawn_solid_in_the_colour_of_their_icon(self):
         gpkg, _ = create_plan_project(self.dir, "dp_hjalp_stil", "Eskilstuna", "0484", 3006)
         project = QgsProject()
         layers = load_plan(gpkg, project)
         symbol = layers["hjalplinje"].renderer().symbol()
         line = symbol.symbolLayer(0)
         self.assertEqual(line.penStyle(), Qt.PenStyle.SolidLine)
-        self.assertEqual(line.color().name(), "#00ffff")
-        self.assertAlmostEqual(symbol.opacity(), 0.7)
+        self.assertEqual(line.color().name(), "#0097a7")
+        self.assertEqual(symbol.opacity(), 1, "annars blir färgen en annan än ikonens")
 
     def test_a_schema_3_plan_is_upgraded_with_helper_lines(self):
         import sqlite3

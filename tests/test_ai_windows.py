@@ -76,6 +76,7 @@ class WindowCase(AiCase):
         super().setUp()
         self.channel = f"rita-test-{uuid.uuid4().hex[:12]}"
         self.server = ToolServer(self.tools, self.channel)
+        self.addCleanup(self.toolbar.close_panel)
         self.addCleanup(self.server.close)
         self.assertEqual(self.server.open(), "")
         self.addCleanup(file_choice.answer, "")
@@ -174,8 +175,6 @@ class SteeringTests(WindowCase):
             adding = [line.split(" | ")[0] for line in text.splitlines() if line.endswith("| knapp | Lägg till")]
             text, failed = yield "styr_fonster", {"tryck": adding[-1]}
             self.assertFalse(failed, text)
-            text, failed = yield "styr_fonster", {"tryck": number(text, "Klar")}
-            self.assertFalse(failed, text)
 
         self.talk(script())
         self.assertEqual(len(self.controller.rows_of("anvandning_yta", self.left.id())), 1)
@@ -186,7 +185,7 @@ class SteeringTests(WindowCase):
             self.assertTrue(callable(getattr(self.tools, f"_{tool['name']}")))
         plugin = DetaljplanPlugin(self.iface)
         with mock.patch("rita_detaljplan.plugin.PlanToolBar", return_value=mock.MagicMock()) as bar, \
-                mock.patch("rita_detaljplan.plugin.LayoutLegendTool"), mock.patch("rita_detaljplan.plugin.StatusBarHeightGuard"), \
+                mock.patch("rita_detaljplan.plugin.LayoutLegendTool"), mock.patch("rita_detaljplan.plugin.RecentMenu"), mock.patch("rita_detaljplan.plugin.StatusBarHeightGuard"), \
                 mock.patch.object(plugin, "_add_action"), mock.patch.object(plugin, "_brand_menu"), \
                 mock.patch.object(self.iface, "addToolBar", create=True), mock.patch.object(self.iface, "addPluginToMenu", create=True):
             plugin.initGui()

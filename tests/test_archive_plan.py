@@ -357,7 +357,9 @@ class NgpArchiveWiringTests(ArchivePlanCase):
         self.addCleanup(plugin.unload)
         package = archive.Package(self.out / "p", self.out / "p" / "metadata" / "PREMIS.xml",
                                   [archive.Record("1", "a", "a.pdf", 1, "x", "PDF", None, "Q", None, "t", False)])
-        parent = object()
+        from qgis.PyQt.QtWidgets import QWidget
+        parent = QWidget()
+        self.addCleanup(parent.deleteLater)
         with mock.patch("rita_detaljplan.plugin.ArchiveDialog") as dialog_cls, \
                 mock.patch("rita_detaljplan.plugin.build_archive", return_value=package):
             dialog_cls.return_value.exec.return_value = True

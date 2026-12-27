@@ -37,9 +37,23 @@ class PlanCheckPanelTests(GuiCase):
         return [i.code for i in self.panel.validation.issues]
 
     def test_both_checks_are_boxes_in_the_same_panel_with_one_button(self):
-        self.assertEqual([self.panel.splitter.widget(i).title() for i in range(2)], ["NGP-kontroll", "Topologikontroll"])
+        boxes = [self.panel.splitter.widget(i) for i in range(2)]
+        self.assertEqual([box.top_row.itemAt(0).widget().text() for box in boxes], ["NGP-kontroll", "Topologikontroll"])
         self.assertTrue(self.panel.validation.btn_again.isHidden())
-        self.assertEqual([a.text() for a in self.toolbar.actions() if "ontroll" in a.text()], ["Kontrollera planen"])
+        self.assertEqual([a.text() for a in self.toolbar.groups.tools if "ontroll" in a.text()], ["Kontrollera planen"])
+
+    def test_the_lists_are_equally_high_and_the_filters_end_where_the_list_ends(self):
+        self.panel.resize(1500, 220)
+        pump(.1)
+        boxes = (self.panel.validation, self.panel.topology)
+        tops, bottoms = ([box.list.mapTo(self.panel, point(box.list.rect())).y() for box in boxes]
+                         for point in (lambda r: r.topLeft(), lambda r: r.bottomLeft()))
+        self.assertEqual(tops[0], tops[1])
+        self.assertEqual(bottoms[0], bottoms[1])
+        for box in boxes:
+            last = list(box.filters.values())[-1]
+            self.assertLessEqual(last.geometry().right(), box.list.geometry().right())
+        self.assertFalse(self.panel.btn_again.icon().isNull())
 
     def test_the_boxes_lie_under_each_other_when_the_panel_is_moved_to_the_side(self):
         self.toolbar.check_dock.dockLocationChanged.emit(Qt.DockWidgetArea.RightDockWidgetArea)

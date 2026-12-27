@@ -15,6 +15,14 @@
   "fingerprint": "b155df861c611106",
   "lines": 224
  },
+ "core/progress.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "core/recent_plans.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "core/schemakontroll.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
@@ -35,11 +43,23 @@
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
+ "gui/cover_window.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/delivery_dialog.py": {
   "fingerprint": "6e6f9f7aa0d9c3d5",
   "lines": 3
  },
+ "gui/dialog_window.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/dock.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/icons.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
@@ -55,11 +75,27 @@
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },
+ "gui/progress_window.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/recent_menu.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/settings_dialog.py": {
   "fingerprint": "a86a303b85ba2d94",
   "lines": 153
  },
+ "gui/side_tabs.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
  "gui/theme.py": {
+  "fingerprint": "e3b0c44298fc1c14",
+  "lines": 0
+ },
+ "gui/tool_groups.py": {
   "fingerprint": "e3b0c44298fc1c14",
   "lines": 0
  },

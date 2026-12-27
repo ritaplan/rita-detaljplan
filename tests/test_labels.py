@@ -992,7 +992,7 @@ class ToolBarLabelTests(GuiCase):
 
     def test_the_icon_is_valid_svg(self):
         import xml.etree.ElementTree as ET
-        from rita_detaljplan.gui.plan_toolbar import ICONS
+        from rita_detaljplan.gui.icons import ICONS
         self.assertTrue(ET.parse(ICONS / "text.svg").getroot().tag.endswith("svg"))
 
 

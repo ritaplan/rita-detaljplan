@@ -1,4 +1,4 @@
-"""Bestämmelsens höjd (underkant och överkant i meter, RH2000): knappen Höjd… i tilldelningsdialogen (``AssignDialog``).
+"""Bestämmelsens höjd (underkant och överkant i meter, RH2000): knappen Höjd… i panelen Tilldela bestämmelser (``AssignPanel``).
 
 Ingen höjd: bestämmelsen gäller obegränsat i höjdled (som en vanlig yta). En höjd: den gäller inte under (underkant)
 eller över (överkant) höjden. Båda: en kropp. Det som levereras till NGP följer av det, se ``core.vertical``."""
@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
-    QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -17,6 +16,7 @@ from qgis.PyQt.QtWidgets import (
 from ..controller import PlanController
 from ..core import assignments, vertical
 from . import theme
+from .dialog_window import DialogWindow
 
 _MAX = 9000.0  # m: ryms med marginal av allt i Sverige, uppåt och nedåt
 
@@ -32,7 +32,7 @@ class _Height(QDoubleSpinBox):
         self.setSingleStep(0.5)
 
 
-class HeightDialog(QDialog):
+class HeightDialog(DialogWindow):
     def __init__(self, row_fid: int, controller: PlanController, parent=None):
         super().__init__(parent)
         self.row_fid = row_fid

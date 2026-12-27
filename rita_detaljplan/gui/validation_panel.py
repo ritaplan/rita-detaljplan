@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QMessageBox, QPushButton
+from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core import validation
 from ..core.assignments import AssignmentError
 from ..core.validation import ERROR, INFO, WARNING, WRONG_FORM_KIND, Issue
 from ..core.variants import Swap
 from .check_panel import CheckPanel
+from .dialog_window import MessageBox as QMessageBox
 
 MARKS = {ERROR: "✘", WARNING: "▲", INFO: "•"}
 COLORS = {ERROR: "error", WARNING: "warning", INFO: "muted"}

@@ -2,18 +2,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
-from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout
+from qgis.PyQt.QtWidgets import QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout
 
 from ..core import storage
 from ..core.plan_overview import PlanRow
 from . import theme
 from .database_target import DatabaseTarget
+from .dialog_window import DialogWindow
+from .icons import icon
 from .richtext import plain
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 
 
 @dataclass(frozen=True)
@@ -23,7 +22,7 @@ class CopyValues:
     plan_ids: list  # en per vald plan, i samma ordning
 
 
-class CopyPlanDialog(QDialog):
+class CopyPlanDialog(DialogWindow):
     """En vald plan kan få ett nytt plan-id. Flera valda planer behåller sina plan-id och måste därför kopieras till en annan
     databas eller ett annat schema."""
 
@@ -48,9 +47,9 @@ class CopyPlanDialog(QDialog):
         if len(rows) == 1:
             form.addRow("Nytt plan-id", self.plan_id)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self.setWindowIcon(QIcon(str(ICONS / "duplicate.svg")))
+        self.setWindowIcon(icon("duplicate.svg"))
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Kopiera")
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setIcon(QIcon(str(ICONS / "duplicate.svg")))
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setIcon(icon("duplicate.svg"))
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Avbryt")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)

@@ -9,7 +9,6 @@ from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QDialog,
     QDialogButtonBox,
     QFormLayout,
     QGroupBox,
@@ -31,6 +30,7 @@ from ..core import catalog as cat
 from ..core import codelists as cl
 from ..core import model, rows
 from . import theme
+from .dialog_window import DialogWindow
 from .richtext import as_text, esc, plain
 from .variable_form import LABEL_PLACEHOLDER, LABEL_TIP
 
@@ -40,7 +40,7 @@ DEVIATION_TEXT = ("Formuleringen avviker från Boverkets katalog. NGP ger en var
                   "och bestämmelsen blir inte sökbar nationellt.")
 
 
-class BestammelseDialog(QDialog):
+class BestammelseDialog(DialogWindow):
     def __init__(self, catalog: cat.Catalog, layer: Optional[str] = None,
                  entry: Optional[cat.CatalogEntry] = None, values: Optional[list[bm.VariableValue]] = None,
                  formulation: Optional[str] = None, parent=None, label: Optional[str] = None):

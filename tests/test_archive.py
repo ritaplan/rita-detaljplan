@@ -146,6 +146,18 @@ class PackageTests(ArchiveCase):
         with self.assertRaisesRegex(archive.ArchiveError, "Mappen finns inte"):
             archive.build_package(self.out / "nej", "x", self.items(), APP)
 
+    def test_a_cancelled_package_leaves_no_folder_and_is_not_reported_as_an_error(self):
+        class Stopped(Exception):
+            cancelled = True
+
+        def say(text):
+            if any(self.out.iterdir()):  # mitt i kopieringen
+                raise Stopped()
+
+        with self.assertRaises(Stopped):
+            archive.build_package(self.out, "x", self.items(), APP, progress=say)
+        self.assertEqual(list(self.out.iterdir()), [])
+
     def test_a_failure_halfway_leaves_no_half_finished_folder(self):
         real, calls = archive.shutil.copy2, []
 

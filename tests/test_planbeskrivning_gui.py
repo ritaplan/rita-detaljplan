@@ -73,6 +73,14 @@ class GuiTest(unittest.TestCase):
                    if image.pixelColor(x, y).alpha() > 200}
         self.assertIn("#0e6a5b", colours, "ikonens gröna etikett syns i logotypen")
 
+    def test_the_window_opens_in_a_dark_theme(self):
+        from unittest import mock
+
+        from rita_detaljplan.planbeskrivning.pbapp import main, theme
+        with mock.patch.object(theme, "is_dark", return_value=True):
+            self.assertFalse(main.logo_pixmap().isNull())
+            main.MainWindow(self.window.session).close()
+
     def process_events(self):
         for _ in range(3):
             self.app.processEvents()

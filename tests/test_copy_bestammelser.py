@@ -14,7 +14,8 @@ if HAVE_QGIS:
     from rita_detaljplan.core import assignments, rows
     from rita_detaljplan.core.assignments import AssignmentError
     from rita_detaljplan.gui.copy_tool import CopyTool, summary
-    from rita_detaljplan.gui.plan_toolbar import ICONS, PlanToolBar
+    from rita_detaljplan.gui.icons import ICONS
+    from rita_detaljplan.gui.plan_toolbar import PlanToolBar
     from test_toolbar import GuiCase
 else:  # pragma: no cover
     GuiCase = unittest.TestCase
@@ -208,7 +209,7 @@ class CopyButtonTests(CopyCase):
         self.assertTrue(ET.parse(ICONS / "copy.svg").getroot().tag.endswith("svg"))
 
     def test_it_sits_next_to_the_assign_button_and_is_available_when_assigning_is(self):
-        actions = self.toolbar.actions()
+        actions = self.toolbar.groups.tools
         self.assertEqual(actions.index(self.toolbar.act_copy), actions.index(self.toolbar.act_assign) + 1)
         self.assertTrue(self.toolbar.act_assign.isEnabled())
         self.assertTrue(self.toolbar.act_copy.isEnabled())

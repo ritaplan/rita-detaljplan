@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from cancel import CancelAt  # noqa: E402
 from plan_case import HAVE_QGIS, pump  # noqa: E402
 
 if HAVE_QGIS:
@@ -21,6 +22,7 @@ if HAVE_QGIS:
     from qgis.PyQt.QtCore import QDate, QDateTime
     from rita_detaljplan.core import checkout as co
     from rita_detaljplan.core import geopackage, model, storage
+    from rita_detaljplan.core import progress
     from rita_detaljplan.core.project import DB_SCOPE, find_layer, load_plan
     from rita_detaljplan.gui.checkout_actions import CANCEL, CHECK_IN, DISCARD, CheckoutActions
     from test_export import ExportCase
@@ -393,6 +395,20 @@ class CheckOutTests(CheckoutCase):
                 co.check_out(self.project, self.copies)
         self.assertEqual(list(self.copies.glob("*")), [])
 
+    def test_cancelling_the_download_releases_the_lock_and_removes_the_copy(self):
+        with progress.listen(CancelAt("Hämtar Egenskap")), self.assertRaises(progress.Cancelled):
+            co.check_out(self.project, self.copies)
+        self.assertIsNone(co.read_lock(self.plan))
+        self.assertEqual(co.state(self.project), co.DATABASE)
+        self.assertEqual(list(self.copies.glob("*")), [])
+        co.check_out(self.project, self.copies)  # går att göra om
+        self.assertEqual(co.state(self.project), co.LOCAL)
+
+    def test_the_layers_change_place_even_if_the_user_cancels_then(self):
+        with progress.listen(CancelAt("Byter plats")):
+            co.check_out(self.project, self.copies)
+        self.assertEqual(co.state(self.project), co.LOCAL)
+
     def test_a_plan_in_a_file_and_an_edit_session_in_progress_refuse_checkout(self):
         with mock.patch.object(co, "_is_db_layer", lambda layer: False):
             with self.assertRaisesRegex(co.CheckoutError, "inte i en databas"):
@@ -656,6 +672,13 @@ class ActionsTests(CheckoutCase):
         self.assertFalse(self.actions.check_out())
         self.assertEqual(self.actions.state(), co.DATABASE)
         self.assertIsNone(co.read_lock(self.plan))
+
+    def test_a_cancelled_checkout_is_reported_and_leaves_the_plan_in_the_database(self):
+        with mock.patch.object(co, "download", side_effect=progress.Cancelled()):
+            self.assertFalse(self.actions.check_out())
+        self.assertTrue(self.actions.cancelled)
+        self.assertIn("Avbröt utcheckningen", self.reports[-1][0])
+        self.assertEqual(self.actions.state(), co.DATABASE)
 
     def test_a_protected_plan_is_not_checked_out_and_the_reason_is_reported(self):
         co.protect(self.plan, "Laga kraft")

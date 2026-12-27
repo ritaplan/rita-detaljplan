@@ -35,7 +35,18 @@ databasen sätts upp, vilka rättigheter som krävs och vad felmeddelandena bety
 
 ## Öppna en plan
 
-Klicka på **Öppna** i verktygsfältet. Finns det databasanslutningar får du välja fil eller databas.
+Klicka på **Öppna** i verktygsfältet. Välj **Öppna fil…** eller **Öppna från databasen…**, som finns när QGIS har en sparad
+databasanslutning.
+
+Menyn visar också de fem **senaste planerna** du arbetade med. Klicka på en för att öppna den:
+
+- Är planen redan öppen blir den aktiv.
+- Är kartan tom öppnas projektet som planen låg i, om det är sparat, så att bakgrundskartan kommer med. Annars läggs planen till i
+  det öppna projektet.
+- En plan i en databas öppnas skrivskyddad. En utcheckad plan visas som planen i databasen.
+- En grå rad betyder att filen eller databasanslutningen inte hittas.
+
+Listan sparas i din QGIS-profil, med anslutningens namn men aldrig lösenord. **Rensa listan** tömmer den.
 
 För en databas öppnas **databashanteraren**. Den nås också direkt med databasknappen *Databashanteraren* i verktygsfältet
 och med **Rita Detaljplan → Databashanteraren…**. Där finns en **översikt över alla planer** i databasen (alla scheman som skapats med pluginet) med en rad per
@@ -120,6 +131,9 @@ laddade planbestämmelsekatalogen hoppas över (ytan skapas ändå), och det som
 - **Äldre planfiler går bra.** Tabeller som kom i en nyare version blir tomma. En fil gjord med en *nyare* version av
   pluginet än din kan inte importeras: uppdatera pluginet först.
 - **Spara planen först** om den är öppen i QGIS, så att alla ändringar finns i filen.
+
+Medan databashanteraren importerar, exporterar, kopierar, skyddar eller tar bort planer ser du hur långt den har kommit.
+**Avbryt** stoppar resten. De planer som redan är klara påverkas inte, och ingen plan eller fil blir halvfärdig.
 
 ### Exportera planer till filer
 
@@ -227,12 +241,15 @@ tills du checkar ut den.
 
 ### Checka ut
 
-Knappen **Checka ut** (databasikonen med pil nedåt) syns alltid i verktygsfältet men är grå när planen bara ligger i en
+Knappen **Checka ut** (under pilen vid databasknappen i verktygsfältet) är grå när planen bara ligger i en
 lokal fil. Du kan också välja **Checka ut och öppna** direkt när du öppnar planen från databasen. Klicka på knappen eller
 på pennan. Pluginet
 
 1. låser planen i databasen,
 2. kopierar den till en lokal GeoPackage som du redigerar i full fart.
+
+Tar hämtningen tid visar ett fönster hur långt den har kommit. Väljer du **Avbryt** släpps låset, kopian tas bort och
+planen ligger kvar i databasen som förut. En incheckning går inte att avbryta.
 
 ### Checka in
 

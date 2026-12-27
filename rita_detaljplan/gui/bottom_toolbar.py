@@ -13,6 +13,8 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import QEvent, QSize, Qt
 from qgis.PyQt.QtWidgets import QToolBar
 
+from . import theme
+
 ICON_SIZE = QSize(28, 28)  # standardvärde om ingen ikonstorlek anges (se __init__): PlanToolBar skickar alltid
 # med QGIS egen ``iface.iconSize()`` i stället, så raden matchar QGIS aktuella inställning (Inställningar →
 # Alternativ → Allmänt) i stället för ett fast värde – annars blir den fel storlek jämfört med resten av QGIS
@@ -35,17 +37,22 @@ class BottomToolBar(QToolBar):
         # QToolBar ritar inte ut stylesheetens bakgrund/kant själv (till skillnad från t.ex. QFrame) om man inte
         # sätter WA_StyledBackground – annars syns bara knapparna flytande ovanpå kartan, ingen bakgrund/kant.
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(
-            "#DetaljplanBottomToolBar {"
-            "  background-color: rgba(245, 245, 245, 140);"  # halvgenomskinlig
-            "  border: 1px solid rgba(0, 0, 0, 60);"
-            "  border-radius: 6px;"
-            "}"
-        )
+        self.follow_theme()
 
         canvas.installEventFilter(self)
         self.hide()  # osynlig tills PlanToolBar visar den (en geometri vald att rita)
         self.reposition()
+
+    def follow_theme(self) -> None:
+        # halvgenomskinlig, i temats färg: ikonerna för mörkt tema är ljusa och syns inte mot en ljus rad
+        background, border = ("50, 50, 50, 215", "255, 255, 255, 70") if theme.is_dark() else ("245, 245, 245, 190", "0, 0, 0, 60")
+        self.setStyleSheet(
+            "#DetaljplanBottomToolBar {"
+            f"  background-color: rgba({background});"
+            f"  border: 1px solid rgba({border});"
+            "  border-radius: 6px;"
+            "}"
+        )
 
     def add_action(self, action) -> None:
         """Lägger till en knapp för ``action`` längst till höger i raden."""

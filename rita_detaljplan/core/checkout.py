@@ -17,6 +17,7 @@ i sin egen ``dp_meta``, så en utcheckning som avbröts (kraschat QGIS, avstäng
 """
 from __future__ import annotations
 
+import gc
 import getpass
 import json
 import platform
@@ -27,12 +28,12 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
-from qgis.core import (NULL, QgsApplication, QgsDataProvider, QgsDataSourceUri, QgsFeature, QgsProject,
+from qgis.core import (NULL, QgsApplication, QgsDataProvider, QgsDataSourceUri, QgsFeature, QgsProject, QgsProviderRegistry,
                        QgsVectorLayer)
 from qgis.PyQt.QtCore import QDate, QDateTime
 
-from . import geopackage, model, storage
-from .project import DB_SCOPE, find_layer
+from . import geopackage, model, progress, storage
+from .project import DB_SCOPE, find_layer, find_plan_group, layer_in_group, saved_db_scope
 from .protection import PROTECT_KEY, Protection
 from .storage import PostgisError, PostgisStorage, do_block, literal, quote
 
@@ -230,8 +231,10 @@ def db_source(project: QgsProject) -> Optional[PostgisStorage]:
     if connection and schema and plan_id:
         return PostgisStorage(connection, schema, plan_id)
     layer = find_layer(project, "detaljplan")
-    if layer is None or not _is_db_layer(layer):
-        return None
+    return _layer_source(layer) if layer is not None and _is_db_layer(layer) else None
+
+
+def _layer_source(layer) -> Optional[PostgisStorage]:
     uri = QgsDataSourceUri(layer.source())
     match = _PLAN_FILTER_RE.match((uri.sql() or "").strip())
     if match is None:
@@ -242,6 +245,25 @@ def db_source(project: QgsProject) -> Optional[PostgisStorage]:
         if (other.host(), other.port(), other.database()) == (uri.host(), uri.port(), uri.database()):
             return PostgisStorage(name, uri.schema(), plan_id)
     return None
+
+
+def group_source(project: QgsProject, group) -> Optional[storage.Storage]:
+    """Var planen i en viss grupp hör hemma: databasen (också när den är utcheckad) eller filen. None om det inte går att
+    avgöra. Projektets uppgifter om databasen gäller den aktiva planen, de andra planernas ligger på deras grupper."""
+    layer = layer_in_group(group, "detaljplan")
+    if layer is None:
+        return None
+    if group == find_plan_group(project):
+        if state(project) != FILE:
+            return db_source(project)
+    else:
+        saved = saved_db_scope(group)
+        if saved.get("checkout_token") or _is_db_layer(layer):
+            if saved.get("connection") and saved.get("schema") and saved.get("plan"):
+                return PostgisStorage(saved["connection"], saved["schema"], saved["plan"])
+            return _layer_source(layer) if _is_db_layer(layer) else None
+    path = QgsProviderRegistry.instance().decodeUri("ogr", layer.source()).get("path")
+    return storage.GeoPackageStorage(Path(path)) if path else None
 
 
 def local_path(project: QgsProject) -> Optional[Path]:
@@ -272,7 +294,8 @@ def copy_path(plan: PostgisStorage, lock: Lock, directory: Optional[Path] = None
 def _switch(project: QgsProject, source_for, provider: str) -> None:
     """Pekar om alla planlager. Lagren behåller sina id, sin stil, sina formulär och relationer."""
     changed = []
-    for layer_def in model.LAYERS:
+    for number, layer_def in enumerate(model.LAYERS):
+        progress.report("Byter plats på planens lager", number, len(model.LAYERS))
         layer = find_layer(project, layer_def.name)
         if layer is None:
             continue
@@ -344,7 +367,8 @@ def copy_to_geopackage(plan: PostgisStorage, path: Path, extra: Optional[dict[st
     path.parent.mkdir(parents=True, exist_ok=True)
     geopackage.create_geopackage(path, int(meta["epsg"]), kept)
     local = storage.GeoPackageStorage(path)
-    for layer_def in model.LAYERS:
+    for number, layer_def in enumerate(model.LAYERS):
+        progress.report(f"Hämtar {layer_def.alias} ur databasen", number, len(model.LAYERS))
         source = plan.make_layer(layer_def)
         if not source.isValid():
             raise CheckoutError(f"Kunde inte läsa tabellen {layer_def.name} i databasen.")
@@ -403,18 +427,36 @@ def check_out(project: QgsProject, directory: Optional[Path] = None) -> Path:
     except PostgisError as exc:
         raise CheckoutError(str(exc)) from exc
     path = copy_path(plan, lock, directory)
+    cancelled = False
     try:
         download(plan, path, lock)
-        _to_copy(project, path)
+        with progress.locked():
+            _to_copy(project, path)
+    except progress.Cancelled:
+        cancelled = True  # städas nedan, när lagren har släppt filen (annars går den inte att ta bort på Windows)
     except Exception as exc:
         _cleanup_after_failed_checkout(project, plan, lock, path)
         if isinstance(exc, (CheckoutError, PostgisError)):
             raise CheckoutError(f"Kunde inte checka ut planen: {exc}") from exc
         raise
+    if cancelled:
+        gc.collect()
+        with progress.locked():
+            release_after_cancel(plan, lock, path)
+        raise progress.Cancelled()
     _write(project, "checkout_path", str(path))
     _write(project, "checkout_token", lock.token)
     remember_source(project, plan)
     return path
+
+
+def release_after_cancel(plan: PostgisStorage, lock: Lock, path: Path) -> None:
+    """Utcheckningen avbröts medan planen hämtades: lagren pekar fortfarande mot databasen, så bara låset och kopian städas."""
+    remove_copy(path)
+    try:
+        release_lock(plan, lock.token)
+    except PostgisError as exc:
+        raise CheckoutError(f"Utcheckningen avbröts, men låset kunde inte släppas: {exc}") from exc
 
 
 def resume(project: QgsProject, path: Path, lock: Lock) -> Path:
@@ -537,12 +579,17 @@ def check_in(project: QgsProject) -> tuple[Path, bool]:
     if any(layer is None or layer.isEditable() for layer in layers.values()):
         raise CheckoutError("Avsluta redigeringen (spara eller kasta ändringarna) först.")
     epsg = int(plan.read_meta().get("epsg") or geopackage.read_meta(path).get("epsg"))
-    tables = [(d, read_rows(layers[d.name], d)) for d in model.LAYERS]
+    tables = []
+    for number, layer_def in enumerate(model.LAYERS):
+        progress.report(f"Läser {layer_def.alias}", number, len(model.LAYERS))
+        tables.append((layer_def, read_rows(layers[layer_def.name], layer_def)))
+    progress.report("Skriver planen till databasen", now=True)
     try:
         plan._sql(checkin_sql(plan.schema, plan.plan_id, epsg, token, tables))
     except PostgisError as exc:
         raise CheckoutError(f"Kunde inte checka in planen: {exc}") from exc
-    _to_database(project, plan)
+    with progress.locked():
+        _to_database(project, plan)
     for key in ("checkout_path", "checkout_token"):
         _write(project, key, "")
     return path, remove_copy(path)
@@ -561,7 +608,8 @@ def discard(project: QgsProject) -> tuple[Path, bool]:
         release_lock(plan, token)
     except PostgisError as exc:
         raise CheckoutError(f"Kunde inte släppa låset i databasen: {exc}") from exc
-    _to_database(project, plan)
+    with progress.locked():
+        _to_database(project, plan)
     for key in ("checkout_path", "checkout_token"):
         _write(project, key, "")
     return path, remove_copy(path)

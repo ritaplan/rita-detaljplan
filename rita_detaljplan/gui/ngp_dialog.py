@@ -10,12 +10,10 @@ ikon, rubrik och förklaring. Kortet som är valt har en färgad ram, och ett kl
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QLabel,
                                  QPushButton, QRadioButton, QVBoxLayout)
 
 from ..controller import PlanController
@@ -23,11 +21,12 @@ from ..core.ngp_client import NgpConfig
 from . import theme
 from .check_shield import shield_icon
 from .delivery_dialog import confirmation_text
+from .dialog_window import DialogWindow
+from .icons import icon
 from .plan_switcher import build_plan_switcher
 from .richtext import esc, plain
 from .window_driver import USER_ONLY
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 UPLOAD, FILE, ARCHIVE = "upload", "file", "archive"
 GOOD, WARNING, ERROR = "good", "warning", "error"  # kontrollens resultat
 # tecken och färg för resultatet
@@ -35,17 +34,15 @@ MARKS = {GOOD: ("✔", "good"), WARNING: ("▲", "warning"), ERROR: ("✘", "err
 # kontrollen är inte ett av alternativen och får inte se ut som ett valt kort (blå ram): en grå ruta med en bred kant i
 # resultatets färg (genomskinlig, så att den fungerar i ljust och mörkt tema)
 CHECK_BOX_STYLE = """
-QGroupBox#checkBox { background-color: rgba(128, 128, 128, 22); border: 1px solid rgba(128, 128, 128, 70);
-                     border-left: 5px solid rgba(%s); border-radius: 4px; margin-top: 8px; padding-top: 4px; }
-QGroupBox#checkBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 10px; padding: 0 4px; }
+QGroupBox#checkBox { border: 1px solid rgba(%s); }
 """
 CHECK_COLOURS = {GOOD: "27, 127, 59, 230", WARNING: "214, 140, 0, 230", ERROR: "179, 38, 30, 230"}
-# korten för valen: en tunn ram, och en färgad ram med lätt bakgrund på det valda kortet (genomskinligt, för båda teman)
+# korten för valen: en tunn ram, och en blå ram med ljusblå yta på det valda kortet
 DIALOG_STYLE = """
-QFrame#choiceCard { border: 1px solid rgba(128, 128, 128, 100); border-radius: 6px; }
-QFrame#choiceCard:hover { border-color: rgba(30, 110, 200, 170); }
-QFrame#choiceCard[chosen="true"] { border: 2px solid rgba(30, 110, 200, 220); background-color: rgba(30, 110, 200, 22); }
-QFrame#choiceCard[available="false"] { background-color: rgba(128, 128, 128, 18); }
+QFrame#choiceCard { border: 1px solid @LINE; border-radius: 7px; }
+QFrame#choiceCard:hover { border-color: @FOCUS; }
+QFrame#choiceCard[chosen="true"] { border-color: @FOCUS; background-color: @SELECTED; }
+QFrame#choiceCard[available="false"] { background-color: transparent; }
 """
 ICON_SIZE = 28
 
@@ -73,7 +70,7 @@ class ChoiceCard(QFrame):
         self.setProperty("available", True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         symbol = QLabel()
-        symbol.setPixmap(QIcon(str(ICONS / icon_name)).pixmap(QSize(ICON_SIZE, ICON_SIZE)))
+        symbol.setPixmap(icon(icon_name).pixmap(QSize(ICON_SIZE, ICON_SIZE)))
         symbol.setAlignment(Qt.AlignmentFlag.AlignTop)
         font = radio.font()
         font.setBold(True)
@@ -121,7 +118,7 @@ def _muted(text: str = "") -> QLabel:
     return label
 
 
-class NgpDialog(QDialog):
+class NgpDialog(DialogWindow):
     def __init__(self, request: NgpRequest, config_provider: Callable[[], NgpConfig],
                  open_settings: Optional[Callable[[], None]] = None, parent=None,
                  open_validation: Optional[Callable[[], None]] = None, *,
@@ -130,7 +127,7 @@ class NgpDialog(QDialog):
                  offer_archive: bool = False):
         super().__init__(parent)
         self.setWindowTitle("Leverans och export")
-        self.setWindowIcon(QIcon(str(ICONS / "deliver.svg")))
+        self.setWindowIcon(icon("deliver.svg"))
         self.setMinimumWidth(600)
         self.setStyleSheet(DIALOG_STYLE)
         self.request = request
@@ -221,7 +218,6 @@ class NgpDialog(QDialog):
         self._first = True
         self._forced = False
         self.refresh()
-        self.adjustSize()  # så hög som innehållet kräver för dialogens bredd, utan död yta
 
     # -- innehåll -----------------------------------------------------------------------
     def config(self) -> NgpConfig:
@@ -281,15 +277,12 @@ class NgpDialog(QDialog):
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if self.choice() == UPLOAD:
             ok.setText("Leverera")
-            ok.setIcon(QIcon(str(ICONS / "deliver.svg")))
             ok.setEnabled(not self.config().is_production or self.understand.isChecked())
         elif self.choice() == ARCHIVE:
             ok.setText("Skapa arkivpaket…")
-            ok.setIcon(QIcon(str(ICONS / "archive.svg")))
             ok.setEnabled(True)
         else:
             ok.setText("Spara fil…")
-            ok.setIcon(QIcon(str(ICONS / "file_json.svg")))
             ok.setEnabled(True)
         self.understand.setEnabled(self.choice() == UPLOAD)
         ok.setProperty(USER_ONLY, self.choice() == UPLOAD)  # AI-assistenten levererar aldrig

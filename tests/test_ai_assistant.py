@@ -751,8 +751,7 @@ class BundleTests(AiCase):
         self.assertFalse(self.toolbar.assistant.server.listening)
         self.assertTrue(self.toolbar.assistant.isHidden())
         self.assertNotIn("ansluten", self.toolbar.act_ai.toolTip())
-        actions = self.toolbar.actions()
-        self.assertTrue(actions[actions.index(self.toolbar.act_ai) - 1].isSeparator())
+        self.assertEqual(self.toolbar.groups.groups[-1].title, "AI")
 
     @unittest.skipUnless(NODE, "Node behövs (följer med Claude-appen)")
     def test_the_bridge_for_claude_reaches_the_plan(self):

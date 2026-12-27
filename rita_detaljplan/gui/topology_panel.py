@@ -20,7 +20,7 @@ from ..core import topology, validation
 from ..core.topology import Change
 from ..core.validation import EMPTY_AREA_KIND, ERROR, WARNING, Issue
 from . import theme
-from .check_panel import CompactList, Notice
+from .check_panel import CompactList, Notice, check_grid
 from .richtext import as_text
 from .validation_panel import COLORS, MARKS
 
@@ -83,14 +83,14 @@ class TopologyPanel(QWidget):
         self.btn_apply = QPushButton("Gör valda ändringar")
         self.btn_apply.setDefault(True)
 
-        # överst en rad: resultatet, toleransen och filtren; under den listan till vänster och knapparna i en kolumn
-        # till höger, så att panelen kan vara låg och kartan ovanför den syns
-        top_row = QHBoxLayout()
-        top_row.setSpacing(4)
+        # resultatet, toleransen och filtren ovanför listan och knapparna i en kolumn till höger, så att panelen kan vara låg
+        # och kartan ovanför den syns
+        self.top_row = top_row = QHBoxLayout()
+        top_row.setSpacing(8)
         top_row.addWidget(self.summary, 1)
         top_row.addWidget(QLabel("Tolerans:"))
         top_row.addWidget(self.tolerance)
-        top_row.addSpacing(12)
+        top_row.addSpacing(8)
         for severity, label in ((ERROR, "Fel"), (WARNING, "Varningar")):
             box = QCheckBox(label)
             box.setChecked(True)
@@ -103,23 +103,22 @@ class TopologyPanel(QWidget):
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(4)
-        grid.setVerticalSpacing(2)
+        grid.setVerticalSpacing(4)
         for position, button in (((0, 0), self.btn_apply), ((0, 1), self.btn_all), ((1, 0), self.btn_show),
                                  ((1, 1), self.btn_none), ((2, 0), self.btn_fill), ((2, 1), self.btn_remove)):
             grid.addWidget(button, *position)
         self._column = QWidget()
         self._column.setLayout(grid)
         self._column.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        body = QHBoxLayout()
-        body.setSpacing(6)
-        body.addWidget(self.list, 1)
-        body.addWidget(self._column, 0, Qt.AlignmentFlag.AlignTop)
+        self.corner = QHBoxLayout()  # här lägger panelen sin gemensamma knapp
+        corner = QWidget()
+        corner.setLayout(self.corner)
+        self.corner.setContentsMargins(0, 0, 0, 0)
 
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(4, 2, 4, 2)
-        self._layout.setSpacing(2)
-        self._layout.addLayout(top_row)
-        self._layout.addLayout(body, 1)
+        self._layout.setContentsMargins(6, 4, 6, 6)
+        self._layout.setSpacing(4)
+        self._layout.addLayout(check_grid(top_row, self.list, corner, self._column), 1)
         self._layout.addWidget(self.result)
 
         self.tolerance.editingFinished.connect(self.reload)

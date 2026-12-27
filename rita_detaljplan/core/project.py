@@ -19,7 +19,7 @@ from qgis.core import (
     QgsVectorLayer,
 )
 
-from . import geopackage, model, settings, symbology
+from . import geopackage, model, progress, settings, symbology
 from . import storage as storage_module
 
 # Obs: nycklarna nedan behåller det gamla prefixet ``detaljplan_ngp`` (pluginet hette förr Detaljplan NGP) så att redan
@@ -86,6 +86,11 @@ def activate_plan_group(project: QgsProject, group) -> None:
     if layers:  # planer kan ha olika koordinatsystem (olika scheman/filer): projektet följer den aktiva planen
         project.setCrs(layers[0].layer().crs())
     project.setTitle(group.name())  # syns i QGIS egen fönstertitel: vilken plan man jobbar med just nu
+
+
+def saved_db_scope(group) -> dict[str, str]:
+    """Databasuppgifterna som ligger undanstoppade på en laddad plan som inte är aktiv (se ``activate_plan_group``)."""
+    return {key: group.customProperty(_SAVED_DB_SCOPE_PREFIX + key) or "" for key in _DB_SCOPE_KEYS}
 
 
 def layer_in_group(group, table: str) -> QgsVectorLayer | None:
@@ -266,7 +271,9 @@ def load_plan(source, project: QgsProject) -> dict[str, QgsVectorLayer]:
     activate_plan_group(project, group)
     layers: dict[str, QgsVectorLayer] = {}
     helper_group = None
-    for layer_def in model.LAYERS:
+    for number, layer_def in enumerate(model.LAYERS):
+        with progress.locked():  # ett halvt inläst lager får aldrig bli kvar
+            progress.report(f"Öppnar {layer_def.alias}", number, len(model.LAYERS))
         layer = plan_storage.make_layer(layer_def)
         if not layer.isValid():
             raise ValueError(f"Kunde inte läsa tabellen {layer_def.name} i {plan_storage.describe()}")
@@ -355,6 +362,10 @@ def upgrade_symbology(project: QgsProject) -> bool:
     use_layer = find_layer(project, "anvandning_yta")
     if use_layer is not None and use_layer not in stale and not symbology.has_current_colours(use_layer):
         stale.append(use_layer)  # sparat med äldre färger (kommunens mall, 0.1.81)
+    for table in ("hjalplinje", "hjalpyta", "hjalppunkt"):
+        layer = find_layer(project, table)
+        if layer is not None and layer not in stale and not symbology.has_current_helper_colour(layer):
+            stale.append(layer)  # sparat när hjälplagren var cyan
     use, prop = find_layer(project, "anvandning_yta"), find_layer(project, "egenskap_yta")
     group = find_plan_group(project)
     if use is not None and prop is not None and group is not None:

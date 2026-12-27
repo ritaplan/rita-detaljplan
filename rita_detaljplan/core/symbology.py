@@ -798,30 +798,31 @@ def style_property_point(layer: QgsVectorLayer, style: QgsStyle, layers: dict[st
     _apply_labels(layer, reference_scale, bold=False, is_point=True)
 
 
+HELPER_COLOUR = "0,151,167"  # hjälplagren i kartan har samma turkos som sina ikoner (#0097a7)
+
+
 def style_helper_line(layer: QgsVectorLayer, style: QgsStyle, layers: dict[str, QgsVectorLayer],
                       reference_scale: float = 1000) -> None:
-    """Hjälplinjer: tunn, heldragen, svagt genomskinlig cyan linje som tydligt skiljer sig från plangeometrin."""
-    symbol = _tidy(QgsLineSymbol.createSimple({"color": "0,255,255", "width": "0.3"}))
-    symbol.setOpacity(0.7)
+    """Hjälplinjer: tunn, heldragen turkos linje som tydligt skiljer sig från plangeometrin."""
+    symbol = _tidy(QgsLineSymbol.createSimple({"color": HELPER_COLOUR, "width": "0.3"}))
     _set_renderer(layer, QgsSingleSymbolRenderer(symbol), reference_scale)
     layer.setLabelsEnabled(False)
 
 
 def style_helper_area(layer: QgsVectorLayer, style: QgsStyle, layers: dict[str, QgsVectorLayer],
                       reference_scale: float = 1000) -> None:
-    """Hjälpytor: som hjälplinjerna, en tunn cyan kant, med en mycket svag fyllning så att ytan syns men inte döljer
+    """Hjälpytor: som hjälplinjerna, en tunn turkos kant, med en mycket svag fyllning så att ytan syns men inte döljer
     planen under."""
-    symbol = _tidy(QgsFillSymbol.createSimple({"color": "0,255,255,28", "outline_color": "0,255,255",
+    symbol = _tidy(QgsFillSymbol.createSimple({"color": HELPER_COLOUR + ",28", "outline_color": HELPER_COLOUR,
                                                "outline_width": "0.3", "style": "solid"}))
-    symbol.setOpacity(0.85)
     _set_renderer(layer, QgsSingleSymbolRenderer(symbol), reference_scale)
     layer.setLabelsEnabled(False)
 
 
 def style_helper_point(layer: QgsVectorLayer, style: QgsStyle, layers: dict[str, QgsVectorLayer],
                        reference_scale: float = 1000) -> None:
-    """Hjälppunkter: ett litet cyan kors."""
-    symbol = _tidy(QgsMarkerSymbol.createSimple({"name": "cross", "color": "0,255,255", "outline_color": "0,255,255",
+    """Hjälppunkter: ett litet turkost kors."""
+    symbol = _tidy(QgsMarkerSymbol.createSimple({"name": "cross", "color": HELPER_COLOUR, "outline_color": HELPER_COLOUR,
                                                  "outline_width": "0.4", "size": "2.6"}))
     _set_renderer(layer, QgsSingleSymbolRenderer(symbol), reference_scale)
     layer.setLabelsEnabled(False)
@@ -837,6 +838,17 @@ _STYLERS = {
     "egenskap_linje": style_property_line,
     "egenskap_punkt": style_property_point,
 }
+
+
+def has_current_helper_colour(layer: QgsVectorLayer) -> bool:
+    """False om hjälplagret har pluginets äldre färg, cyan. En färg som användaren själv har valt får vara kvar."""
+    renderer = layer.renderer()
+    symbol = renderer.symbol() if isinstance(renderer, QgsSingleSymbolRenderer) else None
+    if symbol is None or not symbol.symbolLayerCount():
+        return True
+    part = symbol.symbolLayer(0)
+    colour = part.color() if symbol.type() == Qgis.SymbolType.Line else part.strokeColor()
+    return (colour.red(), colour.green(), colour.blue()) != (0, 255, 255)
 
 
 def has_current_colours(layer: QgsVectorLayer) -> bool:

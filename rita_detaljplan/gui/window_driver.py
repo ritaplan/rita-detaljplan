@@ -15,7 +15,9 @@ from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QApplication, QCheckBox, QComboBox,
                                  QDateEdit, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView,
                                  QInputDialog, QLabel, QLineEdit, QListView, QMessageBox, QPlainTextEdit, QProgressBar, QRadioButton, QSplitter,
-                                 QTabBar, QTabWidget, QTextEdit, QToolButton, QWidget)
+                                 QTabBar, QTextEdit, QToolButton, QWidget)
+
+from .dialog_window import CLOSE, TitleBar
 
 PACKAGE = __name__.split(".")[0]
 OWN = "ritaDetaljplan"  # egenskap på en meddelanderuta som hör till QGIS huvudfönster men är pluginets
@@ -25,6 +27,7 @@ USER_QUESTIONS = ("Bryt lås", "Bryt låset", "Bryt skrivskydd", "Ta bort plan",
 USER_WINDOWS = ("SettingsDialog",)  # adresser och nycklar till Lantmäteriet
 MAX_TEXTS, MAX_TEXT, MAX_CONTROLS, MAX_ROWS, MAX_CHOICES, MAX_VALUE = 60, 400, 150, 50, 30, 3000
 FIELDS = (QLineEdit, QComboBox, QAbstractButton, QPlainTextEdit, QTextEdit, QAbstractItemView, QAbstractSpinBox)
+CHROME = ("qt_toolbar_ext_button", CLOSE)  # fönstrens egna knappar, som inte hör till innehållet
 INNER = (QComboBox, QAbstractSpinBox, QTabBar, QAbstractItemView, QLineEdit)  # deras delar är inga egna kontroller
 
 
@@ -129,16 +132,17 @@ class WindowDriver:
         self._controls = {}
         others = [self.title(w) for w in self.windows() if w is not window]
         lines = [f"Fönster: {self.title(window)}" + (f" (också öppna: {', '.join(others)})" if others else "")]
-        for tabs in window.findChildren(QTabWidget):
-            if tabs.isVisibleTo(window):
+        for tabs in window.findChildren(QTabBar):
+            if tabs.isVisibleTo(window) and tabs.count():
                 names = [text_of(tabs.tabText(i)) + (" (vald)" if i == tabs.currentIndex() else "") for i in range(tabs.count())]
                 lines.append("Flikar: " + ", ".join(names))
         widgets = [w for w in window.findChildren(QWidget) if w.isVisibleTo(window) and w is not window]
         cards = [w for w in widgets if _is_card(w)]
         fields = [w for w in widgets if isinstance(w, FIELDS) and not isinstance(w, QHeaderView)
-                  and not isinstance(w.parentWidget(), INNER) and w.objectName() != "qt_toolbar_ext_button"]
+                  and not isinstance(w.parentWidget(), INNER) and w.objectName() not in CHROME]
         inside = {label for card in cards for label in card.findChildren(QLabel)}
-        labels = [w for w in widgets if isinstance(w, QLabel) and w not in inside and text_of(w.text())]
+        labels = [w for w in widgets if isinstance(w, QLabel) and w not in inside and text_of(w.text())
+                  and not isinstance(w.parentWidget(), TitleBar)]
         used: set = set()
         body = []
         for widget in sorted(fields + self._shown_cards(cards), key=lambda w: self._place(w, window)):
@@ -344,7 +348,7 @@ class WindowDriver:
     def choose_tab(self, name: str) -> str:
         window = self._window if self._window is not None and not sip.isdeleted(self._window) and self._window in self.windows() \
             else self._pick()
-        for tabs in window.findChildren(QTabWidget):
+        for tabs in window.findChildren(QTabBar):
             for i in range(tabs.count()):
                 if text_of(tabs.tabText(i)).lower() == name.strip().lower() and tabs.isVisibleTo(window):
                     if not tabs.isTabEnabled(i):

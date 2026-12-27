@@ -7,9 +7,10 @@ from typing import Optional
 
 from .qt.QtCore import QMimeData, QSize, Qt, QUrl, Signal
 from .qt.QtGui import QColor, QDesktopServices, QDrag, QIcon, QPainter, QPixmap
-from .qt.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QComboBox, QDialog, QDialogButtonBox,
-                               QFileDialog, QFrame, QGridLayout, QListWidget, QListWidgetItem, QMessageBox,
+from .qt.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QComboBox, QDialogButtonBox,
+                               QFileDialog, QFrame, QGridLayout, QListWidget, QListWidgetItem,
                                QPlainTextEdit, QProgressBar, QRadioButton, QScrollArea, QSplitter, QVBoxLayout, QWidget)
+from .qt.dialogs import DialogWindow, MessageBox
 
 from ..pbkarna import planbeskrivning as pb
 from ..pbkarna import planbeskrivning_check as ck
@@ -54,7 +55,9 @@ class Facts(QWidget):
 
     def set(self, items: list[tuple[str, str]]) -> None:
         while self.grid.count():
-            self.grid.takeAt(0).widget().deleteLater()
+            old = self.grid.takeAt(0).widget()
+            old.hide()  # raderas först när Qt hinner och låg annars kvar under de nya värdena
+            old.deleteLater()
         for column, (name, value) in enumerate(items):
             self.grid.addWidget(label(name, "hint"), 0, column)
             value_label = label(value, "factValue")
@@ -308,7 +311,7 @@ class SectionCard(Card):
                                      "bestämmelse. Kopplingen görs i steg 3.")
 
 
-class ProvisionDialog(QDialog):
+class ProvisionDialog(DialogWindow):
     """Välj vilka bestämmelser ett avsnitt gäller (läget)."""
 
     def __init__(self, provisions: list, chosen: list, parent=None):
@@ -1156,9 +1159,9 @@ class ExportPage(QWidget):
 
     def save_delivery(self) -> None:
         errors, _ = ck.counts(self.session.findings())
-        if errors and QMessageBox.question(
+        if errors and MessageBox.question(
                 self, "Spara leveranskopia", f"Kontrollen visar {errors} fel. Vill du spara leveranskopian ändå?") \
-                != QMessageBox.StandardButton.Yes:
+                != MessageBox.StandardButton.Yes:
             return
         path = self._ask_path("Spara leveranskopia", "_leverans", ".docx", "Word-dokument (*.docx)")
         if path:

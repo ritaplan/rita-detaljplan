@@ -5,10 +5,11 @@ QGIS-profilen och gäller alla teckenförklaringar tills de ändras igen."""
 from __future__ import annotations
 
 from qgis.PyQt.QtGui import QFont
-from qgis.PyQt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFontComboBox, QFormLayout,
+from qgis.PyQt.QtWidgets import (QCheckBox, QDialogButtonBox, QDoubleSpinBox, QFontComboBox, QFormLayout,
                                  QGroupBox, QLabel, QPushButton, QVBoxLayout)
 
 from ..core.legend_layout import LegendStyle
+from .dialog_window import DialogWindow
 
 # (fält, etikett, enhet, steg)
 TEXT_FIELDS = (
@@ -31,7 +32,7 @@ SPACING_FIELDS = (
 )
 
 
-class LegendSettingsDialog(QDialog):
+class LegendSettingsDialog(DialogWindow):
     def __init__(self, style: LegendStyle | None = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Inställningar för teckenförklaring")

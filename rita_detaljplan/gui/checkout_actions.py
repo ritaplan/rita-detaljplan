@@ -5,12 +5,12 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QApplication, QMessageBox
-
 from ..controller import PlanController
 from ..core import checkout as co
+from ..core import progress
 from ..core.storage import PostgisError
+from .dialog_window import MessageBox as QMessageBox
+from .progress_window import busy
 from .richtext import plain
 from .window_driver import ours
 
@@ -18,6 +18,8 @@ CHECK_IN, DISCARD, CANCEL = "in", "discard", "cancel"
 
 
 class CheckoutActions:
+    cancelled = False  # användaren avbröt den senaste utcheckningen
+
     def __init__(self, controller: PlanController, report: Callable[[str, bool], None], parent=None,
                  after: Optional[Callable[[], None]] = None):
         self.controller = controller
@@ -75,13 +77,6 @@ class CheckoutActions:
         return CHECK_IN if clicked is do_in else DISCARD if clicked is do_discard else CANCEL
 
     # -- flöden --------------------------------------------------------------------------------------
-    def _busy(self):
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-
-    @staticmethod
-    def _idle():
-        QApplication.restoreOverrideCursor()
-
     def check_out(self, confirm: bool = True) -> bool:
         """Checkar ut planen för redigering (eller tar upp en tidigare utcheckning). True om planen nu är utcheckad.
 
@@ -125,11 +120,15 @@ class CheckoutActions:
         return self._do_check_out(retry=True)
 
     def _do_check_out(self, retry: bool) -> bool:
-        self._busy()
+        self.cancelled = False
         try:
-            path = co.check_out(self.project)
+            with busy(self.parent, "Checkar ut planen", cancellable=True):
+                path = co.check_out(self.project)
+        except progress.Cancelled:
+            self.cancelled = True
+            self.report("Avbröt utcheckningen. Planen ligger kvar i databasen och är inte låst.", False)
+            return False
         except co.LockedError as exc:
-            self._idle()
             if retry and self._ask_break_lock(exc.lock):
                 try:
                     co.break_lock(co.db_source(self.project))
@@ -139,10 +138,8 @@ class CheckoutActions:
                 return self._do_check_out(retry=False)
             return False
         except co.CheckoutError as exc:
-            self._idle()
             self.report(str(exc), True)
             return False
-        self._idle()
         self.report(f"Checkade ut planen till en lokal kopia ({path.name}). Checka in den när du är klar.", False)
         self.after()
         return True
@@ -162,18 +159,16 @@ class CheckoutActions:
             if not self._ask_yes_no("Kasta utcheckningen", "Ändringarna i den lokala kopian tas bort och går inte att "
                                     "få tillbaka. Vill du kasta utcheckningen?", "Kasta"):
                 return False
-            return self._finish(co.discard, "Kastade utcheckningen. Planen är oförändrad i databasen.")
-        return self._finish(co.check_in, "Checkade in planen i databasen.")
+            return self._finish(co.discard, "Kastar utcheckningen", "Kastade utcheckningen. Planen är oförändrad i databasen.")
+        return self._finish(co.check_in, "Checkar in planen", "Checkade in planen i databasen.")
 
-    def _finish(self, action, done_text: str) -> bool:
-        self._busy()
+    def _finish(self, action, title: str, done_text: str) -> bool:
         try:
-            path, removed = action(self.project)
+            with busy(self.parent, title):
+                path, removed = action(self.project)
         except co.CheckoutError as exc:
             self.report(str(exc) + " Din lokala kopia och låset är kvar.", True)
             return False
-        finally:
-            self._idle()
         self.report(done_text + ("" if removed else f" Den lokala kopian {path} kunde inte tas bort: ta bort den för hand."),
                     not removed)
         self.after()

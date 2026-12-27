@@ -796,11 +796,11 @@ class ToolBarFileTests(ExportCase):
 
     def test_there_is_no_separate_export_button(self):
         self.assertFalse(hasattr(self.toolbar, "act_export"))
-        self.assertFalse([a for a in self.toolbar.actions() if "Exportera" in a.text()])
+        self.assertFalse([a for a in self.toolbar.groups.tools if "Exportera" in a.text()])
 
     def test_the_icon_files_are_valid_svg(self):
         import xml.etree.ElementTree as ET
-        from rita_detaljplan.gui.plan_toolbar import ICONS
+        from rita_detaljplan.gui.icons import ICONS
         for name in ("deliver.svg", "validate.svg"):
             self.assertTrue(ET.parse(ICONS / name).getroot().tag.endswith("svg"), name)
         self.assertFalse((ICONS / "export.svg").exists(), "ikonen för den borttagna knappen är borta")

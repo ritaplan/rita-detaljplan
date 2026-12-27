@@ -2,6 +2,66 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.10] – nya dialoger, senaste planer under Öppna och förlopp som går att avbryta
+
+### Nytt
+
+- **Ny ruta för Ny detaljplan**
+  - Till vänster ligger en stadsplan från 1906, med pluginets märke, version och en länk till ritaplan.xyz.
+    Till höger ligger fälten, som är desamma som förut.
+  - Rutan fyller kartfönstret, som QGIS startruta, och följer med när kartfönstret ändras. Fälten syns alltid.
+- **Förlopp i stället för timglas**
+  - Ett fönster visar vad som händer och hur långt det har kommit när en plan checkas ut eller in, öppnas från databasen,
+    importeras, exporteras, kopieras eller tas bort, och när ett arkivpaket skapas. Går det fort visas inget fönster.
+  - **Avbryt** finns där det är säkert och lämnar inget halvfärdigt: en avbruten utcheckning släpper låset, och halva filer tas
+    bort. Behandlas flera planer blir de som redan är klara kvar. En incheckning går inte att avbryta.
+- **Fönster minns sin storlek**
+  - Drar du ut en dialog öppnas den lika stor nästa gång, på samma ställe som de andra. Den blir aldrig större än skärmen.
+- **Senaste planer under Öppna**
+  - Knappen **Öppna** visar en meny: från fil, från databasen och de fem planer du senast arbetade med, med kommun,
+    status och när. Ett klick öppnar planen. Är den redan öppen blir den aktiv.
+  - Är kartan tom öppnas projektet som planen låg i, så att bakgrundskartan kommer med.
+  - En plan vars fil har flyttats eller tagits bort är grå. **Rensa listan** tömmer listan.
+- **Tilldela bestämmelser utan att kartan låses**
+  - Fönstret Tilldela bestämmelser ligger över kartan. Klicka på en yta, ändra dess bestämmelser och klicka på nästa yta.
+    Verktyget är på tills du väljer ett annat, och fönstret ligger kvar där du ställer det.
+  - Listan över ytans bestämmelser visar fem rader från början och växer när de blir fler.
+  - Fönstret är så högt som innehållet kräver och får två spalter på en låg skärm. Det ligger nedanför QGIS meddelanden.
+  - Ligger ytor på varandra väljer du med flikarna **Användning** och **Egenskaper**. Valet följer med till nästa yta.
+  - Bestämmelser som redan finns i planen läggs till med ett klick under **Finns redan i planen**.
+  - Kvalitet, höjd, reglerar annan plan och indexera om ligger under **Mer**.
+  - Fönstret följer med när du ångrar eller sparar. Ytan är markerad i kartan bara medan fönstret visar den.
+
+### Ändrat
+
+- **Alla dialoger har samma stil som AI-assistenten**
+  - Lätt rundade hörn, egen rubrikrad med kryss, uppgifter som hör ihop i samma ruta och en blå knapp för det som dialogen är
+    till för. Det gäller också frågor som *Vill du spara ändringarna?*
+  - **Planens uppgifter** har en meny till vänster i stället för flikar. En bock visar att avsnittets krav är
+    uppfyllda och ett kryss att något måste rättas.
+  - *Kontrollera planen* har samma stil. Rutorna är lika höga, resultatet och filtren står på en rad, och *Kontrollera igen* har
+    fått en symbol.
+  - AI-assistentens panel är inte längre genomskinlig.
+  - *Tagga planbeskrivning* har samma stil.
+  - Dialogerna öppnas på samma ställe, mitt över kartan och nedanför QGIS meddelanden. De håller sig inom kartfönstret, så att
+    panelerna syns. Ryms inte innehållet där går de utanför, men aldrig utanför skärmen.
+  - När en dialog görs större växer listor och textfält, och övriga fält hålls ihop.
+  - Fönstret flyttas i rubrikraden och ändrar storlek i kanterna. Stilen följer ljust och mörkt tema.
+- **Färre knappar i verktygsfältet**
+  - Knappar som hör ihop delar plats, och pilen bredvid visar resten: 29 knappar har blivit 24. Inget verktyg har tagits bort, och
+    kortkommandona är desamma.
+- **Symboler i pluginets meny**
+  - Varje val i menyn har en symbol framför sig, samma som i verktygsfältet när knappen finns där.
+- **Hjälplinjer, hjälpytor och hjälppunkter har samma turkos som sina ikoner**
+  - Planer som redan är sparade ritas om när de öppnas. En färg du själv har valt får vara kvar.
+- **Ikonerna syns i mörkt tema**
+  - Ikonerna har fått en vit kant, så att de svarta linjerna syns också mot mörk bakgrund. Samma ikoner används i ljust och mörkt
+    tema.
+  - **Egenskapspunkt** har en ny symbol, en röd punkt. Planområde är fylld med vitt, och hjälplinjerna har en mörkare
+    turkos som syns bättre i ljust tema.
+  - **Fyll användning** och **Fyll egenskap** har var sin färghink, gul och grön, så att de inte förväxlas med ritverktygen.
+  - Det flytande verktygsfältet i kartan är mörkt i mörkt tema.
+
 ## [0.2.9] – rättat fel i AI-assistentens panel
 
 ### Rättat

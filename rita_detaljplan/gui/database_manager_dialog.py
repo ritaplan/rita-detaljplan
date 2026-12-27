@@ -13,23 +13,25 @@ from typing import Callable, Optional
 from qgis.PyQt.QtCore import QModelIndex, QRectF, QSize, QSortFilterProxyModel, Qt
 from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap, QStandardItem, QStandardItemModel
 from qgis.core import QgsApplication, QgsTask
-from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                                 QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu,
-                                 QMessageBox, QTableView, QToolButton, QVBoxLayout)
+from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox,
+                                 QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
+                                 QTableView, QToolButton, QVBoxLayout)
 
 from .. import json_transfer
-from ..core import checkout, plan_overview, settings, storage, transfer
+from ..core import checkout, plan_overview, progress, settings, storage, transfer
 from ..core import ngp_client as ngp
 from ..core import ngp_match
 from ..core.plan_overview import PlanRow
 from . import theme
 from .copy_plan_dialog import CopyPlanDialog
+from .dialog_window import DialogWindow, InputDialog as QInputDialog, MessageBox as QMessageBox
 from .file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
+from .icons import icon
 from .import_plan_dialog import JSON, ImportPlanDialog
+from .progress_window import busy
 from .richtext import as_text, plain
 from .window_driver import users_choice
 
-ICONS = Path(__file__).resolve().parent.parent / "icons"
 ALL = ""  # filtervärde för "alla"
 LOCK_FREE, LOCK_TAKEN = "free", "taken"
 PROTECTED, EDITABLE = "protected", "editable"
@@ -88,10 +90,6 @@ def natural_key(text: str) -> tuple:
         return (1, ())
     parts = re.split(r"(\d+)", text.casefold())
     return (0, tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in parts if part != ""))
-
-
-def icon(name: str) -> QIcon:
-    return QIcon(str(ICONS / name))
 
 
 class Banner(QLabel):
@@ -217,7 +215,7 @@ class PlanFilter(QSortFilterProxyModel):
         return True
 
 
-class DatabaseManagerDialog(QDialog):
+class DatabaseManagerDialog(DialogWindow):
     def __init__(self, parent=None, connections: Optional[dict] = None, catalog_provider: Optional[Callable] = None):
         """``catalog_provider`` ger planbestämmelsekatalogen, som behövs för att importera en leverans (JSON)."""
         super().__init__(parent)
@@ -659,14 +657,15 @@ class DatabaseManagerDialog(QDialog):
         if not dialog.exec():
             return
         values = dialog.values()
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            summary, warnings = self._run_import(values)
+            with busy(self, "Importerar planen", cancellable=True):
+                summary, warnings = self._run_import(values)
+        except progress.Cancelled:
+            self.notice.setText("Avbröt importen. Databasen är oförändrad.")
+            return
         except (transfer.TransferError, storage.PostgisError) as exc:
             self.error.setText(f"Kunde inte importera {values.path.name}: {exc}")
             return
-        finally:
-            QApplication.restoreOverrideCursor()
         self.connection.setCurrentIndex(self.connection.findData(values.connection))
         self.reload()
         self._select(values.schema, values.plan_id)
@@ -703,18 +702,21 @@ class DatabaseManagerDialog(QDialog):
         if not folder:
             return
         done, problems = [], []
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        stopped = ""
         try:
-            for plan, path in transfer.unique_export_paths(Path(folder), [self._plan_storage(r) for r in rows], suffix):
-                try:
-                    export(plan, path)
-                except (transfer.TransferError, storage.PostgisError) as exc:
-                    problems.append(f"{path.name}: {exc}")
-                else:
-                    done.append(path.name)
-        finally:
-            QApplication.restoreOverrideCursor()
-        self.notice.setText(f"Exporterade {len(done)} av {len(rows)} planer till {folder}." if done else "")
+            with busy(self, "Exporterar planer", cancellable=True):
+                targets = transfer.unique_export_paths(Path(folder), [self._plan_storage(r) for r in rows], suffix)
+                for number, (plan, path) in enumerate(targets):
+                    try:
+                        with progress.part(f"Exporterar {path.name}", number, len(targets)):
+                            export(plan, path)
+                    except (transfer.TransferError, storage.PostgisError) as exc:
+                        problems.append(f"{path.name}: {exc}")
+                    else:
+                        done.append(path.name)
+        except progress.Cancelled:
+            stopped = " Du avbröt resten."
+        self.notice.setText(f"Exporterade {len(done)} av {len(rows)} planer till {folder}.{stopped}" if done or stopped else "")
         self.error.setText("\n".join(problems))
 
     def _copy_plans(self) -> None:
@@ -725,22 +727,25 @@ class DatabaseManagerDialog(QDialog):
         values = dialog.values()
         connection = self._connections.get(values.connection)
         done, problems = [], []
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        stopped = ""
         try:
-            for row, plan_id in zip(rows, values.plan_ids):
-                try:
-                    transfer.copy_plan(self._plan_storage(row), values.connection, values.schema, plan_id, connection)
-                except (transfer.TransferError, storage.PostgisError) as exc:
-                    problems.append(f"{row.plan_id}: {exc}")
-                else:
-                    done.append(plan_id)
-        finally:
-            QApplication.restoreOverrideCursor()
+            with busy(self, "Kopierar planer", cancellable=True):
+                for number, (row, plan_id) in enumerate(zip(rows, values.plan_ids)):
+                    try:
+                        with progress.part(f"Kopierar {row.plan_id}", number, len(rows)):
+                            transfer.copy_plan(self._plan_storage(row), values.connection, values.schema, plan_id, connection)
+                    except (transfer.TransferError, storage.PostgisError) as exc:
+                        problems.append(f"{row.plan_id}: {exc}")
+                    else:
+                        done.append(plan_id)
+        except progress.Cancelled:
+            stopped = " Du avbröt resten."
         self.connection.setCurrentIndex(self.connection.findData(values.connection))
         self.reload()
         if done:
             self._select(values.schema, done[-1])
-            self.notice.setText(f"Kopierade {len(done)} av {len(rows)} planer till schemat {values.schema}.")
+        if done or stopped:
+            self.notice.setText(f"Kopierade {len(done)} av {len(rows)} planer till schemat {values.schema}.{stopped}")
         self.error.setText("\n".join(problems))
 
     def _confirm_delete(self, rows: list[PlanRow]) -> Optional[bool]:
@@ -774,24 +779,27 @@ class DatabaseManagerDialog(QDialog):
             if not folder:
                 return  # ingen mapp, ingen borttagning
         removed, problems = [], []
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        stopped = ""
         try:
-            for row in rows:
-                plan = self._plan_storage(row)
-                try:
-                    if backup:  # en plan vars säkerhetskopia misslyckades tas inte bort
-                        transfer.export_plan(plan, transfer.unique_export_paths(Path(folder), [plan])[0][1])
-                    transfer.delete_plan(plan)
-                except (transfer.TransferError, storage.PostgisError) as exc:
-                    problems.append(f"{row.plan_id}: {exc}")
-                else:
-                    removed.append(row.plan_id)
-        finally:
-            QApplication.restoreOverrideCursor()
+            with busy(self, "Tar bort planer", cancellable=True):
+                for number, row in enumerate(rows):
+                    plan = self._plan_storage(row)
+                    try:
+                        with progress.part(f"Tar bort {row.plan_id}", number, len(rows)):
+                            if backup:  # en plan vars säkerhetskopia misslyckades eller avbröts tas inte bort
+                                transfer.export_plan(plan, transfer.unique_export_paths(Path(folder), [plan])[0][1])
+                            progress.report("Tar bort planen ur databasen")
+                            transfer.delete_plan(plan)
+                    except (transfer.TransferError, storage.PostgisError) as exc:
+                        problems.append(f"{row.plan_id}: {exc}")
+                    else:
+                        removed.append(row.plan_id)
+        except progress.Cancelled:
+            stopped = " Du avbröt resten."
         self.reload()
-        if removed:
-            saved = f" Säkerhetskopiorna ligger i {folder}." if backup else ""
-            self.notice.setText(f"Tog bort {len(removed)} av {len(rows)} planer.{saved}")
+        if removed or stopped:
+            saved = f" Säkerhetskopiorna ligger i {folder}." if backup and removed else ""
+            self.notice.setText(f"Tog bort {len(removed)} av {len(rows)} planer.{saved}{stopped}")
         self.error.setText("\n".join(problems))
 
     def _ask_protect(self, rows: list[PlanRow]) -> Optional[str]:
@@ -812,20 +820,22 @@ class DatabaseManagerDialog(QDialog):
         if reason is None:
             return
         done, problems = [], []
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        stopped = ""
         try:
-            for row in rows:
-                try:
-                    checkout.protect(self._plan_storage(row), reason)
-                except (checkout.CheckoutError, storage.PostgisError) as exc:
-                    problems.append(f"{row.beteckning or row.plan_id}: {exc}")
-                else:
-                    done.append(row)
-        finally:
-            QApplication.restoreOverrideCursor()
+            with busy(self, "Skrivskyddar planer", cancellable=True):
+                for number, row in enumerate(rows):
+                    try:
+                        with progress.part(f"Skrivskyddar {row.plan_id}", number, len(rows)):
+                            checkout.protect(self._plan_storage(row), reason)
+                    except (checkout.CheckoutError, storage.PostgisError) as exc:
+                        problems.append(f"{row.beteckning or row.plan_id}: {exc}")
+                    else:
+                        done.append(row)
+        except progress.Cancelled:
+            stopped = " Du avbröt resten."
         self.reload()
-        if done:
-            self.notice.setText(f"Skrivskyddade {len(done)} av {len(rows)} planer.")
+        if done or stopped:
+            self.notice.setText(f"Skrivskyddade {len(done)} av {len(rows)} planer.{stopped}")
         self.error.setText("\n".join(problems))
 
     def _confirm_unprotect(self, rows: list[PlanRow]) -> bool:

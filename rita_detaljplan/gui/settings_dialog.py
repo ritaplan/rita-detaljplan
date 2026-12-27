@@ -8,12 +8,13 @@ from typing import Optional
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPixmap
-from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+from qgis.PyQt.QtWidgets import (QApplication, QComboBox, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                  QLineEdit, QPushButton, QTabWidget, QVBoxLayout, QWidget)
 
 from ..core import ngp_client as ngp
 from ..core import settings
 from . import theme
+from .dialog_window import DialogWindow
 from .richtext import esc
 
 ORDER = ("prod", "ver")  # flikarna för leverans, i den ordning de visas
@@ -133,7 +134,7 @@ class _SearchTab(_Tab):
                           "konsument- och producentnyckel. Adressen och tokentjänsten hämtas från fliken för miljön.")
 
 
-class SettingsDialog(QDialog):
+class SettingsDialog(DialogWindow):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Inställning anslutning NGP")
