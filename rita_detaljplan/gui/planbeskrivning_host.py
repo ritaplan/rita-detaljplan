@@ -76,10 +76,13 @@ class QgisHost(ss.Host):
         changed = [key for key, text in wanted.items() if current[key] != text]
         purpose = " ".join((purpose or "").split())
         parts = []
+        new_purpose = bool(purpose) and (c.plan_values().get("syfte") or "").strip() != purpose[:SYFTE_MAX]
         try:
+            if new_purpose or changed:
+                c.start_editing()  # hela planen, som pennan: annars går bara de ändrade tabellerna att rita i
             if purpose:
                 kept = purpose[:SYFTE_MAX]
-                if (c.plan_values().get("syfte") or "").strip() != kept:
+                if new_purpose:
                     c.set_plan_values({"syfte": kept})
                     parts.append("syftet")
             if changed:

@@ -2,6 +2,16 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.12] – det går att rita direkt efter Planens uppgifter
+
+### Rättat
+
+- **Det gick inte att rita efter Planens uppgifter**
+  - Om man klickade på OK i **Planens uppgifter** utan att först klicka på pennan såg ritknapparna ut att fungera, men lagren var
+    låsta. Klick på till exempel hjälplinje gjorde ingenting.
+  - Nu öppnas hela planen för redigering, precis som med pennan.
+- **Tagga planbeskrivning:** samma fel är rättat när syfte och motiv läggs på planen.
+
 ## [0.2.11] – importera planbestämmelser från en pdf med AI
 
 ### Nytt

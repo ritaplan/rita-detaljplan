@@ -14,7 +14,7 @@ if HAVE_QGIS:
     from qgis.core import QgsProject
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtWidgets import QLabel
-    from rita_detaljplan.controller import PlanController
+    from rita_detaljplan.controller import EDIT_TABLES, PlanController
     from rita_detaljplan.core.project import find_plan_group
     from rita_detaljplan.gui.kommun_combo import KommunCombo
     from rita_detaljplan.gui.new_plan_dialog import NewPlanDialog, safe_filename
@@ -200,6 +200,13 @@ class PlanInfoDialogTests(PlanCase):
         dialog.catalog_version.setCurrentIndex(dialog.catalog_version.findData("2022-11-01"))
         dialog.accept()
         self.assertEqual(self.controller.catalog_version, "2022-11-01")
+
+    def test_ok_without_the_pencil_opens_the_whole_plan_for_editing(self):
+        """Annars är pennan grå och ritknapparna tända, fast lagren man ritar i är låsta."""
+        self.assertEqual(self.controller.stop_editing(True), [])
+        self.assertFalse(self.controller.editing)
+        self.dialog().accept()
+        self.assertEqual([t for t in EDIT_TABLES if not self.controller.layer(t).isEditable()], [])
 
     def marks(self, dialog):
         """Checklistans rader som (✔/✘, text)."""

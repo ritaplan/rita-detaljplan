@@ -13,6 +13,7 @@ from plan_case import HAVE_QGIS, pump  # noqa: E402
 
 if HAVE_QGIS:
     from qgis.PyQt.QtWidgets import QApplication
+    from rita_detaljplan.controller import EDIT_TABLES
     from rita_detaljplan.core import assignments, rows
     from rita_detaljplan.gui.icons import ICONS
     from rita_detaljplan.gui.plan_toolbar import PlanToolBar
@@ -140,6 +141,13 @@ class PlanbeskrivningButtonTests(ExportCase):
         self.assertEqual(written, ["Ett nytt motiv."] * len(written))
         self.assertIn("Syftet och 1 motiv lades på planen", message)
         self.assertIn("Planen hade redan samma", self.host.write_back("Ett nytt syfte.", {key: "Ett nytt motiv."}))
+
+    def test_writing_to_a_saved_plan_opens_the_whole_plan_for_editing(self):
+        self.assertEqual(self.controller.stop_editing(True), [])
+        self.host.write_back("Industri", {})  # samma syfte: inget att ändra
+        self.assertFalse(self.controller.editing)
+        self.host.write_back("Ett nytt syfte.", {})
+        self.assertEqual([t for t in EDIT_TABLES if not self.controller.layer(t).isEditable()], [])
 
     def test_an_empty_text_never_removes_what_the_plan_has(self):
         self.host.write_back("", {})
