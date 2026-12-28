@@ -39,7 +39,6 @@ from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .bottom_toolbar import BottomToolBar
 from .delivery_dialog import DeliveryDialog
-from .check_panel import dress_panel
 from .check_shield import CheckShield
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
@@ -994,6 +993,7 @@ class PlanToolBar(QToolBar):
                                preview=self._topology_preview.show)
         self.check_panel = PlanCheckPanel(rules, shapes, self.controller)
         self.check_dock = add_panel(self.iface, "Kontrollera planen", "RitaDetaljplanKontroll", self.check_panel)
+        self.check_panel.set_title_bar(self.check_dock)
         self.check_dock.dockLocationChanged.connect(self.check_panel.docked_at)
         self.check_dock.visibilityChanged.connect(lambda visible: None if visible else self._topology_preview.clear())
 
@@ -1023,7 +1023,7 @@ class PlanToolBar(QToolBar):
         if self.assistant is not None:
             self.assistant.follow_theme()
         if self.check_panel is not None:
-            dress_panel(self.check_panel)
+            self.check_panel.dress()
         self._drop_assign_window()
         self._drop_pdf_window()
 

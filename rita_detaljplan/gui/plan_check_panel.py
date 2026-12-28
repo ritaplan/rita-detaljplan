@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Optional
 
 from qgis.PyQt.QtCore import QEvent, QSize, Qt
-from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSplitter, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QDockWidget, QHBoxLayout, QLabel, QPushButton, QSplitter, QToolButton, QVBoxLayout, QWidget
 
 from ..controller import PlanController
 from .check_panel import again_button, dress_panel, set_stale
@@ -18,40 +18,60 @@ from .validation_panel import ValidationPanel
 
 
 class CheckArea(QWidget):
-    """En av rutorna: namnet, antalet fel och varningar med det som visas på raden under, listan, och knapparna under den."""
+    """En av rutorna. Namnet, antalet fel och varningar och det som visas står på en rad över listan, och knapparna på en rad
+    under den. En rad som inte får plats fortsätter på nästa."""
 
-    def __init__(self, text: str, content, buttons: list[QPushButton]):
+    def __init__(self, text: str, content, buttons: list[QPushButton], extra: tuple = ()):
         super().__init__()
         self.list = content.list
         title = QLabel(text)
         title.setStyleSheet("font-weight: bold;")
         content.summary.setStyleSheet("font-weight: normal;")
-        self.counts = QHBoxLayout()
-        self.counts.setSpacing(8)
-        for widget in (content.summary, *content.filters.values()):
-            content.top_row.removeWidget(widget)
-            self.counts.addWidget(widget, 1 if widget is content.summary else 0)
-        content.top_row.insertWidget(0, title, 1)
-        self.buttons = QWidget()
-        flow = FlowLayout(self.buttons)
-        grid = content.layout().itemAt(0).layout()  # se check_grid: rubrikraden, hörnet, listan och knapparnas spalt
-        beside = [grid.itemAtPosition(0, 1).widget(), grid.itemAtPosition(1, 1).widget()]
+        self.header, self.buttons = QWidget(), QWidget()
+        above, below = FlowLayout(self.header, 12), FlowLayout(self.buttons)
+        for widget in (title, content.summary, *extra, *content.filters.values()):
+            above.addWidget(widget)
         for button in buttons:
-            flow.addWidget(button)
-        for widget in beside:
-            if widget not in buttons:
-                grid.removeWidget(widget)
-                widget.hide()
+            below.addWidget(button)
+        grid = content.layout().itemAt(0).layout()  # se check_grid: rubrikraden, hörnet, listan och knapparnas spalt
+        for widget in (grid.itemAtPosition(0, 1).widget(), grid.itemAtPosition(1, 1).widget()):
+            grid.removeWidget(widget)
+            widget.hide()
         grid.removeWidget(content.list)
-        grid.addLayout(self.counts, 1, 0)
-        grid.addWidget(content.list, 2, 0)
-        grid.addWidget(self.buttons, 3, 0)
+        for row, widget in enumerate((self.header, content.list, self.buttons), 1):  # rubrikraden är tom
+            grid.addWidget(widget, row, 0)
+            grid.setRowStretch(row, int(widget is content.list))
         grid.setHorizontalSpacing(0)
-        grid.setRowStretch(1, 0)
-        grid.setRowStretch(2, 1)
+        content.layout().setContentsMargins(6, 0, 6, 6)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(content)
+
+
+class TitleBar(QWidget):
+    """Panelens titelrad, med knappen som gäller båda rutorna. Den ligger här för att inte ta en egen rad av höjden. Det går
+    att dra panelen i raden, som i QGIS egna."""
+
+    def __init__(self, dock: QDockWidget, button: QPushButton):
+        super().__init__(dock)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(8, 4, 6, 2)
+        row.setSpacing(4)
+        row.addWidget(QLabel(dock.windowTitle()))
+        row.addSpacing(8)
+        row.addWidget(button)
+        row.addStretch(1)
+        for text, name, tip, action in (
+                ("❐", "Lossa panelen", "Lossar panelen från fönstret, eller sätter tillbaka den.",
+                 lambda: dock.setFloating(not dock.isFloating())),
+                ("✕", "Stäng", "Stäng panelen.", dock.close)):
+            tool = QToolButton()
+            tool.setText(text)
+            tool.setAccessibleName(name)
+            tool.setToolTip(tip)
+            tool.setAutoRaise(True)
+            tool.clicked.connect(lambda _checked=False, a=action: a())
+            row.addWidget(tool)
 
 
 class EvenSplitter(QSplitter):
@@ -77,12 +97,13 @@ class EvenSplitter(QSplitter):
             return
         if not self._dragged:
             self.setSizes([max(self.width(), self.height())] * self.count())
-        # lika mycket plats för knapparna, så att listorna slutar på samma höjd när den ena rutans knappar tar två rader
-        rows = [self.widget(place).buttons for place in range(self.count())]
+        # lika höga rader, så att listorna börjar och slutar på samma höjd när den ena rutans rad fortsätter på nästa
+        areas = [self.widget(place) for place in range(self.count())]
         beside = self.orientation() == Qt.Orientation.Horizontal
-        height = max(row.layout().heightForWidth(row.width()) for row in rows) if beside else 0
-        for row in rows:
-            row.setMinimumHeight(height)
+        for rows in ([area.header for area in areas], [area.buttons for area in areas]):
+            height = max(row.layout().heightForWidth(row.width()) for row in rows) if beside else 0
+            for row in rows:
+                row.setMinimumHeight(height)
 
 
 class PlanCheckPanel(QWidget):
@@ -91,6 +112,7 @@ class PlanCheckPanel(QWidget):
         self.setWindowTitle("Kontrollera planen")
         self.validation, self.topology, self._controller = validation, topology, controller
         self._switcher: Optional[QWidget] = None
+        self._title_bar: Optional[TitleBar] = None
         self.btn_again = again_button()
         self.btn_again.setIconSize(QSize(14, 14))  # lika hög som de andra knapparna
         self.btn_again.setToolTip("Kör båda kontrollerna igen.")
@@ -101,7 +123,8 @@ class PlanCheckPanel(QWidget):
         boxes = [CheckArea("NGP-kontroll", validation, [validation.btn_next, validation.btn_show, validation.btn_swap,
                                                         validation.btn_swap_all]),
                  CheckArea("Topologikontroll", topology, [topology.btn_apply, topology.btn_show, topology.btn_all,
-                                                         topology.btn_none, topology.btn_fill, topology.btn_remove])]
+                                                         topology.btn_none, topology.btn_fill, topology.btn_remove],
+                           (topology.tolerance_label, topology.tolerance))]
         self.splitter = EvenSplitter(Qt.Orientation.Horizontal)
         self.splitter.setChildrenCollapsible(False)
         for box in boxes:
@@ -111,30 +134,30 @@ class PlanCheckPanel(QWidget):
         layout.setSpacing(2)
         layout.addLayout(self._top_row)
         layout.addWidget(self.splitter, 1)
-        layout.addWidget(self._line())
-        shared = QHBoxLayout()  # mitt under båda rutorna, eftersom den gäller båda
-        shared.setContentsMargins(6, 4, 6, 6)
-        shared.addWidget(self.btn_again, 0, Qt.AlignmentFlag.AlignHCenter)
-        layout.addLayout(shared)
         self.rebuild_switcher()
-        dress_panel(self)
-        for content, box in zip((validation, topology), boxes):  # lika höga rader, så att listorna börjar på samma höjd
-            content.top_row.addStrut(topology.tolerance.sizeHint().height())
-            box.counts.addStrut(max(choice.sizeHint().height() for choice in topology.filters.values()))
+        self.dress()
+        height = topology.tolerance.sizeHint().height()
+        for box in boxes:  # allt i raden står mitt för varandra
+            for place in range(box.header.layout().count()):
+                box.header.layout().itemAt(place).widget().setMinimumHeight(height)
 
         topology.fixed.connect(validation.reload)  # en rättad gräns kan ha varit ett fel också i NGP-kontrollen
         controller.changed.connect(self._mark_stale)
 
-    @staticmethod
-    def _line() -> QFrame:
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        line.setStyleSheet("color: palette(mid);")
-        return line
+    def set_title_bar(self, dock: QDockWidget) -> None:
+        self._title_bar = TitleBar(dock, self.btn_again)
+        dock.setTitleBarWidget(self._title_bar)
+        self.dress()
+
+    def dress(self) -> None:
+        """Stilen i temat som gäller nu."""
+        for widget in (self, self._title_bar):
+            if widget is not None:
+                dress_panel(widget)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt-namn
         """Panelen öppnas så låg att kartan syns, med ungefär sex rader i listorna. Den går att dra högre och lägre."""
-        return QSize(super().sizeHint().width(), self.minimumSizeHint().height() + 80)
+        return QSize(super().sizeHint().width(), self.minimumSizeHint().height() + 100)
 
     def docked_at(self, area) -> None:
         """Rutorna ligger bredvid varandra i nederkant, och under varandra när panelen flyttas till sidan."""

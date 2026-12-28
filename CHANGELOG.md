@@ -23,9 +23,11 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 - Ikonerna för att rita egenskapsområde och sekundär egenskapsgräns är enklare: en grön yta, som i ikonen Fyll egenskap, med
   gränsens streckning.
 - Ikonen Ny detaljplan har samma gula, orange och gröna färg som användningarna på kartan.
-- **Kontrollera planen:** rutorna för NGP-kontroll och Topologikontroll är lika breda, och lägre från början. Antalet fel och
-  varningar, och kryssrutorna för vad som visas, står på en egen rad under rubriken. Alla knappar ligger under listorna, och
-  **Kontrollera igen** mitt under båda rutorna.
+- Ikonerna Rita användning och Fyll användning har samma gula färg som bostäder på kartan.
+- **Kontrollera planen:** rutorna för NGP-kontroll och Topologikontroll är lika breda, och listorna får mer av höjden. Rubriken,
+  antalet fel och varningar och det som visas står på en rad över listan, och knapparna på en rad under den. **Kontrollera igen**
+  ligger i panelens titelrad, eftersom den gäller båda rutorna. Knappen *Fyll återstoden med en användningsyta* heter nu
+  *Fyll återstoden*.
 
 ## [0.2.10] – nya dialoger, senaste planer under Öppna och förlopp som går att avbryta
 

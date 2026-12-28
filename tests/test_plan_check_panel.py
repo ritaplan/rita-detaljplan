@@ -12,7 +12,7 @@ from test_toolbar import GuiCase  # noqa: E402
 if HAVE_QGIS:
     from qgis.core import QgsProject
     from qgis.PyQt.QtCore import Qt
-    from qgis.PyQt.QtWidgets import QComboBox, QMessageBox, QPushButton
+    from qgis.PyQt.QtWidgets import QComboBox, QMainWindow, QMessageBox, QPushButton, QToolButton, QWidget
     from rita_detaljplan.core.project import create_plan_project, find_plan_group, load_plan
     from rita_detaljplan.gui.check_panel import AGAIN_TEXT, STALE_TEXT
     from rita_detaljplan.gui.plan_toolbar import PlanToolBar
@@ -37,8 +37,7 @@ class PlanCheckPanelTests(GuiCase):
         return [i.code for i in self.panel.validation.issues]
 
     def test_both_checks_are_boxes_in_the_same_panel_with_one_button(self):
-        boxes = (self.panel.validation, self.panel.topology)
-        self.assertEqual([box.top_row.itemAt(0).widget().text() for box in boxes], ["NGP-kontroll", "Topologikontroll"])
+        self.assertEqual([self.panel.splitter.widget(i).header.layout().itemAt(0).widget().text() for i in range(2)], ["NGP-kontroll", "Topologikontroll"])
         self.assertTrue(self.panel.validation.btn_again.isHidden())
         self.assertEqual([a.text() for a in self.toolbar.groups.tools if "ontroll" in a.text()], ["Kontrollera planen"])
 
@@ -93,17 +92,34 @@ class PlanCheckPanelTests(GuiCase):
                 for button in buttons:
                     self.assertGreater(button.mapTo(self.panel, button.rect().topLeft()).y(), low, button.text())
             self.assertEqual(*bottoms)
-            again = self.panel.btn_again
-            middle = again.mapTo(self.panel, again.rect().center())
-            self.assertLess(abs(middle.x() - self.panel.width() / 2), 5, "gäller båda rutorna och står mitt under dem")
-            self.assertGreater(middle.y(), self.panel.splitter.geometry().bottom())
 
-    def test_the_counts_and_filters_stand_in_a_row_below_the_name(self):
-        for box in (self.panel.validation, self.panel.topology):
-            title = box.top_row.itemAt(0).widget()
-            for widget in (box.summary, *box.filters.values()):
-                self.assertGreaterEqual(widget.geometry().top(), title.geometry().bottom())
-                self.assertLessEqual(widget.geometry().bottom(), box.list.geometry().top())
+    def test_the_button_for_both_checks_is_in_the_title_of_the_panel(self):
+        dock, bar = self.toolbar.check_dock, self.toolbar.check_dock.titleBarWidget()
+        self.window = window = QMainWindow()  # hålls vid liv tills panelen är tagen ur det
+        self.addCleanup(dock.setParent, None)
+        window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
+        window.show()
+        dock.show()
+        self.assertTrue(bar.isAncestorOf(self.panel.btn_again))
+        tools = {tool.accessibleName(): tool for tool in bar.findChildren(QToolButton)}
+        tools["Lossa panelen"].click()
+        self.assertTrue(dock.isFloating())
+        tools["Lossa panelen"].click()
+        self.assertFalse(dock.isFloating())
+        tools["Stäng"].click()
+        self.assertTrue(dock.isHidden())
+
+    def test_the_name_the_counts_and_the_filters_share_a_row_and_so_do_the_buttons(self):
+        self.panel.setParent(None)
+        self.addCleanup(self.toolbar.check_dock.setWidget, self.panel)
+        self.panel.show()
+        self.panel.resize(1780, 220)
+        pump(.1)
+        for area in (self.panel.splitter.widget(0), self.panel.splitter.widget(1)):
+            for row in (area.header, area.buttons):
+                shown = [w for w in row.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly) if w.isVisible()]
+                self.assertEqual(len({w.geometry().top() for w in shown}), 1)
+        self.assertGreater(self.panel.validation.list.height(), 220 * .6)
 
     def test_the_boxes_lie_under_each_other_when_the_panel_is_moved_to_the_side(self):
         self.toolbar.check_dock.dockLocationChanged.emit(Qt.DockWidgetArea.RightDockWidgetArea)
