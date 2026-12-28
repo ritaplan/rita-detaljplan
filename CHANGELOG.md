@@ -2,6 +2,14 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## Ej utgivet
+
+### Rättat
+
+- Det gick inte att rita, till exempel hjälplinjer, om man hade klickat på OK i **Planens uppgifter** utan att först klicka på
+  pennan. Knapparna såg ut att fungera, men lagren var låsta. Nu öppnas hela planen för redigering, precis som med pennan.
+  Detsamma gäller när syfte och motiv läggs på planen från **Tagga planbeskrivning**.
+
 ## [0.2.11] – importera planbestämmelser från en pdf med AI
 
 ### Nytt

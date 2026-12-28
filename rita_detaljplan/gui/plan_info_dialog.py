@@ -330,6 +330,7 @@ class PlanInfoDialog(DialogWindow):
         if scale != settings.reference_scale():
             settings.set_reference_scale(scale)
             restyle(self.controller.project, scale)
+        self.controller.start_editing()  # hela planen, som pennan: annars går bara de ändrade tabellerna att rita i
         self.controller.set_plan_values(self.values())
         if self.digitising.isChecked() != self.controller.digitising:
             self.controller.set_digitising(self.digitising.isChecked())
