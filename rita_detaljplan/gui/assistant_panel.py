@@ -60,11 +60,10 @@ OTHER_VERSION = ("Kopplingen behöver uppdateras\n"
                  "Rita Detaljplan har fått en ny version. Klicka på Installera (kugghjulet) och välj din app.")
 UPDATE, HOW, IDEA, INFO = "uppdatera", "hur", "tips", "info"  # sorterna av rutor, uppifrån och ned
 BOXES = {UPDATE: OTHER_VERSION, HOW: HELP, IDEA: TIP, INFO: DISCLAIMER}
-# (kant och symbol, bakgrund) i ljust och mörkt tema
-BOX_COLOURS = {UPDATE: (("#b3261e", "#fce8e6"), ("#ffa9a1", "#4a2222")),
-               HOW: (("#197537", "#e6f4ea"), ("#7ddc97", "#1e3a28")),
-               IDEA: (("#c28a00", "#fff6d6"), ("#f2c84b", "#463a16")),
-               INFO: (("#1f5f99", "#e6edf5"), ("#8ec5ff", "#1f3247"))}
+# i ljust och mörkt tema: rutorna är grå, bara symbolerna har färg
+BOX_EDGE, BOX_FILL = ("#d6d6da", "#5a5a5f"), ("#f3f3f5", "#434347")
+MARK_COLOURS = {UPDATE: ("#b3261e", "#ffa9a1"), HOW: ("#197537", "#7ddc97"), IDEA: ("#c28a00", "#f2c84b"),
+                INFO: ("#1f5f99", "#8ec5ff")}
 MANUAL = ("Kommer ingen fråga? Öppna Inställningar, Tillägg (Settings, Extensions) i Claude-appen och dra dit filen {name}, som "
           "ligger i Hämtade filer. Eller välj Avancerade inställningar, Installera tillägg.")
 CHATGPT_DONE = ("Rita Detaljplan är inlagt i ChatGPT-appens inställningar. Avsluta ChatGPT helt om den är igång och starta "
@@ -162,14 +161,14 @@ class RowDelegate(QStyledItemDelegate):
 
 
 def _paint_box(painter, rect: QRect, top: int, kind: str) -> None:
-    edge, fill = (QColor(name) for name in BOX_COLOURS[kind][theme.is_dark()])
+    edge, fill, mark = (QColor(colours[theme.is_dark()]) for colours in (BOX_EDGE, BOX_FILL, MARK_COLOURS[kind]))
     painter.setPen(edge)
     painter.setBrush(fill)
     painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
     painter.save()
     painter.translate(rect.left() + PAD, top - 1)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(edge)
+    painter.setBrush(mark)
     {UPDATE: _paint_alert, HOW: _paint_speech, IDEA: _paint_bulb, INFO: _paint_info}[kind](painter, fill)
     painter.restore()
 
@@ -234,6 +233,36 @@ def _place(steps: list, step: Step) -> int:
     return next((i for i, other in enumerate(steps) if other is step), -1)
 
 
+class LogList(QListWidget):
+    """Listan över det som händer. Den håller sig längst ned tills användaren själv rullar upp."""
+
+    follow = False
+
+    def __init__(self):
+        super().__init__()
+        # signalen kommer innan listen har flyttats
+        self.verticalScrollBar().actionTriggered.connect(lambda _action: QTimer.singleShot(0, self._user_scrolled))
+
+    def _user_scrolled(self) -> None:
+        bar = self.verticalScrollBar()
+        self.follow = bar.value() >= bar.maximum()
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        super().wheelEvent(event)
+        self._user_scrolled()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        super().keyPressEvent(event)
+        self._user_scrolled()
+
+    def updateGeometries(self) -> None:  # noqa: N802 - Qt-namn
+        """Raderna blir smalare när rullningslisten dyker upp. Qt flyttar inte med kryssen i rutorna av sig själv."""
+        super().updateGeometries()
+        self.updateEditorGeometries()
+        if self.follow:
+            self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+
+
 class AssistantPanel(QFrame):
     connected = pyqtSignal(bool)  # en app är ansluten: knappen i verktygsfältet säger det i sitt tips
 
@@ -246,6 +275,7 @@ class AssistantPanel(QFrame):
         self._seen: list[Step] = []  # steg som redan står i listan, eller som gjordes innan panelen fanns
         self._calling = False  # ett verktyg körs: ändringarna är AI:ns
         self._told = False
+        self._alerted = False  # listan har rullats upp till rutan om en ny version sedan panelen öppnades
         self._apps: list[str] = []  # apparna som är anslutna
         self._warned = False  # rutan om en ny version har visats sedan panelen öppnades
         self._boxes: dict[str, QListWidgetItem] = {}  # rutorna som inte är stängda
@@ -283,7 +313,7 @@ class AssistantPanel(QFrame):
         top.addWidget(self.status, 1)
         top.addWidget(self.minimize_button)
         top.addWidget(self.close_button)
-        self.log = QListWidget()
+        self.log = LogList()
         self.log.setItemDelegate(RowDelegate(self.log))
         self.log.setMouseTracking(True)
         self.log.setWordWrap(True)
@@ -349,6 +379,8 @@ class AssistantPanel(QFrame):
         self._top.setContentsMargins(*((8, 8, 8, 8) if small else (MARGINS[0], 9, 8, 7)))
         self._show_tip()
         self.reposition()
+        if not small and self.log.follow:  # en gömd lista går inte att rulla: visa det som hände under tiden
+            QTimer.singleShot(0, self._to_end)
 
     def _app_button(self, icon_name: str, name: str, tip: str, action: Callable[[str], None]) -> QToolButton:
         """En knapp som frågar vilken app det gäller."""
@@ -375,7 +407,7 @@ class AssistantPanel(QFrame):
         self._set_background()  # temat kan ha bytts
         self._show_apps([])
         self._show_boxes()  # de som stängdes med krysset kommer tillbaka när panelen öppnas
-        self._warned = False
+        self._warned = self._alerted = False
         if self._open() and chatgpt_app.needs_update():
             self._warn_version()
         self._refresh()  # planen kan ha sparats eller bytts medan panelen var stängd
@@ -445,8 +477,10 @@ class AssistantPanel(QFrame):
         if not self._warned:
             self._warned = True
             self._show_box(UPDATE)
-            self._to_top()
-            QTimer.singleShot(0, self._to_top)  # när listan har fått sin nya höjd
+            if not self._alerted:  # en app som kommer och går ska inte rulla upp listan gång på gång
+                self._alerted = True
+                self._to_top()
+                QTimer.singleShot(0, self._to_top)  # när listan har fått sin nya höjd
 
     def _before_call(self) -> None:
         self._history.flush()  # det användaren gjort sedan sist blir ett eget steg
@@ -632,12 +666,17 @@ class AssistantPanel(QFrame):
         close.clicked.connect(lambda _checked=False: QTimer.singleShot(0, lambda: self._close_box(kind)))
         cover = QWidget()
         corner = QHBoxLayout(cover)
-        corner.setContentsMargins(0, 3, 5, 0)
+        corner.setContentsMargins(0, 4, 7, 0)
         corner.addWidget(close, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
         self.log.setItemWidget(item, cover)
         self.reposition()
 
+    def _to_end(self) -> None:
+        self.log.follow = True
+        self.log.scrollToBottom()
+
     def _to_top(self) -> None:
+        self.log.follow = False
         self.log.doItemsLayout()  # flyttar kryssen till sina rutor, också de som lades in innan panelen syntes
         self.log.scrollToTop()
 
@@ -649,7 +688,7 @@ class AssistantPanel(QFrame):
 
     def _add(self, item: QListWidgetItem) -> None:
         self.log.addItem(item)
-        self.log.scrollToBottom()
+        self._to_end()
 
     def reposition(self) -> None:
         self.layout().activate()

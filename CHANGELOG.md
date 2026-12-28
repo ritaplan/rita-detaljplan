@@ -2,6 +2,20 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.13] – AI-assistentens lista följer det senaste
+
+### Ändrat
+
+- **AI-assistentens panel**
+  - Rutorna överst är grå. Symbolerna har kvar sina färger.
+  - Listan rullar ned till det senaste som hänt, också när panelen har varit minimerad eller ändrat storlek. Rullar du upp
+    stannar den där tills något nytt händer.
+
+### Rättat
+
+- Kryssen i AI-assistentens rutor hamnade ute i kanten när listan gick att rulla.
+- Claude kunde stå två gånger i panelens rubrik, den andra gången som "local-agent-mode".
+
 ## [0.2.12] – det går att rita direkt efter Planens uppgifter
 
 ### Rättat

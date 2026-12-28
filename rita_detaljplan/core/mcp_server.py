@@ -32,7 +32,7 @@ def channel_name() -> str:
 
 def _client(request: dict) -> str:
     name = str(request.get("client") or "AI-appen")[:60]
-    for word, app in (("claude", CLAUDE), ("codex", CHATGPT), ("chatgpt", CHATGPT), ("openai", CHATGPT)):
+    for word, app in (("claude", CLAUDE), ("local-agent-mode", CLAUDE), ("codex", CHATGPT), ("chatgpt", CHATGPT), ("openai", CHATGPT)):
         if word in name.lower():
             return app
     return name

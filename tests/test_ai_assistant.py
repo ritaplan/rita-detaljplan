@@ -26,11 +26,11 @@ from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QToolButton  # noqa: E402
+from qgis.PyQt.QtWidgets import QAbstractSlider, QToolButton  # noqa: E402
 from rita_detaljplan.core import chatgpt_app, claude_app  # noqa: E402
 from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E402
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
-from rita_detaljplan.core.mcp_server import ToolServer  # noqa: E402
+from rita_detaljplan.core.mcp_server import ToolServer, _client  # noqa: E402
 from rita_detaljplan.gui import theme  # noqa: E402
 from rita_detaljplan.gui.assistant_host import AssistantHost  # noqa: E402
 from rita_detaljplan.gui.assistant_panel import OTHER_VERSION, START_APP, AssistantPanel  # noqa: E402
@@ -447,6 +447,51 @@ class ServerTests(AiCase):
             for _ in range(20):
                 self.panel._note("Något hände.")
             self.panel.stop()
+
+    def test_the_list_follows_what_happens_and_the_crosses_follow_the_rows(self):
+        self.canvas.resize(1000, 520)
+        self.canvas.show()
+        self.panel.start()
+        self.settle()
+        log, bar = self.panel.log, self.panel.log.verticalScrollBar()
+        self.assertEqual(bar.value(), 0, "rutorna syns när panelen öppnas")
+        for minimized in (False, True):
+            self.panel.minimize(minimized)
+            for _ in range(8):
+                self.panel._note("Något hände.")
+            self.settle()
+            self.panel.minimize(False)
+            self.settle()
+            self.assertGreater(bar.maximum(), 0)
+            self.assertEqual(bar.value(), bar.maximum())
+        self.canvas.resize(1000, 440)
+        self.settle()
+        self.assertEqual(bar.value(), bar.maximum(), "också när kartan blir lägre")
+        for other in (True, False, True):
+            self.panel._show_presence("Claude", other)
+            self.settle()
+        self.panel._note("Något hände.")
+        self.panel._show_presence("Claude", False)
+        self.panel._show_presence("Claude", True)
+        self.settle()
+        self.assertEqual(bar.value(), bar.maximum(), "en gammal koppling som kommer och går rullar inte upp listan")
+        bar.triggerAction(QAbstractSlider.SliderAction.SliderToMinimum)
+        self.settle()
+        self.canvas.resize(1000, 520)
+        self.settle()
+        self.assertEqual(bar.value(), 0, "den som rullat upp får läsa i fred")
+        self.panel._close_box("uppdatera")
+        self.panel._note("Något hände.")
+        self.settle()
+        self.assertEqual(bar.value(), bar.maximum())
+        for row in range(3):
+            cross = log.itemWidget(log.item(row)).findChild(QToolButton)
+            edge = log.visualItemRect(log.item(row)).right() - cross.mapTo(log.viewport(), cross.rect().topRight()).x()
+            self.assertTrue(5 <= edge <= 12, edge)
+
+    def test_claude_has_one_name(self):
+        for name in ("claude-ai", "local-agent-mode-rita-detaljplan"):
+            self.assertEqual(_client({"client": name}), "Claude")
 
     def test_a_box_is_closed_with_its_cross_until_the_panel_opens_again(self):
         self.panel.start()
