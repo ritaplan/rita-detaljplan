@@ -2,6 +2,33 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.11] – importera planbestämmelser från en pdf med AI
+
+### Nytt
+
+- **Importera planbestämmelser från en pdf**
+  - Bifoga plankartan i Claude eller ChatGPT och skriv "Importera planbestämmelserna till QGIS". AI:n letar upp varje bestämmelse i
+    Boverkets katalog och lämnar en lista. Ytorna följer inte med.
+  - Listan öppnas i ett eget fönster, med pdf:ens text bredvid den översatta. Osäkra rader är inte ikryssade. Dubbelklicka för att
+    ändra en rad. Bara du kan klicka på **Importera**.
+  - De importerade bestämmelserna finns under **Från pdf** i Tilldela bestämmelser. Pdf:ens beteckning behålls när det går.
+  - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
+- **Rutor i AI-assistenten:** hur du använder den, ett tips och ansvarstexten. Alla syns när panelen öppnas, och varje ruta går att
+  stänga med ett kryss. Behöver kopplingen uppdateras står det i en egen röd ruta överst.
+- Panelen påminner om att den måste vara öppen för att kopplingen ska fungera. Den går att minimera.
+- AI-assistenten kan söka i katalogen utan att en yta är ritad, och efter flera bestämmelser på en gång.
+
+### Ändrat
+
+- Ikonerna för att rita egenskapsområde och sekundär egenskapsgräns är enklare: en grön yta, som i ikonen Fyll egenskap, med
+  gränsens streckning.
+- Ikonen Ny detaljplan har samma gula, orange och gröna färg som användningarna på kartan.
+- Ikonerna Rita användning och Fyll användning har samma gula färg som bostäder på kartan.
+- **Kontrollera planen:** rutorna för NGP-kontroll och Topologikontroll är lika breda, och listorna får mer av höjden. Rubriken,
+  antalet fel och varningar och det som visas står på en rad över listan, och knapparna på en rad under den. **Kontrollera igen**
+  ligger i panelens titelrad, eftersom den gäller båda rutorna. Knappen *Fyll återstoden med en användningsyta* heter nu
+  *Fyll återstoden*.
+
 ## [0.2.10] – nya dialoger, senaste planer under Öppna och förlopp som går att avbryta
 
 ### Nytt

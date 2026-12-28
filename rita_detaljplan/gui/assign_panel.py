@@ -145,7 +145,8 @@ class AssignPanel(QWidget):
 
     def __init__(self, controller: PlanController, catalog_provider: Callable[[], cat.Catalog],
                  candidates: Iterable[Candidate] = (), on_select: Optional[Callable[[Optional[Candidate]], None]] = None,
-                 parent=None, on_pick: Optional[Callable[[], None]] = None):
+                 parent=None, on_pick: Optional[Callable[[], None]] = None,
+                 on_pdf_list: Optional[Callable[[], None]] = None):
         super().__init__(parent)
         self.controller = controller
         self.catalog_provider = catalog_provider
@@ -210,6 +211,17 @@ class AssignPanel(QWidget):
         assigned_layout = QVBoxLayout(assigned_box)
         assigned_layout.addWidget(self.rows_list)
         assigned_layout.addLayout(rows_buttons)
+
+        # -- bestämmelser från en pdf, som inte ligger på någon yta än ------------------
+        self.pdf_box = QGroupBox("Från pdf")
+        self.pdf_box.setProperty("card", "none")
+        self.pdf_box.setToolTip("Bestämmelser som är importerade från en pdf, passar ytan och inte är använda än. När en har lagts "
+                                "på en yta finns den i stället under Finns redan i planen.")
+        self._pdf_layout = FlowLayout(self.pdf_box)
+        self._pdf_layout.setContentsMargins(assigned_layout.contentsMargins())
+        self._pdf_rows: list[dict] = []
+        self.pdf_buttons: list[QPushButton] = []
+        self._on_pdf_list = on_pdf_list
 
         # -- redan använda bestämmelser -----------------------------------------------
         self.used_box = QGroupBox("Finns redan i planen")
@@ -302,7 +314,7 @@ class AssignPanel(QWidget):
         self._left, self._right = QVBoxLayout(), QVBoxLayout()  # under varandra, eller bredvid (``set_wide``)
         for widget in (assigned_box, self.notice, self.problems):
             self._left.addWidget(widget)
-        for widget in (add_box, self.used_box):
+        for widget in (add_box, self.pdf_box, self.used_box):
             self._right.addWidget(widget)
         self._columns = QBoxLayout(QBoxLayout.Direction.TopToBottom)
         self._columns.addLayout(self._left, 1)
@@ -352,7 +364,8 @@ class AssignPanel(QWidget):
         self.wide = wide
         self._columns.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
         self._columns.setSpacing(18 if wide else 6)
-        (self._left if wide else self._right).addWidget(self.used_box)
+        for box in (self.pdf_box, self.used_box):
+            (self._left if wide else self._right).addWidget(box)
         if wide:
             self._left.addStretch(1)
             self._right.addStretch(1)
@@ -670,32 +683,58 @@ class AssignPanel(QWidget):
         candidate = self.candidate()
         allowed = {e.id for e in self.controller.entries_for(self.catalog_provider(), candidate.table, candidate.fid,
                                                              True)} if candidate else set()
+        self._reload_pdf(candidate, allowed)
         self._used_rows = [r for r in self.controller.plan_provisions(candidate.table, candidate.fid)
                            if r.get("planbestammelsekatalogreferens") in allowed] if candidate else []
-        while self._used_layout.count():
-            widget = self._used_layout.takeAt(0).widget()
+        self.used_buttons = self._fill_buttons(self._used_layout, self._used_rows)
+        self.used_box.setVisible(bool(self._used_rows))
+
+    def _reload_pdf(self, candidate: Optional[Candidate], allowed: set) -> None:
+        """En knapp för varje bestämmelse från en pdf som passar ytan och inte är använd än, och en som visar hela listan."""
+        waiting = self.controller.unused_pdf_rows() if candidate else []
+        if candidate is not None and candidate.table == cat.USE_LAYER and waiting:
+            allowed = allowed | {e.id for e in self.controller.whole_use_entries(self.catalog_provider(), candidate.fid)}
+        self._pdf_rows = [r for r in waiting if r["planbestammelsekatalogreferens"] in allowed]
+        self.pdf_buttons = self._fill_buttons(self._pdf_layout, self._pdf_rows)
+        if waiting and self._on_pdf_list is not None:
+            whole = QPushButton("Visa listan…")
+            whole.setToolTip("Öppnar listan över alla bestämmelser från pdf:en, där du kan ändra dem och ta bort dem du inte behöver.")
+            whole.clicked.connect(lambda _checked=False: self._on_pdf_list())
+            self._pdf_layout.addWidget(whole)
+        self.pdf_box.setVisible(bool(waiting))
+
+    def _fill_buttons(self, layout: FlowLayout, found: list[dict]) -> list[QPushButton]:
+        """En knapp per bestämmelse, som lägger den på ytan. De som inte får plats ligger under Fler."""
+        while layout.count():
+            widget = layout.takeAt(0).widget()
             widget.hide()  # en knapp som just klickades får leva tills klicket är klart
             widget.deleteLater()
-        self.used_buttons = []
-        for row in self._used_rows[:MAX_USED_BUTTONS]:
-            text = rows.describe(row)
+        buttons = []
+        for row in found[:MAX_USED_BUTTONS]:
+            text = self._describe(row)
             label = (row.get("beteckning") or "").strip() or text
             button = QPushButton("+ " + (label if len(label) <= 24 else label[:23] + "…"))
             button.setToolTip(as_text(f"Lägg till {text}"))
             button.clicked.connect(lambda _checked=False, chosen=row: self.add_used(chosen))
-            self._used_layout.addWidget(button)
-            self.used_buttons.append(button)
-        if len(self._used_rows) > MAX_USED_BUTTONS:
+            layout.addWidget(button)
+            buttons.append(button)
+        if len(found) > MAX_USED_BUTTONS:
             more = QToolButton()
             more.setText("Fler")
             more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             menu = QMenu(more)
-            for row in self._used_rows[MAX_USED_BUTTONS:]:
-                menu.addAction(rows.describe(row).replace("&", "&&")).triggered.connect(
+            for row in found[MAX_USED_BUTTONS:]:
+                menu.addAction(self._describe(row).replace("&", "&&")).triggered.connect(
                     lambda _checked=False, chosen=row: self.add_used(chosen))
             more.setMenu(menu)
-            self._used_layout.addWidget(more)
-        self.used_box.setVisible(bool(self._used_rows))
+            layout.addWidget(more)
+        return buttons
+
+    @staticmethod
+    def _describe(row: dict) -> str:
+        """Bestämmelsen i ord, med pdf:ens beteckning om den är en annan."""
+        other = row.get("pdf") or ""
+        return rows.describe(row) + (f" ({other} i pdf:en)" if other and other != row.get("beteckning") else "")
 
     def add_used(self, row: dict) -> None:
         """Lägger en redan använd bestämmelse på ytan: samma text, värden och beteckning som den har på andra ytor i

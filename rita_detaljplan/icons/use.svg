@@ -3,6 +3,5 @@
     <path d="M4 6.5L18 4l2.5 10.5L12 20 5 16.5z" stroke-width="4"/>
     <path d="M4 6.5L18 4l2.5 10.5L12 20 5 16.5z" stroke-width="2.2"/>
   </g>
-  <path d="M4 6.5L18 4l2.5 10.5L12 20 5 16.5z" fill="#ffffce" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/>
-  <path d="M4 6.5L18 4l2.5 10.5L12 20 5 16.5z" fill="#f2c94c" opacity="0.35"/>
+  <path d="M4 6.5L18 4l2.5 10.5L12 20 5 16.5z" fill="#ffe485" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/>
 </svg>

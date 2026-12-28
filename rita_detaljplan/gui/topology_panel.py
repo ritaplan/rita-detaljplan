@@ -74,7 +74,8 @@ class TopologyPanel(QWidget):
         self.btn_all = QPushButton("Markera alla")
         self.btn_none = QPushButton("Avmarkera alla")
         self.btn_show = QPushButton("Visa i kartan")
-        self.btn_fill = QPushButton("Fyll återstoden med en användningsyta")
+        self.btn_fill = QPushButton("Fyll återstoden")
+        self.btn_fill.setToolTip("Fyller det av planområdet som saknar användning med en ny användningsyta.")
         self.btn_fill.setVisible(fill_use is not None)
         self.btn_remove = QPushButton("Ta bort tomma ytor")
         self.btn_remove.setToolTip("Tar bort ytor som saknar utbredning (area 0), till exempel spetsar längs en gräns som "
@@ -88,7 +89,8 @@ class TopologyPanel(QWidget):
         self.top_row = top_row = QHBoxLayout()
         top_row.setSpacing(8)
         top_row.addWidget(self.summary, 1)
-        top_row.addWidget(QLabel("Tolerans:"))
+        self.tolerance_label = QLabel("Tolerans:")
+        top_row.addWidget(self.tolerance_label)
         top_row.addWidget(self.tolerance)
         top_row.addSpacing(8)
         for severity, label in ((ERROR, "Fel"), (WARNING, "Varningar")):

@@ -8,7 +8,7 @@ Knappen **Kontrollera planen** (skölden) öppnar en **panel i nederkant** av QG
 <!-- FILM: kontrollera | Kontrollera planen och rätta avvikelser, ca 3 min -->
 
 Kartan syns ovanför panelen, som kan vara öppen **medan du redigerar**. Den läser också det du ritat men ännu inte sparat.
-Har planen ändrats sedan kontrollen står det på knappen **Kontrollera igen**. Klicka på den för att köra båda kontrollerna
+Har planen ändrats sedan kontrollen står det på knappen **Kontrollera igen** i panelens titelrad. Klicka på den för att köra båda kontrollerna
 igen. Du kan dra i kanten mellan rutorna. Panelen stängs med korset i hörnet och kan flyttas som andra paneler i QGIS.
 Ligger den vid sidan hamnar rutorna under varandra.
 
@@ -132,7 +132,7 @@ ett ångra-steg per lager.
 
 Under rubriken *Kräver ditt beslut* visas avvikelserna om täckning och överlapp. De är samma kontroller som i rutan *NGP-kontroll*:
 
-- **Planområdet saknar användning** (fel). Knappen *Fyll återstoden med en användningsyta* fyller det som saknas, på
+- **Planområdet saknar användning** (fel). Knappen *Fyll återstoden* fyller det som saknas, på
   samma sätt som *Fyll användning*. *Visa i kartan* zoomar till den del som saknar användning och visar den
   med en röd kontur i ett par sekunder.
 - **Användning utanför planområdet** och **användningsområden som överlappar** varandra (fel eller varning, efter storlek).

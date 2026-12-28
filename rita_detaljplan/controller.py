@@ -28,6 +28,7 @@ from .core import catalog as cat
 from .core import bestammelse as bm
 from .core import import_ngp as import_ngp_module
 from .core import successor as successor_module
+from .core.pdf_list import PdfList, saved_rows
 from .core.project import (activate_plan_group, apply_attributes, find_layer, is_digitising, set_digitising,
                            set_plan_name, table_of, upgrade_symbology)
 from .core.project import catalog_version as project_catalog_version
@@ -242,6 +243,7 @@ class PlanController(QObject):
         # -> id för ytan som delades (den som bestämmelserna kopieras från)
         self._notify_pending = False
         self._checkpoint_pending = False
+        self.pdf_list = PdfList(self)  # bestämmelser från en pdf, se ``core.pdf_list``
         self.project.layersAdded.connect(self.attach)
         # när ett sparat projekt öppnas avfyras layersAdded innan lagerträdet (och planens grupp) är återställt, så
         # find_layer hittar inget då: koppla om när projektet är färdigläst
@@ -1688,6 +1690,15 @@ class PlanController(QObject):
             layer = self.layer(table)
             if layer is not None:
                 layer.removeSelection()
+
+    def all_rows(self) -> list[dict]:
+        """Alla bestämmelser på planens ytor, en rad per yta och bestämmelse."""
+        return assignments.read_rows(self.project)
+
+    def unused_pdf_rows(self) -> list[dict]:
+        """Bestämmelserna som är importerade från en pdf men inte ligger på någon yta än."""
+        used = {rows.identity(r) for r in self.all_rows()}
+        return [r for r in saved_rows(self.project) if rows.identity(r) not in used]
 
     def rows_of(self, table: str, fid: int) -> list[dict]:
         return assignments.rows_of_area(self.project, table, fid)
