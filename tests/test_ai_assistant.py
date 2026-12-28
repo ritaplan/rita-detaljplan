@@ -26,7 +26,7 @@ from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QToolButton  # noqa: E402
+from qgis.PyQt.QtWidgets import QAbstractSlider, QToolButton  # noqa: E402
 from rita_detaljplan.core import chatgpt_app, claude_app  # noqa: E402
 from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E402
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
@@ -464,6 +464,26 @@ class ServerTests(AiCase):
             self.settle()
             self.assertGreater(bar.maximum(), 0)
             self.assertEqual(bar.value(), bar.maximum())
+        self.canvas.resize(1000, 440)
+        self.settle()
+        self.assertEqual(bar.value(), bar.maximum(), "också när kartan blir lägre")
+        for other in (True, False, True):
+            self.panel._show_presence("Claude", other)
+            self.settle()
+        self.panel._note("Något hände.")
+        self.panel._show_presence("Claude", False)
+        self.panel._show_presence("Claude", True)
+        self.settle()
+        self.assertEqual(bar.value(), bar.maximum(), "en gammal koppling som kommer och går rullar inte upp listan")
+        bar.triggerAction(QAbstractSlider.SliderAction.SliderToMinimum)
+        self.settle()
+        self.canvas.resize(1000, 520)
+        self.settle()
+        self.assertEqual(bar.value(), 0, "den som rullat upp får läsa i fred")
+        self.panel._close_box("uppdatera")
+        self.panel._note("Något hände.")
+        self.settle()
+        self.assertEqual(bar.value(), bar.maximum())
         for row in range(3):
             cross = log.itemWidget(log.item(row)).findChild(QToolButton)
             edge = log.visualItemRect(log.item(row)).right() - cross.mapTo(log.viewport(), cross.rect().topRight()).x()

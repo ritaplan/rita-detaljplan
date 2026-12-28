@@ -234,10 +234,33 @@ def _place(steps: list, step: Step) -> int:
 
 
 class LogList(QListWidget):
+    """Listan över det som händer. Den håller sig längst ned tills användaren själv rullar upp."""
+
+    follow = False
+
+    def __init__(self):
+        super().__init__()
+        # signalen kommer innan listen har flyttats
+        self.verticalScrollBar().actionTriggered.connect(lambda _action: QTimer.singleShot(0, self._user_scrolled))
+
+    def _user_scrolled(self) -> None:
+        bar = self.verticalScrollBar()
+        self.follow = bar.value() >= bar.maximum()
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        super().wheelEvent(event)
+        self._user_scrolled()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        super().keyPressEvent(event)
+        self._user_scrolled()
+
     def updateGeometries(self) -> None:  # noqa: N802 - Qt-namn
         """Raderna blir smalare när rullningslisten dyker upp. Qt flyttar inte med kryssen i rutorna av sig själv."""
         super().updateGeometries()
         self.updateEditorGeometries()
+        if self.follow:
+            self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
 
 class AssistantPanel(QFrame):
@@ -252,7 +275,7 @@ class AssistantPanel(QFrame):
         self._seen: list[Step] = []  # steg som redan står i listan, eller som gjordes innan panelen fanns
         self._calling = False  # ett verktyg körs: ändringarna är AI:ns
         self._told = False
-        self._at_end = False  # det senaste i listan ska synas, inte rutorna överst
+        self._alerted = False  # listan har rullats upp till rutan om en ny version sedan panelen öppnades
         self._apps: list[str] = []  # apparna som är anslutna
         self._warned = False  # rutan om en ny version har visats sedan panelen öppnades
         self._boxes: dict[str, QListWidgetItem] = {}  # rutorna som inte är stängda
@@ -356,7 +379,7 @@ class AssistantPanel(QFrame):
         self._top.setContentsMargins(*((8, 8, 8, 8) if small else (MARGINS[0], 9, 8, 7)))
         self._show_tip()
         self.reposition()
-        if not small and self._at_end:  # en gömd lista går inte att rulla: visa det som hände under tiden
+        if not small and self.log.follow:  # en gömd lista går inte att rulla: visa det som hände under tiden
             QTimer.singleShot(0, self._to_end)
 
     def _app_button(self, icon_name: str, name: str, tip: str, action: Callable[[str], None]) -> QToolButton:
@@ -384,7 +407,7 @@ class AssistantPanel(QFrame):
         self._set_background()  # temat kan ha bytts
         self._show_apps([])
         self._show_boxes()  # de som stängdes med krysset kommer tillbaka när panelen öppnas
-        self._warned = False
+        self._warned = self._alerted = False
         if self._open() and chatgpt_app.needs_update():
             self._warn_version()
         self._refresh()  # planen kan ha sparats eller bytts medan panelen var stängd
@@ -454,8 +477,10 @@ class AssistantPanel(QFrame):
         if not self._warned:
             self._warned = True
             self._show_box(UPDATE)
-            self._to_top()
-            QTimer.singleShot(0, self._to_top)  # när listan har fått sin nya höjd
+            if not self._alerted:  # en app som kommer och går ska inte rulla upp listan gång på gång
+                self._alerted = True
+                self._to_top()
+                QTimer.singleShot(0, self._to_top)  # när listan har fått sin nya höjd
 
     def _before_call(self) -> None:
         self._history.flush()  # det användaren gjort sedan sist blir ett eget steg
@@ -647,11 +672,11 @@ class AssistantPanel(QFrame):
         self.reposition()
 
     def _to_end(self) -> None:
-        self._at_end = True
+        self.log.follow = True
         self.log.scrollToBottom()
 
     def _to_top(self) -> None:
-        self._at_end = False
+        self.log.follow = False
         self.log.doItemsLayout()  # flyttar kryssen till sina rutor, också de som lades in innan panelen syntes
         self.log.scrollToTop()
 
