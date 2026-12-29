@@ -62,7 +62,7 @@ ERAS = (
         "Ingen gemensam standard: läs kartans egen teckenförklaring. Vanligt är svarta prickar (får inte bebyggas), svarta kryss (uthus) och "
         "bokstäver med planens egen betydelse, till exempel M för affärer.",
         "\"må icke\", \"skall\", \"Å med B betecknat område får byggnad endast uppföras för bostadsändamål\", \"boningshus\", \"gårdsbyggnad\", "
-        "mått med bokstäver och siffror, bråkdelar som \"en fjärdedel av tomtens areal\", höjd ibland till taknocken.",
+        "mått med bokstäver och siffror, bråkdelar som \"en fjärdedel av tomtens areal\", höjd ibland till taknocken, på kartan ibland i rektangel.",
         "Ett moment innehåller ofta flera krav och ett undantag som byggnadsnämnden får medge. En eller två höjder kan gälla för huvudbyggnad och "
         "uthus var för sig."),
     Era(1950, 1969, "1950 till 1969: Byggnadsstyrelsens anvisningar 1950:2",
@@ -101,7 +101,8 @@ ERAS = (
         "\"Marken får inte bebyggas\", \"Marken får endast bebyggas med uthus och garage\", \"Marken skall vara tillgänglig för allmänna underjordiska "
         "ledningar\", \"Högsta byggnadshöjd i meter\", \"Lokaltrafik\", \"Naturområde\".",
         "Siffran i romben eller efter e står bara på kartan. Genomförandetid, huvudmannaskap och ändrad lovplikt står under Administrativa "
-        "bestämmelser."),
+        "bestämmelser. Rader som börjar med Alternativ, eller hänvisar till ett tecken som inte finns på kartan, är ofta rester av en mall: ta "
+        "med det alternativ som stämmer med kartan och fyll i kontrollera."),
     Era(1996, 2014, "1996 till 2014: Boken om detaljplan",
         "Bestämmelserna står på plankartan, oftast till höger, under rubrikerna Användning av mark och vatten, Utformning av allmän plats, "
         "Utnyttjandegrad, Begränsning av markens bebyggande, Markens anordnande, Placering, utformning, utförande, Störningsskydd och "
