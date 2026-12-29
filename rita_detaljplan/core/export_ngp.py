@@ -339,9 +339,10 @@ def provision_feature(row: dict, area: Area, data: PlanData, administrative: boo
     if not extent.consistent:
         extent = vertical.Extent()  # underkanten över överkanten: valideringen stoppar leveransen, exporten skriver 2D
     properties["bestammelsegeometri"] = geometry_descriptions(area.geometry, area.attrs, data.epsg, extent)
-    # med höjd härleds avgränsningen ur den (bara en höjd: uppåt eller nedåt; en kropp får ingen), annars gäller det sparade
+    # med höjd härleds avgränsningen ur den (bara en höjd: uppåt eller nedåt; en kropp får ingen), annars gäller det
+    # sparade, också på linjer och punkter (DP-0015: punkt, linje eller yta)
     _put(properties, "vertikalAvgransning",
-         extent.limit if extent.limited else (row.get("vertikalAvgransning") if area.is_area else None))
+         extent.limit if extent.limited else row.get("vertikalAvgransning"))
     if not _blank(row.get("motiv")):
         properties["planbestammelsebeskrivning"] = {"motiv": row["motiv"]}
     if is_use:

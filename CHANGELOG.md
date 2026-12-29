@@ -2,6 +2,19 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.14] – vertikal avgränsning på linjer och punkter behålls
+
+### Rättat
+
+- **Vertikal avgränsning på linjer och punkter behålls**
+  - Importen tog bort den, eftersom pluginet utgick från att den bara får finnas på ytor. Lantmäteriets specifikation 4.1
+    tillåter den på punkt, linje och yta (DP-0015).
+  - Den följer nu med när planen levereras, till exempel ett utfartsförbud med *nedåt*.
+  - *Kontrollera planen* varnar inte längre för den.
+  - I planer som redan är inlästa är avgränsningen borttagen. Läs in filen igen för att få tillbaka den.
+  - Har linjen eller punkten också ett höjdvärde säger importen att höjden inte lästes in. Pluginet kan bara spara höjder
+    på ytor.
+
 ## [0.2.13] – AI-assistentens lista följer det senaste
 
 ### Ändrat

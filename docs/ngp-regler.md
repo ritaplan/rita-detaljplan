@@ -20,7 +20,8 @@ Reglerna följs av kontrollen och exporten. "Stoppar" = leveransen stoppas av NG
 - Gränslinjer får inte korsa sig själva (DP-Krav-0018, stoppar).
 - Bestämmelser närmare än 0,5 m (planer påbörjade efter 2021) / 2 m (före 2022) från varandra (DP-Krav-0011/0012,
   varnar). Överlapp mindre än 5 m² eller onormalt smala (DP-Krav-0013/0014, varnar).
-- Osäkert läge får inte anges (DP-0010, stoppar). Vertikal avgränsning endast för ytor (DP-0015/0016, stoppar).
+- Osäkert läge får inte anges (DP-0010, stoppar). Vertikal avgränsning får finnas på punkt, linje och
+  yta för en planbestämmelse (DP-0015) och bara på yta för själva detaljplanen (DP-0016), aldrig på en kropp (stoppar).
 
 ## Hierarki: planområde, användning, egenskap (pluginets regler, se `core/rules.py` och `core/assignments.py`)
 - Användningsytor ska ligga inom planområdet (beskärs) och får inte överlappa varandra (DP-0003, DP-Krav-0013).
@@ -38,8 +39,8 @@ Reglerna följs av kontrollen och exporten. "Stoppar" = leveransen stoppas av NG
 - Alla pågående användningsbestämmelser är ytor. Egenskaper finns i katalogen som yta, linje och punkt: linjer för
   utfartsförbud och stängsel, och punkter för markens höjd över eller under nollplanet (samt tolkningsbestämmelser för
   äldre planer). Punkterna levereras som `bestammelsegeometri` av typen `punkt` (GeoJSON `Point`), en per punkt.
-  Vertikal avgränsning får bara anges för ytor (DP-0015), inte för linjer och punkter. Importen tar bort den från linjer
-  och punkter, och exporten utelämnar den.
+  Vertikal avgränsning får anges för punkter, linjer och ytor (DP-0015). På linjer och punkter behåller importen och
+  exporten den som den är. Höjder (nedan) lagrar pluginet bara på ytor.
 - **Höjd (3D)**, vägledningen avsnitt 3.2.2: begränsas en bestämmelse vertikalt åt båda hållen ska den vara en
   **kropp** (`typ` kropp, GeoJSON `MultiPolygon` av ytor med tre koordinater, `dimension` 3, `hojdsystem` EPSG:5613);
   åt ett håll ska den vara en **yta med höjdvärde** och `vertikalAvgransning` (uppåt = gäller inte ovanför). En kropp får

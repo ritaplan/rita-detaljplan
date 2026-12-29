@@ -901,7 +901,8 @@ class LabelTests(RenderCase):
     def test_the_leader_line_stops_outside_the_text_box_so_it_does_not_cross_the_text(self):
         plan = "MultiPolygon(((0 0, 100 0, 100 60, 0 60, 0 0)))"
         feature = self.add("anvandning_yta", plan, beteckning="BCDE", label_x=140.0, label_y=30.0)
-        points = list(self.leader("anvandning_yta", feature).vertices())
+        line = self.leader("anvandning_yta", feature)  # i en variabel: vertices() pekar in i geometrin, som annars hinner frigöras
+        points = list(line.vertices())
         outer = points[-1]
         # textens halva bredd: 4 tecken, 6 m hög text (6 mm i skala 1:1000), 0,62 av storleken per tecken
         half_width = 4 * 6.0 * 0.62 / 2
@@ -911,7 +912,8 @@ class LabelTests(RenderCase):
     def test_the_leader_end_never_goes_deeper_than_the_middle_of_a_narrow_area(self):
         narrow = "MultiPolygon(((0 0, 100 0, 100 1, 0 1, 0 0)))"
         feature = self.add("egenskap_yta", narrow, label_x=50.0, label_y=30.0)
-        start = list(self.leader("egenskap_yta", feature).vertices())[0]
+        line = self.leader("egenskap_yta", feature)  # i en variabel: vertices() pekar in i geometrin, som annars hinner frigöras
+        start = list(line.vertices())[0]
         self.assertTrue(feature.geometry().buffer(0.01, 4).contains(
             __import__("qgis.core", fromlist=["QgsGeometry"]).QgsGeometry.fromPointXY(
                 __import__("qgis.core", fromlist=["QgsPointXY"]).QgsPointXY(start.x(), start.y()))))

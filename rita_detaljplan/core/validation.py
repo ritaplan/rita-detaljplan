@@ -294,8 +294,8 @@ def check_implementation(data: PlanData) -> list[Issue]:
 
 
 def check_position_data(data: PlanData) -> list[Issue]:
-    """Osäkert läge får inte anges (DP-0010); vertikal avgränsning bara för ytor (DP-0015/0016). På en linje eller
-    punkt är den bara en varning: exporten utelämnar den, och importen tar bort den, så den finns bara i äldre inläsningar."""
+    """Osäkert läge får inte anges (DP-0010), och höjderna ska gå ihop med den vertikala avgränsningen (``_check_height``).
+    Avgränsningen får finnas på punkt, linje och yta (DP-0015)."""
     issues = []
     for area in ([data.plan] if data.plan else []) + data.areas:
         if not _blank(area.attrs.get("absolutLagesosakerhetPlan")):
@@ -303,12 +303,6 @@ def check_position_data(data: PlanData) -> list[Issue]:
     by_identity = {(a.table, a.identity): a for a in data.areas}
     for row in data.rows:
         table = row.get("tabell")
-        if table in ("egenskap_linje", "egenskap_punkt") and not _blank(row.get("vertikalAvgransning")):
-            found = by_identity.get((table, row.get("yta")))
-            kind = "linjer" if table == "egenskap_linje" else "punkter"
-            issues.append(Issue(WARNING, "DP-0015", f"Vertikal avgränsning får bara anges för ytor, inte {kind}: den "
-                                "följer inte med i leveransen.",
-                                table, found.fid if found else None))
         issues += _check_height(row, by_identity.get((table, row.get("yta"))))
     return issues
 
