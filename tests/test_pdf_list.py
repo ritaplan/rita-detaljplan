@@ -426,6 +426,19 @@ class PageTests(PdfCase):
         self.assertIn("sida 2 är inte visad", said)
         self.assertIn("Hela sidan är nu läst", self.run_tool("visa_pdf", **{"del": list(tiles[-1])}))
 
+    def test_the_file_of_the_list_is_the_file_of_its_rows(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        other = Path(temporary.name) / "bestämmelser.pdf"
+        other.write_bytes(self.path.read_bytes())
+        self.run_tool("visa_pdf", fil=str(other))
+        self.run_tool("visa_pdf", fil=str(self.path))
+        rows = [{"text": "Bruttoarea", "beteckning": "7500", "bestammelse": of("DP_KM_Eg_Hojd_HogstaHojd_Annan").id, "varden": ["7500"],
+                 "sida": 1, "del": [1, 1, 5, 5], **own} for own in ({}, {"fil": self.path.name})]
+        self.run_tool("bestammelser_fran_pdf", fil=other.name, bestammelser=rows)
+        self.assertEqual([Path(item.place[0]).name for item in self.controller.pdf_list.items(FULL)], [other.name, self.path.name])
+        self.assertNotIn("7500", self.run_tool("las_siffror_igen"), "svaret får inte stå i frågan")
+
     def test_the_user_sees_where_each_row_is_and_the_figures_are_read_twice(self):
         height = of("DP_KM_Eg_Hojd_HogstaHojd_Annan").id
         with self.assertRaisesRegex(ToolError, "läst med visa_pdf"):
@@ -557,11 +570,13 @@ class LearningTests(PdfCase):
         self.assertFalse(any(k.endswith("_Aldre") for k in offered("Marken får inte bebyggas under gården")), "en ny plan har inget att tolka")
         self.run_tool("aldre_plan", ar=1965)
         distance = offered("Byggnad får inte läggas närmare gräns mot granntomt än 4,5 meter")
-        kinds = ["fritext" if "_Annan" in k else "tolkning" if k.endswith("_Aldre") else "dagens" for k in distance]
+        kinds = ["fritext" if k.endswith("_Annan") else "tolkning" if k.endswith("_Aldre") else "dagens" for k in distance]
         self.assertEqual(kinds, sorted(kinds, key=["dagens", "tolkning", "fritext"].index))
         self.assertEqual(set(kinds), {"dagens", "tolkning", "fritext"})
         self.assertTrue(offered("Med punktprickning betecknad mark får icke bebyggas.")[0].endswith("Prickmark_Aldre"))
         self.assertTrue(offered(self.HEIGHT)[0].endswith("HogstaHojd_Aldre"))
+        houses = offered("Å tomt får endast en huvudbyggnad och ett uthus uppföras")  # rubriken heter själv "Annan"
+        self.assertLess(houses.index("DP_KM_Eg_Utnytt_AnnanUtnytt_Aldre"), houses.index("DP_KM_Eg_Utnytt_AnnanUtnytt_Annan"))
         self.assertIn("DP_KM_Y2_Aldre", offered("Med H betecknat område får användas endast för handelsändamål och marknadsplats"))
 
     def test_an_interpretation_gets_the_plans_text(self):
@@ -572,8 +587,10 @@ class LearningTests(PdfCase):
         self.assertEqual(item.values[0].value, "Uthus där det anses lämpligt")
         self.assertEqual(item.problems(), [])
         free = next(e for e in FULL.search("") if e.kod == "DP_KM_Eg_Plac_Byggnadsverk_Annan")
+        other = next(e for e in FULL.search("", include_interpretation=True) if e.kod == "DP_KM_Eg_Utnytt_AnnanUtnytt_Aldre")
+        self.assertNotIn("fritext är till för nya planer", self.give({"text": "Endast en huvudbyggnad", "bestammelse": other.id}))
         self.assertNotIn("fritext är till för nya planer", self.give())
-        self.assertIn("Rad 2: fritext är till för nya planer", self.give({"text": "Uthus vid gräns", "bestammelse": free.id, "varden": ["Uthus vid gräns"]}))
+        self.assertIn("Rad 3: fritext är till för nya planer", self.give({"text": "Uthus vid gräns", "bestammelse": free.id, "varden": ["Uthus vid gräns"]}))
 
     def test_a_scanned_map_does_not_have_to_be_a_pdf(self):
         temporary = tempfile.TemporaryDirectory()

@@ -586,13 +586,18 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
         keep = topic.keep and self.plan_year <= old_plans.SAME_SIGNS
         land = topic.codes[0].startswith("DP_KM_Eg_")  # finns kravet också för allmän plats kommer kvartersmark först
         gross = "brutto" in text.lower()
-        return sorted(entries, key=lambda e: (2 if "_Annan" in e.kod else 1 if self.untold(e) != keep else 0, land and not e.kod.startswith("DP_KM_"),
+        return sorted(entries, key=lambda e: (2 if self.free(e) else 1 if self.untold(e) != keep else 0, land and not e.kod.startswith("DP_KM_"),
                                               "bruttoarea" in e.formulering and not gross or gross and "byggnadsarea" in e.formulering))
 
     @staticmethod
     def untold(entry: cat.CatalogEntry) -> bool:
         """Tolkningsbestämmelsen med planens egen text. Den om antal våningar har ett eget värde och räknas inte hit."""
         return entry.tolkning and "[äldre bestämmelse:" in entry.formulering
+
+    @staticmethod
+    def free(entry: cat.CatalogEntry) -> bool:
+        """Fritextposten. Koden slutar så: AnnanUtnytt_Aldre är tolkningsbestämmelsen under rubriken Annan utnyttjandegrad."""
+        return entry.kod.endswith("_Annan")
 
     @staticmethod
     def _same_heading(one: cat.CatalogEntry, other: cat.CatalogEntry) -> bool:

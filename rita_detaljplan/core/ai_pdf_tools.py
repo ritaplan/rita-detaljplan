@@ -26,7 +26,7 @@ PDF_TOOL = {
             "vardetyp": {**_TEXT, "enum": ["min", "max", "exakt"], "description": "Bara om sökträffen frågar efter den."},
             "enhet": {**_TEXT, "description": "Bara om sökträffen frågar efter den."},
             "kontrollera": {**_TEXT, "description": "Vad användaren behöver ta ställning till. Tomt om du är säker."},
-            "fil": {**_TEXT, "description": "Namnet på pdf:en där raden står, om flera är valda. Annars den som visades senast."},
+            "fil": {**_TEXT, "description": "Namnet på pdf:en där raden står, om flera är valda. Annars den som anges i fil för hela listan, eller den som visades senast."},
             "sida": {"type": "number", "description": "Sidan där raden står. Ange sida och del när du har läst med visa_pdf: "
                                                       "användaren ser då bildutklippet bredvid raden."},
             "del": {"type": "array", "items": {"type": "number"},
@@ -34,7 +34,7 @@ PDF_TOOL = {
                                    "eller, om värdet står på kartan, runt siffran."},
             "nummer": {"type": "number", "description": "Radens nummer i listan, om en rad ska ändras. Ange bara det som ändras."}},
             "additionalProperties": False}},
-        "fil": {**_TEXT, "description": "Pdf:ens namn."},
+        "fil": {**_TEXT, "description": "Pdf:ens namn. Gäller de rader som inte har ett eget fil."},
         "genomforandetid": {"type": "number", "description": "Genomförandetiden i månader, om den står i pdf:en. Den ska inte vara "
                                                              "en egen rad."},
         "borja_om": {**_TEXT, "enum": ["ja"], "description": "Tar bort det i listan som inte är importerat, innan raderna läggs till."}},
@@ -212,6 +212,8 @@ class PdfTools:
         problems, changes = [], []
         for place, data in enumerate(bestammelser, 1):
             try:
+                if fil in self.pdf_files and isinstance(data, dict) and "del" in data:
+                    data = {"fil": fil, **data}
                 changes.append(self._pdf_change(data, kept, allowed))
             except ToolError as exc:
                 problems.append(f"Rad {place} i anropet: {exc}")
@@ -339,7 +341,7 @@ class PdfTools:
                 if missing:
                     doubts.append(f"Rad {number}: texten verkar också handla om {', '.join(missing)}. Är det ett eget krav ska det vara en egen rad.")
         if 0 < self.plan_year < old_plans.REGULATED:
-            free = [str(n) for n, item in items if not item.saved and not item.corrected and item.entry is not None and "_Annan" in item.entry.kod
+            free = [str(n) for n, item in items if not item.saved and not item.corrected and item.entry is not None and self.free(item.entry)
                     and any(self.untold(e) and self._same_heading(e, item.entry) for e in codes.values())]
             if free:
                 doubts.append(f"Rad {', '.join(free[:40])}: fritext är till för nya planer. Boverket rekommenderar tolkningsbestämmelsen under samma "
@@ -411,7 +413,9 @@ class PdfTools:
         except pdf_page.PdfError as exc:
             raise ToolError(str(exc)) from exc
         self.image = {"data": base64.b64encode(data).decode("ascii"), "mimeType": "image/jpeg"}
-        text = f"{said}Rad {number}, {len(left)} kvar. Vilka siffror i bilden hör till {item.label or 'raden'}? Gå inte efter minnet."
+        value = set(old_plans.figures(v.value for v in item.values))
+        label = "" if value & set(old_plans.figures([item.label])) else item.label  # annars står svaret i frågan
+        text = f"{said}Rad {number}, {len(left)} kvar. Vilka siffror i bilden hör till {label or 'raden'}? Gå inte efter minnet."
         return lambda: text
 
     # -- de importerade ---------------------------------------------------------------------------
