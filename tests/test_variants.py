@@ -183,9 +183,9 @@ class DialogTests(VariantCase):
 
 
 class LineLimitTests(VariantCase):
-    """Vertikal avgränsning får bara finnas på ytor (DP-0015)."""
+    """Vertikal avgränsning får finnas på punkt, linje och yta (DP-0015)."""
 
-    def test_the_import_removes_the_limit_from_lines_and_says_so(self):
+    def test_the_import_keeps_the_limit_on_lines(self):
         from rita_detaljplan.core import import_ngp as im
         delivery = self.export()
         lines = areas = 0
@@ -196,17 +196,32 @@ class LineLimitTests(VariantCase):
             lines, areas = lines + (kind == "linje"), areas + (kind == "yta")
         plan = im.parse(delivery)
         limits = [(a.table, p.vertikal_avgransning) for a in plan.areas for p in a.provisions]
-        self.assertEqual({limit for table, limit in limits if table == "egenskap_linje"}, {None})
-        self.assertEqual({limit for table, limit in limits if table != "egenskap_linje"}, {"nedåt"}, "ytor behåller sin")
+        self.assertIn("egenskap_linje", {table for table, _limit in limits})
+        self.assertEqual({limit for _table, limit in limits}, {"nedåt"}, "linjer och ytor behåller sin")
         self.assertEqual((lines, areas), (1, 3))
-        self.assertEqual([w for w in plan.warnings if "Vertikal avgränsning" in w],
-                         ["Vertikal avgränsning togs bort från 1 linje: den får bara finnas på ytor (DP-0015)."])
+        self.assertEqual([w for w in plan.warnings if "vertikal avgränsning" in w.lower()], [])
 
-    def test_a_limit_already_in_the_plan_is_only_a_warning(self):
+    def test_a_height_on_a_line_is_reported_and_the_limit_is_kept(self):
+        from rita_detaljplan.core import import_ngp as im
+        delivery = self.export()
+        for feature in delivery["features"][1:]:
+            geometry = feature["properties"]["bestammelsegeometri"][0]["geometri"]
+            if geometry["typ"] == "linje":
+                feature["properties"]["vertikalAvgransning"] = "uppåt"
+                geometry["position"]["coordinates"] = [[*point[:2], 4.5] for point in geometry["position"]["coordinates"]]
+        plan = im.parse(delivery)
+        line = next(a for a in plan.areas if a.table == "egenskap_linje")
+        self.assertEqual(line.provisions[0].vertikal_avgransning, "uppåt")
+        self.assertFalse(line.provisions[0].extent.limited)
+        self.assertEqual(len([w for w in plan.warnings if w.startswith("Höjdvärdet på 1 linje")]), 1, plan.warnings)
+
+    def test_a_limit_on_a_line_is_delivered_without_remarks(self):
         line = self.controller.rows_of("egenskap_linje", self.line.id())[0]
         apply_attributes(assignments.rows_layer(self.controller.project), [line["_fid"]], {"vertikalAvgransning": "nedåt"})
-        found = [i for i in self.controller.validate(self.bundled) if i.code == "DP-0015"]
-        self.assertEqual([i.severity for i in found], [validation.WARNING])
+        self.assertEqual([i for i in self.controller.validate(self.bundled) if i.code == "DP-0015"], [])
+        delivered = [f["properties"] for f in self.export()["features"][1:]
+                     if f["properties"]["bestammelsegeometri"][0]["geometri"]["typ"] == "linje"]
+        self.assertEqual([p.get("vertikalAvgransning") for p in delivered], ["nedåt"])
 
 
 if __name__ == "__main__":

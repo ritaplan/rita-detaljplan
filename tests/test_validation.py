@@ -261,14 +261,13 @@ class PositionRules(unittest.TestCase):
         issues = v.check_position_data(data)
         self.assertEqual([(i.severity, i.code, i.fid) for i in issues], [("fel", "DP-0010", data.areas[0].fid)])
 
-    def test_vertical_limits_are_for_areas_only(self):
+    def test_vertical_limits_may_be_on_lines_points_and_areas(self):
         line = area("egenskap_linje", "MultiLineString((( 20 20, 20 60)))", "line", 6)
-        rows = [form_row("egenskap_linje", "line", vertikalAvgransning="över mark")]
-        issues = v.check_position_data(plan_data(extra_areas=[line], rows=rows))
-        self.assertEqual([(i.severity, i.code, i.table) for i in issues], [("varning", "DP-0015", "egenskap_linje")],
-                         "en varning: leveransen utelämnar den")
-        ok = [form_row("egenskap_yta", "x", vertikalAvgransning="över mark")]
-        self.assertEqual(v.check_position_data(plan_data(rows=ok)), [])
+        point = area("egenskap_punkt", "MultiPoint(((30 30)))", "point", 7)
+        rows = [form_row("egenskap_linje", "line", vertikalAvgransning="nedåt"),
+                form_row("egenskap_punkt", "point", vertikalAvgransning="uppåt"),
+                form_row("egenskap_yta", "x", vertikalAvgransning="nedåt")]
+        self.assertEqual(v.check_position_data(plan_data(extra_areas=[line, point], rows=rows)), [], "DP-0015")
 
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")

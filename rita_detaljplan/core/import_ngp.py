@@ -174,6 +174,18 @@ def _read_part(description: dict) -> Optional[_Part]:
     return _Part(flat, height=_height_of(position) if position.get("type") in ("Polygon", "MultiPolygon") else None)
 
 
+def _has_height(descriptions: list[dict]) -> bool:
+    """Om någon koordinat i geometrin har ett höjdvärde (en tredje koordinat)."""
+    def deep(coordinates) -> bool:
+        if not isinstance(coordinates, list) or not coordinates:
+            return False
+        if isinstance(coordinates[0], list):
+            return any(deep(part) for part in coordinates)
+        return len(coordinates) > 2 and coordinates[2] is not None
+    return any(deep(((d.get("geometri") or {}).get("position") or {}).get("coordinates"))
+               for d in descriptions or [] if isinstance(d, dict))
+
+
 def build_geometry(descriptions: list[dict], target: Optional[int] = None,
                    moved: Optional[set] = None) -> Optional[QgsGeometry]:
     """Slår ihop delarna av en ``plangeometri``/``bestammelsegeometri`` (en post per del, se ``export_ngp``) till en
@@ -418,7 +430,7 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
     order: list[tuple] = []
     placed: list[_Placed] = []  # ytorna, för kontrollen av olika värden på samma mark
     unknown: dict[str, int] = {}  # objekt av en typ pluginet inte läser: typ -> antal
-    unlimited: dict[str, int] = {}  # linjer och punkter som fick sin vertikala avgränsning borttagen: lager -> antal
+    flattened: dict[str, int] = {}  # linjer och punkter vars höjdvärde inte följde med avgränsningen: lager -> antal
     duplicates: dict[str, int] = {}  # bestämmelser som fanns flera gånger på samma geometri: beskrivning -> extra
     for feature in features:
         properties = feature.get("properties") or {}
@@ -450,10 +462,9 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
         area = grouped[key]
         if table == "egenskap_yta" and properties.get("sekundarEgenskapsgrans"):
             area.sekundar = True
-        if table not in AREA_TABLES and properties.get("vertikalAvgransning"):
-            # får bara finnas på ytor (DP-0015) och säger inget om en linje, t.ex. ett utfartsförbud
-            unlimited[table] = unlimited.get(table, 0) + 1
-            properties, extent = {**properties, "vertikalAvgransning": None}, vertical.Extent()
+        if table not in AREA_TABLES and properties.get("vertikalAvgransning") and _has_height(descriptions):
+            # avgränsningen får finnas på linjer och punkter (DP-0015) och behålls, men pluginet lagrar bara höjder på ytor
+            flattened[table] = flattened.get(table, 0) + 1
         provision = _provision(properties, extent)
         if provision in area.provisions:  # samma bestämmelse två gånger på samma mark: en räcker
             text = provision.formulering.strip() or "utan formulering"
@@ -464,10 +475,10 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
     plan.areas = [grouped[key] for key in order]
     plan.warnings += [f"Bestämmelsen ”{text}” fanns två gånger på samma mark i filen och lästes in en gång"
                       + (f" ({count} ställen)." if count > 1 else ".") for text, count in duplicates.items()]
-    for table, count in unlimited.items():
+    for table, count in flattened.items():
         one, many = ("linje", "linjer") if table == "egenskap_linje" else ("punkt", "punkter")
-        plan.warnings.append(f"Vertikal avgränsning togs bort från {count} {many if count > 1 else one}: den får bara "
-                             "finnas på ytor (DP-0015).")
+        plan.warnings.append(f"Höjdvärdet på {count} {many if count > 1 else one} med vertikal avgränsning lästes inte in: "
+                             "pluginet kan bara spara höjder på ytor. Avgränsningen (uppåt eller nedåt) är kvar.")
     plan.reprojected = moved
     plan.warnings += [f"{count} objekt av typen ”{kind}” läses inte av pluginet och hoppades över."
                       for kind, count in unknown.items()]

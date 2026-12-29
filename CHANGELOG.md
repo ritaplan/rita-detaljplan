@@ -2,6 +2,15 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Rättat
+
+- **Vertikal avgränsning på linjer och punkter behålls vid import** och följer med i leveransen. Pluginet tog bort den,
+  eftersom det utgick från att den bara får finnas på ytor, men Lantmäteriets specifikation 4.1 tillåter den på punkt,
+  linje och yta (DP-0015). *Kontrollera planen* varnar inte längre för den. I planer som redan är inlästa är den
+  borttagen: läs in filen igen för att få tillbaka den.
+
 ## [0.2.13] – AI-assistentens lista följer det senaste
 
 ### Ändrat
