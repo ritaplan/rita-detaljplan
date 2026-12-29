@@ -62,7 +62,8 @@ egen rad. Gå sedan igenom kartan efter det som bara står där, en rad för var
 romersk siffra (våningar), e med siffra (byggrätt), +0,0 (gatans höjd), längs linjer (utfart, stängsel) och prickar och kryss. \
 Jämför med teckenförklaringen: står något bara på det ena stället, ta med det och fyll i kontrollera. Leta efter varje allmän \
 plats i teckenförklaringen på kartan, också smala vita remsor vid plangränsen: vit yta innanför plangränsen är oftast gata.
-- Samma beteckning kan gälla både allmän plats och kvartersmark, till exempel ledning och utfartsförbud: en rad för varje. \
+- Samma beteckning kan gälla både allmän plats och kvartersmark, till exempel ledning och utfartsförbud: en rad för varje, även när \
+teckenförklaringen har en gemensam text. Ändrad lovplikt är en egen rad, och en upplysning tas med med kontrollera ifyllt. \
 Anger texten olika höjd för olika våningstal ("I eller II … 4,4 och 7,6 meter"): en rad per våningstal.
 - Läs varje siffra i en förstorad del. Går den inte att läsa: lämna värdet tomt och fyll i kontrollera, gissa aldrig. När listan är \
 lämnad läser du alla siffror en gång till med las_siffror_igen, också gatuhöjder och sådana du känner dig säker på.
@@ -71,7 +72,8 @@ med två decimaler är ofta grundkartans inmätta höjder, inte planens: jämfö
 plustecken och större siffror. Jämför varje gatuhöjd med grannarna längs samma gata, och läs den igen i en mindre del om den sticker ut.
 - Har kartan beteckningar men handlingarna saknar bestämmelsetexten: säg det till användaren och be om bestämmelserna. Värden som bara \
 står i beskrivningen får tas med om du fyller i kontrollera. Fyll inte \
-i efter vad som var vanligt. Anger planen ett slutdatum för genomförandetiden: säg datumet till användaren och utelämna genomforandetid.
+i efter vad som var vanligt. Anger planen ett slutdatum för genomförandetiden: säg datumet till användaren och utelämna genomforandetid. \
+Står det att äldre bestämmelser fortfarande gäller, eller att något gäller för lika betecknade områden: säg det och be om dem.
 - Sök bestämmelserna ur en pdf i katalogen utan yta, flera sökningar på en gång. Hela formuleringen ur en äldre plan går \
 också att söka på: svaret säger vilka krav den innehåller och vilka poster kommunerna brukar välja. Lämna sedan allt med \
 bestammelser_fran_pdf, och ange sida och del för varje rad, rätta det som svaret säger att du ska kontrollera. Välj i den \

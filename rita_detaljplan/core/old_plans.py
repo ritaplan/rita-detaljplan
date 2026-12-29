@@ -173,6 +173,7 @@ TOPICS = (
     Topic("antal lägenheter", r"lägenhet|komplementbostad", (_EG + "LghFordelningOchStorlek_LghFordelning_Annan",
                                                           _EG + "LghFordelningOchStorlek_LghFordelning_Aldre",
                                                           _EG + "LghFordelningOchStorlek_LghFordelning_Fordelning",
+                                                          _EG + "ByggnadersAnvandning_Lagenhetsutform_Aldre",
                                                           _EG + "Utnytt_AnnanUtnytt_Annan")),
     Topic("högst ett kök", r"(ett|två) kök", (_EG + "ByggnadersAnvandning_ByggnAnv_Annan", _EG + "LghFordelningOchStorlek_LghFordelning_Annan")),
     Topic("bostad i uthus", r"(uthus|gårdsbyggnad|garage).{0,60}(bostad|bostäder|boningsrum|sommarrum|gästrum)|(sommarrum|gästrum).{0,40}(uthus|gårdsb)",
@@ -225,7 +226,7 @@ TOPICS = (
           (_KM + "P2", _KM + "P2_Annan", "DP_AP_Eg_UtformAP_Fordon_Parkering")),
     Topic("järnväg", r"järnväg", (_KM + "T2_Jarnvag", _KM + "T2_Annan")),
     Topic("idrott och fritid", r"idrott|fritidsändamål|rekreation", (_KM + "R2_Idrott", _KM + "R2_Annan", _KM + "N2_Annan")),
-    Topic("transformator", r"transformator", (_KM + "E2_Transformator",)),
+    Topic("transformator", r"transformator", (_KM + "E2_Transformator", _KM + "E2")),
     Topic("hamn", r"\bhamn|småbåt|båthus|båtupplägg", (_KM + "V2", _KM + "V2_Smabat", _KM + "V2_Annan")),
     Topic("skola och förskola", r"skol(a|verk|änd)|barndag|barnstuga|daghem|lekskola", (_KM + "S2", _KM + "S2_Forskola", _KM + "S2_Annan")),
     Topic("hotell", r"hotell|pensionat", (_KM + "O2_Hotell", _KM + "O2")),
@@ -253,6 +254,9 @@ TOPICS = (
     Topic("tomtindelning eller fastighetsplan", r"(tomtindelning|fastighetsplan)", (_EG + "Fastighetsindel_IndelningFastigh_Aldre",
                                                                                _EG + "Fastighetsindel_IndelningFastigh_IndelningFastigh")),
     Topic("byggnadsstadgan gäller", r"byggnadsstadga\w* .{0,30}(gäll|tilläm)", (_EG + "Fastighetsindel_Annan_Aldre",)),
+    Topic("teknisk anläggning", r"pumpstation|reningsverk|vattenverk|värmecentral|teknisk\w* anläggning", (_KM + "E2", _KM + "E2_Annan")),
+    Topic("inte till bostad", r"(inte|ej|icke) (får )?(inredas|användas) .{0,20}bosta", (_EG + "ByggnadersAnvandning_ByggnAnv_Annan",
+                                                                                      _EG + "ByggnadersAnvandning_ByggnAnv_EjAnvandning")),
     Topic("vård", r"\bvård\b|vårdändamål|sjukhus|vårdcentral", (_KM + "D2", _KM + "D2_Annan")),
     Topic("gågata och gångtrafik", r"gågata|gårdsgata|^gångtrafik", ("DP_AP_Gata_Ga", "DP_AP_GC_Gang", "DP_AP_Gata_Annan")),
     Topic("busshållplats", r"hållplats", ("DP_AP_Eg_UtformAP_Fordon_Hallplats",)),
@@ -422,13 +426,37 @@ def _precedents() -> dict[str, list]:
     return json.loads(PRECEDENTS.read_text(encoding="utf-8"))["formuleringar"]
 
 
+_FILLER = frozenset("# * endast blott även dock den det de detta denna som på i av till för med och eller samt är får skall ska skola vara varje a "
+                    "sådan sådana så att en ett inom område mark betecknat betecknad betecknade".split())
+
+
+_TURNING = frozenset(("inte", "utan", "undantag", "minst", "minsta", "högst", "största"))  # vänder eller ändrar kravet
+
+
+def _same_word(one: str, other: str) -> bool:
+    """Samma ord med annan böjning eller stavning. Bostadsändamål och kontorsändamål är inte det."""
+    shared = next((i for i, (a, b) in enumerate(zip(one, other)) if a != b), min(len(one), len(other)))
+    return shared >= max(4, 0.7 * max(len(one), len(other))) or (shared >= 1 and difflib.SequenceMatcher(None, one, other).ratio() >= 0.88)
+
+
+def _same_meaning(one: str, other: str) -> bool:
+    """Om bara böjning, stavning, småord eller ett tillagt ord skiljer. Ett utbytt innehållsord är ett annat krav."""
+    left, right = ([w for w in words.split() if w not in _FILLER and w not in _WORDS] for words in (one, other))
+    for word in list(left):
+        twin = word if word in right else next((w for w in right if w not in left and _same_word(word, w)), None)
+        if twin:
+            left.remove(word)
+            right.remove(twin)
+    return not (left and right) and not _TURNING.intersection(left + right)
+
+
 def closest(text: str, known: Iterable[str]) -> Optional[str]:
-    """Den kända formuleringen som är samma, eller så gott som samma. Ett ord som vänder på meningen får inte skilja."""
+    """Den kända formuleringen som är samma, eller så gott som samma: inget ord som ändrar meningen får skilja."""
     key, known = normalise(text), list(known)
     if key in known:
         return key
-    near = difflib.get_close_matches(key, known, 1, 0.92) if len(key) > 30 else []
-    return near[0] if near and ("inte" in near[0].split()) == ("inte" in key.split()) else None
+    near = difflib.get_close_matches(key, known, 8, 0.92) if len(key) > 30 else []
+    return next((wording for wording in near if _same_meaning(key, wording)), None)
 
 
 def precedents(text: str) -> list[tuple[str, int]]:

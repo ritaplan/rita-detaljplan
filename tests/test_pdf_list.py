@@ -538,6 +538,11 @@ class LearningTests(PdfCase):
         self.assertIn("har kommuner översatt", answer)
         self.assertIn("Prickmark", " ".join(e.kod for e in FULL.search("", include_interpretation=True) if e.id in answer))
         self.assertEqual(old_plans.precedents("Med punktprickning betecknad mark får bebyggas."), [], "motsatsen är inte samma sak")
+        for word, wrong in (("hamntrafik", "järnvägstrafik"), ("folkparksändamål", "parkeringsändamål"), ("idrottsändamål", "kontorsändamål")):
+            wording = "Med X betecknat område får användas endast för {} och därmed samhörigt ändamål."
+            self.assertIsNone(old_plans.closest(wording.format(word), [old_plans.normalise(wording.format(wrong))]), word)
+        same = old_plans.normalise("Med B betecknat område får endast användas för bostadsändamål")
+        self.assertEqual(old_plans.closest("Med B betecknat område får användas för bostadsändamålet", [same]), same)
         known = {e.kod for e in FULL.search("", include_interpretation=True)}
         for wording, choices in old_plans._precedents().items():
             self.assertEqual(old_plans.normalise(wording), wording)
