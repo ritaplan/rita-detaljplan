@@ -67,6 +67,10 @@ plats i teckenförklaringen på kartan, också smala vita remsor vid plangränse
 teckenförklaringen har en gemensam text. "Handel i bottenvåning" är två: användningen, och att den bara får finnas i en del av byggnaden. Paragrafer om undantag och eftergifter är \
 egna rader. Ändrad lovplikt är en egen rad, men en upplysning som inte är en bestämmelse nämner du bara för användaren. \
 Anger texten olika höjd för olika våningstal ("I eller II … 4,4 och 7,6 meter"): en rad per våningstal.
+- Läs beslutet om fastställelse om det finns: text och delar som undantogs där gäller inte och ska inte med. "Bebyggelse på tomt" är \
+sammanlagd yta, "huvudbyggnad", "uthus" och "garage" är yta per byggnad.
+- Gå till sist igenom handlingarna en gång till, paragraf för paragraf, mot listan. Det som är läst men inte kommit med är det vanligaste \
+felet, och användaren får ingen varning om det.
 - Läs varje siffra i en förstorad del, aldrig på hela sidan: små romber syns inte där. \
 Är siffran suddig eller mycket liten också i en del på 5 procent: skriv det du ser och fyll i kontrollera. Går den inte att läsa: lämna värdet tomt och fyll i kontrollera, gissa aldrig. När listan är \
 lämnad läser du alla siffror en gång till med las_siffror_igen, också gatuhöjder och sådana du känner dig säker på.
@@ -84,7 +88,7 @@ bestammelser_fran_pdf, och ange sida och del för varje rad, rätta det som svar
 här ordningen, som är Boverkets: posten som betyder samma sak, annars för en äldre plan tolkningsbestämmelsen ("har inte tolkats") under \
 rätt rubrik, med planens text och värdet från kartan. En användning som inte går att översätta och saknar egen tolkningsbestämmelse blir \
 Y (\"annan kvartersmark\"). Fritextposten (\"[buller:text]\") är till för nya planer. Tvinga aldrig fram en post som säger något annat än \
-planen. Är du osäker, eller säger posten mer eller mindre än pdf:en: fyll i \
+planen. Är du osäker på posten, eller säger den mer eller mindre än pdf:en: fyll i \
 kontrollera. Rita inga ytor efter pdf:en. Användaren granskar listan i QGIS och trycker själv på Importera. Därefter läggs \
 bestämmelserna på ytor med tilldela, bara dit användaren säger.
 - Texterna på kartan flyttas och vrids med placera_text.
@@ -545,7 +549,7 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
         if len(text.split()) < old_plans.SENTENCE and not known:
             return []
         chosen = {entry.id: count for entry, count in known}
-        found = [(topic, self._fitting(topic, by_code, older)) for topic in old_plans.topics(text)]
+        found = [(topic, self._fitting(topic, by_code, older, text)) for topic in old_plans.topics(text)]
         found = [(topic, entries) for topic, entries in found if entries]
         lines = ["Texten verkar innehålla flera krav. Gör en rad för varje som verkligen står där."] if len(found) > 1 else []
         listed = set()
@@ -568,7 +572,7 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
             f" | {count} kommuner har valt den för samma formulering" if count > 1 else
             " | en kommun har valt den för samma formulering" if count else "")
 
-    def _fitting(self, topic: old_plans.Topic, by_code: dict[str, cat.CatalogEntry], older: bool) -> list[cat.CatalogEntry]:
+    def _fitting(self, topic: old_plans.Topic, by_code: dict[str, cat.CatalogEntry], older: bool, text: str = "") -> list[cat.CatalogEntry]:
         """Posterna för kravet i Boverkets ordning för äldre planer: samma betydelse, tolkningsbestämmelse, fritext."""
         entries = [by_code[c] for c in topic.codes if c in by_code]
         if not older:
@@ -581,7 +585,9 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
             entries.append(other)
         keep = topic.keep and self.plan_year <= old_plans.SAME_SIGNS
         land = topic.codes[0].startswith("DP_KM_Eg_")  # finns kravet också för allmän plats kommer kvartersmark först
-        return sorted(entries, key=lambda e: (2 if "_Annan" in e.kod else 1 if self.untold(e) != keep else 0, land and not e.kod.startswith("DP_KM_")))
+        gross = "brutto" in text.lower()
+        return sorted(entries, key=lambda e: (2 if "_Annan" in e.kod else 1 if self.untold(e) != keep else 0, land and not e.kod.startswith("DP_KM_"),
+                                              "bruttoarea" in e.formulering and not gross or gross and "byggnadsarea" in e.formulering))
 
     @staticmethod
     def untold(entry: cat.CatalogEntry) -> bool:
