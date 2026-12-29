@@ -57,15 +57,16 @@ visa hela. Gå efter bilden, inte efter text som kan markeras i pdf:en: den sakn
 kommatecken.
 - Läs en äldre plan så här: anropa aldre_plan med planens år först, så vet du var bestämmelserna står, vad tecknen betydde och hur \
 kraven formulerades. Bestämmelserna står ofta i en egen handling, så fråga efter den om den saknas, och kontrollera att \
-handlingarna gäller samma plan. Gå igenom dem paragraf för paragraf och moment för moment. Varje krav, undantag och villkor blir en \
+handlingarna gäller samma plan: jämför plannamn, ort och år. Gäller kartan en annan plan tar du inget från den och säger det. Gå igenom dem paragraf för paragraf och moment för moment. Varje krav, undantag och villkor blir en \
 egen rad. Gå sedan igenom kartan efter det som bara står där, en rad för varje olika värde: siffra i romb (byggnadshöjd), \
 romersk siffra (våningar), e med siffra (byggrätt), +0,0 (gatans höjd), längs linjer (utfart, stängsel) och prickar och kryss. \
 Jämför med teckenförklaringen: står något bara på det ena stället, ta med det och fyll i kontrollera. Leta efter varje allmän \
 plats i teckenförklaringen på kartan, också smala vita remsor vid plangränsen: vit yta innanför plangränsen är oftast gata.
 - Samma beteckning kan gälla både allmän plats och kvartersmark, till exempel ledning och utfartsförbud: en rad för varje, även när \
-teckenförklaringen har en gemensam text. Ändrad lovplikt är en egen rad, men en upplysning som inte är en bestämmelse nämner du bara för användaren. \
+teckenförklaringen har en gemensam text. "Handel i bottenvåning" är två: användningen, och att den bara får finnas i en del av byggnaden. Paragrafer om undantag och eftergifter är \
+egna rader. Ändrad lovplikt är en egen rad, men en upplysning som inte är en bestämmelse nämner du bara för användaren. \
 Anger texten olika höjd för olika våningstal ("I eller II … 4,4 och 7,6 meter"): en rad per våningstal.
-- Läs varje siffra i en förstorad del. Går den inte att läsa: lämna värdet tomt och fyll i kontrollera, gissa aldrig. När listan är \
+- Läs varje siffra i en förstorad del, aldrig på hela sidan: små romber syns inte där. Går den inte att läsa: lämna värdet tomt och fyll i kontrollera, gissa aldrig. När listan är \
 lämnad läser du alla siffror en gång till med las_siffror_igen, också gatuhöjder och sådana du känner dig säker på.
 - Skriv höjden som den står på kartan och räkna inte om den. Framgår kartans höjdsystem: säg det till användaren. Små plushöjder \
 med två decimaler är ofta grundkartans inmätta höjder, inte planens: jämför med teckenförklaringen. Står två höjder ovanpå varandra är planens den med \
@@ -576,7 +577,8 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
         if other is not None and other not in entries and any(e.kod.startswith("DP_KM_") and "_Eg_" not in e.kod for e in entries):
             entries.append(other)
         keep = topic.keep and self.plan_year <= old_plans.SAME_SIGNS
-        return sorted(entries, key=lambda e: 2 if "_Annan" in e.kod else 1 if self.untold(e) != keep else 0)
+        land = topic.codes[0].startswith("DP_KM_Eg_")  # finns kravet också för allmän plats kommer kvartersmark först
+        return sorted(entries, key=lambda e: (2 if "_Annan" in e.kod else 1 if self.untold(e) != keep else 0, land and not e.kod.startswith("DP_KM_")))
 
     @staticmethod
     def untold(entry: cat.CatalogEntry) -> bool:
