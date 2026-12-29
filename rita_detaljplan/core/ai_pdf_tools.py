@@ -45,7 +45,7 @@ PAGE_TOOL = {
                    "som bifogats i chatten är så förminskad att små siffror blir fel. Utan fil visas den pdf som valdes senast, och är ingen "
                    "vald får användaren välja den i QGIS.",
     "input_schema": {"type": "object", "properties": {
-        "fil": {**_TEXT, "description": "Namnet på en pdf som användaren har valt, eller hela sökvägen om användaren har angett den. "
+        "fil": {**_TEXT, "description": "Namnet på en pdf eller inskannad bild (tif, png, jpg) som användaren har valt, eller hela sökvägen om användaren har angett den. "
                                        "Utelämna den annars."},
         "sida": {"type": "number", "description": "Sidans nummer, från 1."},
         "del": {"type": "array", "items": {"type": "number"},
@@ -155,8 +155,8 @@ class PdfTools:
             if fil.replace("\\", "/").startswith("//"):
                 raise ToolError("Filen ligger på en nätverksadress. Anropa visa_pdf utan fil, med byt \"ja\", så väljer användaren den i QGIS.")
             path = Path(fil).expanduser()
-            if not path.is_absolute() or path.suffix.lower() != ".pdf" or not path.is_file():
-                raise ToolError(f"{fil} finns inte eller är ingen pdf. Ange hela sökvägen, eller utelämna fil så väljer användaren i QGIS.")
+            if not path.is_absolute() or not pdf_page.readable(str(path)) or not path.is_file():
+                raise ToolError(f"{fil} finns inte eller är ingen pdf eller bild (tif, png, jpg). Ange hela sökvägen, eller utelämna fil så väljer användaren i QGIS.")
             self._pick_pdf([str(path)])
         elif byt or not self.pdf_path or not Path(self.pdf_path).is_file():
             host = self._need_host()

@@ -12,6 +12,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Första gången öppnas en filruta i QGIS där du väljer pdf:en, om du inte har skrivit hela sökvägen i chatten. Markera både
     plankartan och bestämmelserna om de är egna filer.
   - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
+- **Inskannade kartor behöver inte vara pdf:er:** AI:n kan också läsa tif, png och jpg.
 - **AI:n vet hur bestämmelser såg ut under olika tider:** var de stod, vad bokstäver och tecken betydde och hur kraven
   formulerades, från före 1950 till i dag.
 - **Utklipp ur pdf:en i Bestämmelser från pdf:** markera en rad och se biten av plankartan där bestämmelsen står.

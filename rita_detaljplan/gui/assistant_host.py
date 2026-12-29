@@ -68,7 +68,7 @@ class AssistantHost:
 
     def choose_pdf(self, picked: Callable[[list[str]], None]) -> None:
         paths, _ = file_choice.FileDialog.getOpenFileNames(self._toolbar.iface.mainWindow(), "Välj pdf:erna som AI-assistenten ska läsa",
-                                                           "", "PDF (*.pdf)")
+                                                           "", "Pdf och inskannade kartor (*.pdf *.tif *.tiff *.png *.jpg *.jpeg)")
         picked(paths)
 
     def window_text(self, title: str = "", rows_of: str = "", first: int = 1, strict: bool = False) -> str:

@@ -54,7 +54,7 @@ själv.
 1. Öppna eller skapa planen, klicka på **pennan** och ha panelen AI-assistent öppen. Är det en äldre plan slår du på
    digitaliseringsläget i Planens uppgifter.
 2. Bifoga pdf:en i chatten och skriv *"Importera planbestämmelserna till QGIS"*.
-3. Är plankartan stor eller inskannad öppnas en filruta i QGIS. Välj samma pdf där och säg till i chatten. Då kan AI:n förstora
+3. Är plankartan stor eller inskannad öppnas en filruta i QGIS. Välj samma pdf där och säg till i chatten. Kartan kan också vara en tif, png eller jpg. Då kan AI:n förstora
    kartan. Är plankartan och bestämmelserna två filer markerar du båda. Pdf:en i chatten är för förminskad för att små siffror ska gå att läsa. Skriver du hela sökvägen till filen i chatten
    öppnas ingen filruta.
 4. Fönstret **Bestämmelser från pdf** öppnas, med en rad per bestämmelse. Markera en rad för att se biten av pdf:en där den

@@ -541,6 +541,7 @@ class LearningTests(PdfCase):
         for word, wrong in (("hamntrafik", "järnvägstrafik"), ("folkparksändamål", "parkeringsändamål"), ("idrottsändamål", "kontorsändamål")):
             wording = "Med X betecknat område får användas endast för {} och därmed samhörigt ändamål."
             self.assertIsNone(old_plans.closest(wording.format(word), [old_plans.normalise(wording.format(wrong))]), word)
+        self.assertNotIn("antal lägenheter", {t.name for t in old_plans.topics("Industri, närboende får inte vållas olägenheter")})
         same = old_plans.normalise("Med B betecknat område får endast användas för bostadsändamål")
         self.assertEqual(old_plans.closest("Med B betecknat område får användas för bostadsändamålet", [same]), same)
         known = {e.kod for e in FULL.search("", include_interpretation=True)}
@@ -573,6 +574,22 @@ class LearningTests(PdfCase):
         free = next(e for e in FULL.search("") if e.kod == "DP_KM_Eg_Plac_Byggnadsverk_Annan")
         self.assertNotIn("fritext är till för nya planer", self.give())
         self.assertIn("Rad 2: fritext är till för nya planer", self.give({"text": "Uthus vid gräns", "bestammelse": free.id, "varden": ["Uthus vid gräns"]}))
+
+    def test_a_scanned_map_does_not_have_to_be_a_pdf(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        folder = Path(temporary.name)
+        for name, driver, bands, options in (("färg.tif", "GTiff", 3, []), ("svartvit.tif", "GTiff", 1, ["NBITS=1"]), ("vit.tif", "GTiff", 1, [
+                "NBITS=1", "PHOTOMETRIC=MINISWHITE"])):
+            path, ink = str(folder / name), 1 if "NBITS=1" in options else 255
+            made = gdal.GetDriverByName(driver).Create(path, 900, 600, bands, gdal.GDT_Byte, options)
+            for band in range(1, bands + 1):
+                made.GetRasterBand(band).WriteRaster(0, 0, 900, 600, bytes([ink if (at % 900) < 450 else 0 for at in range(900 * 600)]))
+            made = None
+            self.assertEqual(pdf_page.page_count(path), 1)
+            shades = [QImage.fromData(pdf_page.render(path, 1, part)[0]).pixelColor(200, 200).lightness() for part in ((0, 0, 40, 40), (60, 0, 100, 40))]
+            self.assertEqual(sorted(shade > 128 for shade in shades), [False, True], name)
+            self.assertIn(name, self.run_tool("visa_pdf", fil=path))
 
     def test_a_choice_counts_for_the_same_kind_of_provision(self):
         self.run_tool("aldre_plan", ar=1965)
