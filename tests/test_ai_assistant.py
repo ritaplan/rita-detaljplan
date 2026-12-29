@@ -1,4 +1,5 @@
 """AI-assistenten: verktygen mot en riktig plan, kanalen och panelen, och bryggan till Claude-appen. Ingen AI anropas."""
+import base64
 import json
 import os
 import shutil
@@ -24,6 +25,7 @@ from test_toolbar import GuiCase  # noqa: E402
 from qgis.core import QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsPointXY, QgsVectorLayer  # noqa: E402
 from qgis.gui import QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtGui import QImage, QPainter, QPdfWriter  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QAbstractSlider, QToolButton  # noqa: E402
@@ -862,6 +864,14 @@ class BundleTests(AiCase):
         entry = tomllib.loads(config.read_text(encoding="utf-8"))["mcp_servers"]["rita-detaljplan"]
         self.reaches_the_plan([entry["command"], *entry["args"]])
 
+    def small_pdf(self):
+        path = self.dir / "karta.pdf"
+        writer = QPdfWriter(str(path))
+        painter = QPainter(writer)
+        painter.drawText(200, 200, "e1")
+        painter.end()
+        return str(path)
+
     def reaches_the_plan(self, command):
         self.draw("detaljplan", PLAN)
         server = ToolServer(self.tools)
@@ -892,7 +902,13 @@ class BundleTests(AiCase):
         greetings = []
         server.present.connect(lambda *greeting: greetings.append(greeting))
         got = ask({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "x"}}},
-                  {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list"}, read)
+                  {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list"}, read,
+                  {"id": 4, "method": "tools/call", "params": {"name": "visa_pdf", "arguments": {"fil": self.small_pdf()}}})
+        words, picture = got[4]["result"]["content"]
+        self.assertIn("sida 1 av 1", words["text"])
+        self.assertEqual((picture["type"], picture["mimeType"]), ("image", "image/jpeg"))
+        self.assertFalse(QImage.fromData(base64.b64decode(picture["data"])).isNull())
+        self.assertEqual(len(got[3]["result"]["content"]), 1)
         self.assertEqual(got[1]["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual(got[2]["result"]["tools"], TOOLS)
         self.assertIn("Planområde 10000.0 m2", got[3]["result"]["content"][0]["text"])

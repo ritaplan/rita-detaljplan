@@ -170,7 +170,8 @@ class ToolServer(QObject):
                 listening.__exit__(None, None, None)
                 self._running = False
             if socket.state() == QLocalSocket.LocalSocketState.ConnectedState:
-                socket.write((json.dumps({"text": text, "error": failed}, ensure_ascii=False) + "\n").encode("utf-8"))
+                image = {} if failed or not self._tools.image else {"image": self._tools.image}
+                socket.write((json.dumps({"text": text, "error": failed, **image}, ensure_ascii=False) + "\n").encode("utf-8"))
                 socket.flush()
             self.done.emit(_client(request), tool, failed, request.get("build") not in self._builds)
             self._next()

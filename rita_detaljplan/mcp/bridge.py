@@ -79,7 +79,7 @@ class Bridge:
             try:
                 link = connect(self.channel)
             except OSError:
-                answer.append((CLOSED, True))
+                answer.append((CLOSED, True, None))
                 return
             data = b""
             try:
@@ -91,15 +91,16 @@ class Bridge:
                             break
                         data += part
                 reply = json.loads(data)
-                answer.append((str(reply["text"]), bool(reply["error"])))
+                answer.append((str(reply["text"]), bool(reply["error"]), reply.get("image")))
             except (OSError, ValueError, KeyError, TypeError):
-                answer.append((CUT, True))
+                answer.append((CUT, True, None))
 
         asking = threading.Thread(target=ask, daemon=True)
         asking.start()
         asking.join(TIMEOUT)
-        text, failed = answer[0] if answer else (SLOW, True)
-        return {"content": [{"type": "text", "text": text}], "isError": failed}
+        text, failed, image = answer[0] if answer else (SLOW, True, None)
+        picture = [{"type": "image", "data": image["data"], "mimeType": image["mimeType"]}] if image else []
+        return {"content": [{"type": "text", "text": text}, *picture], "isError": failed}
 
     def handle(self, method: str, params: dict) -> dict:
         if method == "initialize":

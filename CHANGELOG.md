@@ -2,6 +2,37 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.15] – AI:n läser gamla och inskannade planer bättre
+
+### Nytt
+
+- **AI:n kan förstora plankartan i en pdf**
+  - En pdf som bifogas i Claude förminskas innan AI:n ser den. På en stor plankarta blev små siffror, som byggnadshöjder, då
+    fel eller oläsliga. AI:n läser nu sidan i förstorade delar direkt ur filen och får veta vilka delar som återstår.
+  - Första gången öppnas en filruta i QGIS där du väljer pdf:en, om du inte har skrivit hela sökvägen i chatten. Markera både
+    plankartan och bestämmelserna om de är egna filer.
+  - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
+- **Inskannade kartor behöver inte vara pdf:er:** AI:n kan också läsa tif, png och jpg.
+- **AI:n vet hur bestämmelser såg ut under olika tider:** var de stod, vad bokstäver och tecken betydde och hur kraven
+  formulerades, från före 1950 till i dag.
+- **Utklipp ur pdf:en i Bestämmelser från pdf:** markera en rad och se biten av plankartan där bestämmelsen står.
+- **Siffrorna läses två gånger:** skiljer sig läsningarna markeras raden *Kontrollera*.
+- **AI:n ser hur kommuner har översatt samma formulering** i sina digitala planer i NGP, och hur många som valde vad.
+- **AI:n kommer ihåg dina rättningar:** byter du bestämmelse på en rad och importerar den, föreslås samma bestämmelse nästa gång
+  formuleringen dyker upp, även i en annan plan. **Glöm mina val** i Bestämmelser från pdf tar bort dem.
+
+### Ändrat
+
+- **Val av bestämmelse för äldre planer följer Boverket:** dagens bestämmelse när den betyder samma sak, annars bestämmelsen
+  *"har inte tolkats"* i rätt kategori med planens egen text. Fritext är till för nya planer. Prickmark, korsmark och vind i planer
+  till och med 2012 blir *"har inte tolkats"*. Byter du bestämmelse föreslås ditt val nästa gång, också när kravet är skrivet på ett
+  annat sätt.
+- **Bestämmelser ur äldre planer:** AI:n får besked om siffror som inte finns i texten, ovanliga höjder, texter med flera krav
+  och sådant som brukar finnas men saknas i listan.
+- **Sökning i katalogen:** ord och hela meningar ur äldre planer, till exempel byggnadshöjd eller *"Av tomt som omfattar med F
+  betecknat område får högst en femtedel bebyggas"*, ger nu träffar på de bestämmelser som används i dag. Det gäller
+  AI-assistentens sökning.
+
 ## [0.2.14] – vertikal avgränsning på linjer och punkter behålls
 
 ### Rättat
