@@ -63,7 +63,7 @@ romersk siffra (våningar), e med siffra (byggrätt), +0,0 (gatans höjd), läng
 Jämför med teckenförklaringen: står något bara på det ena stället, ta med det och fyll i kontrollera. Leta efter varje allmän \
 plats i teckenförklaringen på kartan, också smala vita remsor vid plangränsen: vit yta innanför plangränsen är oftast gata.
 - Samma beteckning kan gälla både allmän plats och kvartersmark, till exempel ledning och utfartsförbud: en rad för varje, även när \
-teckenförklaringen har en gemensam text. Ändrad lovplikt är en egen rad, och en upplysning tas med med kontrollera ifyllt. \
+teckenförklaringen har en gemensam text. Ändrad lovplikt är en egen rad, men en upplysning som inte är en bestämmelse nämner du bara för användaren. \
 Anger texten olika höjd för olika våningstal ("I eller II … 4,4 och 7,6 meter"): en rad per våningstal.
 - Läs varje siffra i en förstorad del. Går den inte att läsa: lämna värdet tomt och fyll i kontrollera, gissa aldrig. När listan är \
 lämnad läser du alla siffror en gång till med las_siffror_igen, också gatuhöjder och sådana du känner dig säker på.
@@ -75,10 +75,12 @@ står i beskrivningen får tas med om du fyller i kontrollera. Fyll inte \
 i efter vad som var vanligt. Anger planen ett slutdatum för genomförandetiden: säg datumet till användaren och utelämna genomforandetid. \
 Står det att äldre bestämmelser fortfarande gäller, eller att något gäller för lika betecknade områden: säg det och be om dem.
 - Sök bestämmelserna ur en pdf i katalogen utan yta, flera sökningar på en gång. Hela formuleringen ur en äldre plan går \
-också att söka på: svaret säger vilka krav den innehåller och vilka poster kommunerna brukar välja. Lämna sedan allt med \
+också att söka på: svaret säger vilka krav den innehåller och vilka poster som passar, den lämpligaste först. Lämna sedan allt med \
 bestammelser_fran_pdf, och ange sida och del för varje rad, rätta det som svaret säger att du ska kontrollera. Välj i den \
-här ordningen: posten som säger samma sak, fritextposten under rätt rubrik (\"[buller:text]\") med pdf:ens text som värde, \
-och för en äldre plan tolkningsbestämmelsen. Är du osäker, eller säger posten mer eller mindre än pdf:en: fyll i \
+här ordningen, som är Boverkets: posten som betyder samma sak, annars för en äldre plan tolkningsbestämmelsen ("har inte tolkats") under \
+rätt rubrik, med planens text och värdet från kartan. En användning som inte går att översätta och saknar egen tolkningsbestämmelse blir \
+Y (\"annan kvartersmark\"). Fritextposten (\"[buller:text]\") är till för nya planer. Tvinga aldrig fram en post som säger något annat än \
+planen. Är du osäker, eller säger posten mer eller mindre än pdf:en: fyll i \
 kontrollera. Rita inga ytor efter pdf:en. Användaren granskar listan i QGIS och trycker själv på Importera. Därefter läggs \
 bestämmelserna på ytor med tilldela, bara dit användaren säger.
 - Texterna på kartan flyttas och vrids med placera_text.
@@ -491,7 +493,7 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
         return "\n".join([head, *(lines or ["Inget är ritat än."]), *self._pdf_lines(), "", INSTRUCTIONS])
 
     def _sok_bestammelse(self, text: str, yta: str = "", tolkning: str = "nej") -> Callable[[], str]:
-        older = tolkning == "ja" or self.controller.digitising
+        older = tolkning == "ja" or self.controller.digitising or 0 < self.plan_year < old_plans.REGULATED
         allowed = None
         if yta:
             table, feature = self._find(yta)
@@ -538,17 +540,52 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
         known = [(by_code[kod], count) for kod, count in old_plans.precedents(text) if kod in by_code]
         if len(text.split()) < old_plans.SENTENCE and not known:
             return []
-        shown = {entry.id for entry, _ in known}
-        found = [(topic, [by_code[c] for c in topic.codes if c in by_code and by_code[c].id not in shown])
-                 for topic in old_plans.topics(text)]
+        chosen = {entry.id: count for entry, count in known}
+        found = [(topic, self._fitting(topic, by_code, older)) for topic in old_plans.topics(text)]
         found = [(topic, entries) for topic, entries in found if entries]
         lines = ["Texten verkar innehålla flera krav. Gör en rad för varje som verkligen står där."] if len(found) > 1 else []
-        if known:
-            lines += ["Så har kommuner översatt formuleringen i sina digitala planer (antal kommuner först):",
-                      *(f"{count} | {self._entry(entry)}" for entry, count in known)]
+        listed = set()
         for topic, entries in found:
-            lines += [f"Krav: {topic.name}.{' ' + topic.hint if topic.hint else ''}", *(self._entry(e) for e in entries)]
+            mine = corrections.usual(topic.name)
+            entries = [e for e in entries if e.id not in listed]
+            entries.sort(key=lambda e: e.id not in mine)
+            listed |= {e.id for e in entries}
+            lines += [f"Krav: {topic.name}. Det lämpligaste först.{' ' + topic.hint if topic.hint else ''}"]
+            lines += [self._entry(e) + self._choices(chosen.get(e.id, 0), e.id in mine) for e in entries]
+        others = [(entry, count) for entry, count in known if entry.id not in listed]
+        if others:
+            lines += ["Så har kommuner också översatt formuleringen:" if found else "Så har kommuner översatt formuleringen:",
+                      *(self._entry(entry) + self._choices(count) for entry, count in others)]
         return lines
+
+    @staticmethod
+    def _choices(count: int, mine: bool = False) -> str:
+        return (" | ANVÄNDAREN BRUKAR VÄLJA DEN HÄR: ta den, om inget i planen talar emot det" if mine else "") + (
+            f" | {count} kommuner har valt den för samma formulering" if count > 1 else
+            " | en kommun har valt den för samma formulering" if count else "")
+
+    def _fitting(self, topic: old_plans.Topic, by_code: dict[str, cat.CatalogEntry], older: bool) -> list[cat.CatalogEntry]:
+        """Posterna för kravet i Boverkets ordning för äldre planer: samma betydelse, tolkningsbestämmelse, fritext."""
+        entries = [by_code[c] for c in topic.codes if c in by_code]
+        if not older:
+            return entries
+        for entry in list(entries):
+            if not any(self.untold(e) and self._same_heading(e, entry) for e in entries):
+                entries += [e for e in by_code.values() if self.untold(e) and self._same_heading(e, entry)]
+        other = by_code.get("DP_KM_Y2_Aldre")  # en användning som inte går att översätta
+        if other is not None and other not in entries and any(e.kod.startswith("DP_KM_") and "_Eg_" not in e.kod for e in entries):
+            entries.append(other)
+        keep = topic.keep and self.plan_year <= old_plans.SAME_SIGNS
+        return sorted(entries, key=lambda e: 2 if "_Annan" in e.kod else 1 if self.untold(e) != keep else 0)
+
+    @staticmethod
+    def untold(entry: cat.CatalogEntry) -> bool:
+        """Tolkningsbestämmelsen med planens egen text. Den om antal våningar har ett eget värde och räknas inte hit."""
+        return entry.tolkning and "[äldre bestämmelse:" in entry.formulering
+
+    @staticmethod
+    def _same_heading(one: cat.CatalogEntry, other: cat.CatalogEntry) -> bool:
+        return all(getattr(one, name) == getattr(other, name) for name in ("anvandningsform", "typ", "kategori", "underkategori", "symbol"))
 
     def _hits(self, text: str, older: bool, allowed: Optional[set]) -> list[cat.CatalogEntry]:
         return [e for e in self.catalog().search(text, include_interpretation=older) if allowed is None or e.id in allowed]

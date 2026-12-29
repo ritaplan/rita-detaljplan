@@ -72,6 +72,7 @@ ERA_TOOL = {
     "input_schema": {"type": "object", "properties": {
         "ar": {"type": "number", "description": "Året planen upprättades, eller antogs om det andra inte går att läsa."}},
         "required": ["ar"], "additionalProperties": False}}
+UNTRANSLATED_REASON = "eftersom ingen bestämmelse i dagens katalog betyder samma sak"
 # Ord i äldre planer som katalogen inte har, och vad man söker på i stället. Det bygger på hur kommunerna själva har översatt
 # planer från före 1988 i NGP. Används bara när ordet inte ger några träffar.
 OLDER_WORDS = {
@@ -281,6 +282,10 @@ class PdfTools:
                                            d.enhet or data.get("enhet") or v.enhet)
                           if d.variable.datatype == "decimaltal" else bm.VariableValue(d.variable, value.strip())
                           for d, v, value in zip(defaults, new.values, given)]
+        if new.entry is not None and new.entry.tolkning:  # planens egen text och varför den inte är tolkad
+            known = {"äldre bestämmelse": new.text, "orsak": UNTRANSLATED_REASON}
+            new.values = [bm.VariableValue(v.variable, known[v.variable.name]) if not v.value and v.variable.name in known else v
+                          for v in new.values]
         if "del" in data or "sida" in data:
             new.place = self._place(data)
         if {"varden", "bestammelse", "del", "sida"} & set(data):
@@ -333,6 +338,12 @@ class PdfTools:
                            & covered[item.text]]
                 if missing:
                     doubts.append(f"Rad {number}: texten verkar också handla om {', '.join(missing)}. Är det ett eget krav ska det vara en egen rad.")
+        if 0 < self.plan_year < old_plans.REGULATED:
+            free = [str(n) for n, item in items if not item.saved and not item.corrected and item.entry is not None and "_Annan" in item.entry.kod
+                    and any(self.untold(e) and self._same_heading(e, item.entry) for e in codes.values())]
+            if free:
+                doubts.append(f"Rad {', '.join(free[:40])}: fritext är till för nya planer. Boverket rekommenderar tolkningsbestämmelsen under samma "
+                              "rubrik. Byt, om inte användaren vill ha fritext.")
         if self.pdf_read:
             lost = [str(n) for n, item in items if not item.saved and item.place is None]
             if lost:

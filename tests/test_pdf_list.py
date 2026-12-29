@@ -246,7 +246,7 @@ class SearchTests(PdfCase):
                           ("fristående hus", "DP_KM_Eg_Utform_EnOchTva_Friliggande"), ("taklutning", "DP_KM_Eg_Takvinkel_Storsta_Storsta")):
             answer = self.run_tool("sok_bestammelse", text=word, tolkning="ja")
             self.assertIn(of(kod).id, answer, word)
-            self.assertRegex(answer, "finns inte i katalogen, visar|Så har kommuner översatt")
+            self.assertRegex(answer, "finns inte i katalogen, visar|Krav: |Så har kommuner översatt")
 
     def test_every_replacement_word_is_in_the_catalogue_and_no_replaced_word_is(self):
         for old, new in OLDER_WORDS.items():
@@ -535,7 +535,7 @@ class LearningTests(PdfCase):
 
     def test_the_same_wording_in_other_plans_gives_what_municipalities_chose(self):
         answer = self.run_tool("sok_bestammelse", text="Med punktprickning betecknad mark får icke bebyggas.", tolkning="ja")
-        self.assertIn("har kommuner översatt", answer)
+        self.assertIn("kommuner har valt den för samma formulering", answer)
         self.assertIn("Prickmark", " ".join(e.kod for e in FULL.search("", include_interpretation=True) if e.id in answer))
         self.assertEqual(old_plans.precedents("Med punktprickning betecknad mark får bebyggas."), [], "motsatsen är inte samma sak")
         for word, wrong in (("hamntrafik", "järnvägstrafik"), ("folkparksändamål", "parkeringsändamål"), ("idrottsändamål", "kontorsändamål")):
@@ -547,6 +547,39 @@ class LearningTests(PdfCase):
         for wording, choices in old_plans._precedents().items():
             self.assertEqual(old_plans.normalise(wording), wording)
             self.assertLessEqual({kod for kod, _ in choices}, known)
+
+    def test_the_catalogue_is_offered_in_boverkets_order(self):
+        def offered(text):
+            answer = self.run_tool("sok_bestammelse", text=text)
+            codes = {e.id: e.kod for e in FULL.search("", include_interpretation=True)}
+            return [codes[line.split(" | ")[0]] for line in answer.splitlines() if line.split(" | ")[0] in codes]
+        self.assertFalse(any(k.endswith("_Aldre") for k in offered("Marken får inte bebyggas under gården")), "en ny plan har inget att tolka")
+        self.run_tool("aldre_plan", ar=1965)
+        distance = offered("Byggnad får inte läggas närmare gräns mot granntomt än 4,5 meter")
+        kinds = ["fritext" if "_Annan" in k else "tolkning" if k.endswith("_Aldre") else "dagens" for k in distance]
+        self.assertEqual(kinds, sorted(kinds, key=["dagens", "tolkning", "fritext"].index))
+        self.assertEqual(set(kinds), {"dagens", "tolkning", "fritext"})
+        self.assertTrue(offered("Med punktprickning betecknad mark får icke bebyggas.")[0].endswith("Prickmark_Aldre"))
+        self.assertTrue(offered(self.HEIGHT)[0].endswith("HogstaHojd_Aldre"))
+        self.assertIn("DP_KM_Y2_Aldre", offered("Med H betecknat område får användas endast för handelsändamål och marknadsplats"))
+
+    def test_an_interpretation_gets_the_plans_text(self):
+        kept = next(e for e in FULL.search("", include_interpretation=True) if e.kod == "DP_KM_Eg_Plac_Byggnadsverk_Aldre")
+        self.run_tool("aldre_plan", ar=1965)
+        self.give({"text": "Uthus där det anses lämpligt", "bestammelse": kept.id})
+        item = self.controller.pdf_list.items(FULL)[0]
+        self.assertEqual(item.values[0].value, "Uthus där det anses lämpligt")
+        self.assertEqual(item.problems(), [])
+        free = next(e for e in FULL.search("") if e.kod == "DP_KM_Eg_Plac_Byggnadsverk_Annan")
+        self.assertNotIn("fritext är till för nya planer", self.give())
+        self.assertIn("Rad 2: fritext är till för nya planer", self.give({"text": "Uthus vid gräns", "bestammelse": free.id, "varden": ["Uthus vid gräns"]}))
+
+    def test_a_choice_counts_for_the_same_kind_of_provision(self):
+        self.run_tool("aldre_plan", ar=1965)
+        today = next(e for e in FULL.search("") if e.kod.endswith("EjByggnadsverk_Prickmark"))
+        corrections.remember("Med punktprickning betecknad mark får icke bebyggas.", [today.id])
+        answer = self.run_tool("sok_bestammelse", text="Prickad mark på tomten skall lämnas obebyggd och får ej bebyggas med hus")
+        self.assertIn("ANVÄNDAREN BRUKAR VÄLJA", next(line for line in answer.splitlines() if line.startswith(today.id)))
 
 
 if __name__ == "__main__":

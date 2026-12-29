@@ -22,6 +22,10 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Ändrat
 
+- **Val av bestämmelse för äldre planer följer Boverket:** dagens bestämmelse när den betyder samma sak, annars bestämmelsen
+  *"har inte tolkats"* i rätt kategori med planens egen text. Fritext är till för nya planer. Prickmark, korsmark och vind i planer
+  till och med 2012 blir *"har inte tolkats"*. Byter du bestämmelse föreslås ditt val nästa gång, också när kravet är skrivet på ett
+  annat sätt.
 - **Bestämmelser ur äldre planer:** AI:n får besked om siffror som inte finns i texten, ovanliga höjder, texter med flera krav
   och sådant som brukar finnas men saknas i listan.
 - **Sökning i katalogen:** ord och hela meningar ur äldre planer, till exempel byggnadshöjd eller *"Av tomt som omfattar med F

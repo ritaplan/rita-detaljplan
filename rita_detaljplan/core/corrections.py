@@ -41,6 +41,14 @@ def chosen_before(text: str) -> list[str]:
     return known[found] if found else []
 
 
+def usual(topic: str) -> list[str]:
+    """Id för bestämmelserna som användaren senast valde för samma slags krav, skrivet på ett annat sätt."""
+    for text, ids in reversed(_read().items()):
+        if [t.name for t in old_plans.topics(text)] == [topic]:
+            return ids
+    return []
+
+
 def count() -> int:
     return len(_read())
 

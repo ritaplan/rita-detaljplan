@@ -37,6 +37,7 @@ class Topic:
     pattern: str
     codes: tuple[str, ...]
     hint: str = ""
+    keep: bool = False  # dagens poster betyder inte riktigt samma sak: Boverket rekommenderar tolkningsbestämmelsen
 
 
 _ORDER_BL = ("§ 1 användning, § 2 mark som inte får bebyggas, § 3 ledningar och allmän trafik, sedan byggnadssätt, tomtstorlek, "
@@ -131,11 +132,13 @@ TOPICS = (
           (_EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_Prickmark",
            _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_EjByggnadsverkPrickmark",
            _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_EjByggnadsverkPrickmark_Annan",
-           _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_Aldre")),
+           _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_Prickmark_Aldre"),
+          "Prickmark hindrade byggnader men sällan parkering, och hur murar och plank räknades har skiftat. Därför betyder dagens poster inte "
+          "riktigt samma sak.", keep=True),
     Topic("mark för bara uthus", r"kors\w*prick|svarta kryss|korsmark|endast (bebyggas )?med .{0,20}uthus|mark för .{0,10}(uthus|gårdsbyggn)",
           (_EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark",
            _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark_Annan",
-           _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Aldre")),
+           _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark_Aldre"), keep=True),
     Topic("mark som får byggas under eller över", r"ringprick|under- ?byggas|byggas under|under med .{0,20}bjälklag|underbyggas|överbyggd|överbyggas med gård",
           (_EG + "BegransningAvMarkensUtnyttjande_ByggnadsverkUnderMark_Ringmark",
            _EG + "BegransningAvMarkensUtnyttjande_ByggnadsverkUnderMark_Ringmark_Annan")),
@@ -145,6 +148,8 @@ TOPICS = (
                                                                 _EG + "Markreservat_Luftledning_Annan", _KM + "E2_Annan")),
     Topic("allmän gång- eller gatutrafik över kvartersmark", r"tillgänglig\w* för (allmän )?(gång|gatu|kör|väg)?-?.{0,20}trafik",
           (_EG + "Markreservat_GC_GC", _EG + "Markreservat_GC_Annan", _EG + "Markreservat_Kortrafik_Kortrafik")),
+    Topic("körtrafik över kvartersmark", r"tillgänglig\w* för .{0,30}(kör|gatu|fordons|bil)-? ?trafik",
+          (_EG + "Markreservat_Kortrafik_Kortrafik", _EG + "Markreservat_Kortrafik_Annan", _EG + "Markreservat_Kortrafik_Aldre")),
     Topic("gemensam anläggning", r"gemensam(ma|t)? (förbindelse|lek|anordn|anlägg|anlagd|parkering|led)|gemensamhetsanl",
           (_EG + "MarkreservatGemensam_Gemensam_Gemensam", _EG + "MarkreservatGemensam_Gemensam_Annan")),
     Topic("stängsel", r"stängsel", (_EG + "StangselUtfart_Stangsel_Stangsel", _EG + "StangselUtfart_Stangsel_SkaFinnas",
@@ -166,7 +171,8 @@ TOPICS = (
           r"byggnadsyta",
           (_EG + "Utnytt_AreaPerByggnad_StorstaByggnadsKvm", _EG + "Utnytt_StorstaAreaKvm_ByggnadsareaFastigh",
            _EG + "Utnytt_StorstaAreaKvm_Byggnadsarea", _EG + "Utnytt_AreaPerByggnad_Annan", _EG + "Utnytt_StorstaAreaKvm_Annan"),
-          "Per typ av byggnad (huvudbyggnad, uthus) eller sammanlagt per fastighet: en rad för varje."),
+          "Gäller ytan en typ av byggnad (huvudbyggnad, uthus): posten per typ av byggnad. Gäller den allt på tomten: posten per fastighet. En rad för "
+          "varje siffra."),
     Topic("antal byggnader", r"(endast|högst|blott) (en|ett|två|1|2) (fristående )?(huvudbyggn|uthus)|en huvudbyggnad|endast uppföras huvudbyggn|"
           r"antal huvudbyggn|flera (tomt|fastighet)|högst .{0,12}(fastigheter|tomter)",
           (_EG + "Utnytt_AnnanUtnytt_Annan", _EG + "Utnytt_AnnanUtnytt_Aldre")),
@@ -182,7 +188,7 @@ TOPICS = (
     Topic("inredning av vind", r"\bvind(en|s\w*)?\b(?!skydd)", (_EG + "ByggnadersAnvandning_ByggnAnv_Annan",
                                                        _EG + "ByggnadersAnvandning_ByggnAnv_EjAnvandning",
                                                        _EG + "ByggnadersAnvandning_ByggnAnv_DelarEndast",
-                                                       _EG + "ByggnadersAnvandning_ByggnAnv_Aldre")),
+                                                       _EG + "ByggnadersAnvandning_ByggnAnv_Aldre"), keep=True),
     Topic("källare och sluttningsvåning", r"källar|sou?t{1,2}er+[aä]ng|sluttningsv", (_EG + "Utforande_Grundlagg_Annan", _EG + "Utforande_Grundlagg_EjKallare",
                                                                  _EG + "Utforande_Grundlagg_Grundlagg", _EG + "Utform_AnnanUtform_Annan",
                                                                  _EG + "Utform_AnnanUtform_Aldre")),
@@ -190,8 +196,10 @@ TOPICS = (
           (_EG + "Hojd_HogstaHojd_HogstaVan_Aldre", _EG + "Hojd_HogstaHojd_Aldre", _EG + "Hojd_ExaktHojd_ExaktVan_Aldre"), "Romersk siffra på kartan: en rad för varje olika siffra."),
     Topic("byggnadshöjd", r"byggnadshöjd|(större|mindre|högst\w*|medel\w*) .{0,20}höjd|höjd (av|i meter|än)|höjd.{0,20}taknock|siffra i romb|husets höjd",
           (_EG + "Hojd_HogstaHojd_Annan", _EG + "Hojd_HogstaHojd_Aldre"),
-          "Byggnadshöjd finns inte bland dagens fasta poster. Skriv \"Högsta byggnadshöjd är … meter\" som fritext och gör aldrig om den till nock- eller "
+          "Byggnadshöjd finns inte bland dagens poster. Skriv \"Högsta byggnadshöjd är … meter\" som värde och gör aldrig om den till nock- eller "
           "totalhöjd. Huvudbyggnad och uthus, eller I och II, har ofta olika höjd: en rad för varje."),
+    Topic("minsta taklutning", r"(minst|minsta) .{0,25}(lutning|takvinkel)|(lutning|takvinkel)\w* .{0,25}minst",
+          (_EG + "Takvinkel_Minsta_Minsta", _EG + "Takvinkel_Minsta_Byggnad", _EG + "Takvinkel_Minsta_Annan", _EG + "Takvinkel_Minsta_Aldre")),
     Topic("taklutning", r"\btak\w* .{0,40}lutning|taklutning|takvinkel|triangel",
           (_EG + "Takvinkel_Storsta_Storsta", _EG + "Takvinkel_Storsta_Byggnad", _EG + "Takvinkel_Storsta_Annan",
            _EG + "Takvinkel_Minsta_Minsta", _EG + "Takvinkel_Exakt_Exakt", _EG + "Takvinkel_Exakt_Annan", _EG + "Takvinkel_Exakt_Aldre")),
@@ -274,7 +282,7 @@ TOPICS = (
                                     _EG + "Hojd_HogstaHojd_ByggnadsverkNockhojd")),
     Topic("totalhöjd", r"totalhöjd", (_EG + "Hojd_HogstaHojd_Totalhojd", _EG + "Hojd_HogstaHojd_TotalhojdNollplan",
                                       _EG + "Hojd_HogstaHojd_ByggnadsverkTotalhojd")),
-    Topic("andel av fastighetens area", r"(byggnadsarea|byggnadsyta|bruttoarea|exploatering|utnyttjande)\w* .{0,40}(procent|%|per (fastighet|tomt)|av (fastighet|tomt))",
+    Topic("andel av fastighetens area", r"(byggnadsarea|byggnadsyta|bruttoarea|exploatering|utnyttjande)\w* .{0,40}(procent|%|av (fastighet|tomt))",
           (_EG + "Utnytt_StorstaAreaProc_ByggnadsEgen", _EG + "Utnytt_StorstaAreaProc_ByggnadsAnv", _EG + "Utnytt_StorstaAreaProc_BruttoEgen",
            _EG + "Utnytt_StorstaAreaProc_Annan"),
           "Skilj på byggnadsarea och bruttoarea, och på procent och kvadratmeter: det står i planen vilket som gäller."),
@@ -287,8 +295,9 @@ TOPICS = (
                                                  _EG + "MarkensAnordOchVeg_ParkeringLastning_EjParkering", "DP_AP_Parkering")),
     Topic("träd och växtlighet", r"\bträd|planter(as|ad)|vegetation|buskar|skogen", (_EG + "MarkensAnordOchVeg_Vegetation_Annan",
           _EG + "MarkensAnordOchVeg_Vegetation_Aldre", "DP_AP_Eg_UtformAP_Veg_Plantering", "DP_AP_Eg_UtformAP_Veg_Aldre")),
-    Topic("dagvatten och markbeläggning", r"dagvatten|hårdgör|infiltration", (_EG + "MarkensAnordOchVeg_AnnanMark_Annan", _EG + "MarkensAnordOchVeg_AnnanMark_Aldre",
-          _EG + "MarkensAnordOchVeg_MarkensGenomslapp_Fastigh", _EG + "MarkensAnordOchVeg_MarkensGenomslapp_Annan")),
+    Topic("dagvatten och markbeläggning", r"dagvatten|hårdgör|infiltration", (_EG + "MarkensAnordOchVeg_AnnanMark_Annan", _EG + "MarkensAnordOchVeg_MarkensGenomslapp_Annan",
+                                                 _EG + "MarkensAnordOchVeg_AnnanMark_Aldre",
+          )),
     Topic("buller", r"buller|ljudnivå|\bdba?\b", (_EG + "Skydd_Buller_Annan", _EG + "Skydd_AnnatSkyddMotStorning_Annan")),
     Topic("störande verksamhet", r"stör(ande|ning)", (_EG + "Skydd_AnnatSkyddMotStorning_Annan",)),
     Topic("skydd mot olyckor", r"obrännbar|friskluft|ventilation|nödstopp", (_EG + "Skydd_Olyckor_Annan", _EG + "Skydd_Olyckor_Aldre")),
@@ -311,7 +320,9 @@ def era(year: int) -> Era:
     return next(e for e in ERAS if e.first <= year <= e.last)
 
 
-_COVERS = (("nockhöjd", "byggnadshöjd", r"byggnads-?(höjd| och)"), ("totalhöjd", "byggnadshöjd", r"byggnads-?(höjd| och)"),
+_COVERS = (("minsta taklutning", "taklutning", r"högst|största|mellan|resp"),
+           ("körtrafik över kvartersmark", "allmän gång- eller gatutrafik över kvartersmark", r"gång|cykel"),
+           ("nockhöjd", "byggnadshöjd", r"byggnads-?(höjd| och)"), ("totalhöjd", "byggnadshöjd", r"byggnads-?(höjd| och)"),
            ("andel av fastighetens area", "bebyggd del av tomten", r"$^"), ("andel av fastighetens area", "bruttoarea", r"m2|m²|kvm|kvadrat"),
            ("andel av fastighetens area", "största yta för byggnader", r"m2|m²|kvm|kvadrat"),
            ("bruttoarea", "våningsyta eller exploateringstal", r"våningsyta|exploatering"), ("lokalgata", "gata", r"\bgata"),
@@ -402,6 +413,8 @@ def odd(text: str, values: Iterable[str]) -> str:
 
 
 # -- hur samma formulering har översatts förut -----------------------------------------------------
+REGULATED = 2021  # planer från och med det året följer Boverkets föreskrifter, och har inga äldre bestämmelser att tolka
+SAME_SIGNS = 2012  # till dess användes prickmark och liknande med den äldre innebörden
 PRECEDENTS = Path(__file__).resolve().parent.parent / "data" / "aldre_formuleringar.json"
 _SPELLING = ((r"\bå\b", "på"), (r"\b(må|må ej)\b", "får"), (r"\b(icke|ej)\b", "inte"), (r"\bjämväl\b", "även"), (r"\bgivas\b", "ges"),
              (r"\b(vidtagas)\b", "vidtas"), (r"\b(upptaga)\b", "uppta"), (r"\b(uppföras|uppföres|uppförs)\b", "uppförs"), (r"\bhindra\b", "hindrar"),
