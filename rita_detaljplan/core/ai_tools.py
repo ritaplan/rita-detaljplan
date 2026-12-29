@@ -62,7 +62,11 @@ egen rad. Gå sedan igenom kartan efter det som bara står där, en rad för var
 romersk siffra (våningar), e med siffra (byggrätt), +0,0 (gatans höjd), längs linjer (utfart, stängsel) och prickar och kryss. \
 Jämför med teckenförklaringen: står något bara på det ena stället, fyll i kontrollera.
 - Läs varje siffra i en förstorad del. Går den inte att läsa: lämna värdet tomt och fyll i kontrollera, gissa aldrig. När listan är \
-lämnad läser du alla siffror en gång till med las_siffror_igen.
+lämnad läser du alla siffror en gång till med las_siffror_igen, också gatuhöjder och sådana du känner dig säker på.
+- Skriv höjden som den står på kartan och räkna inte om den. Framgår kartans höjdsystem: säg det till användaren. Små plushöjder \
+med två decimaler är ofta grundkartans inmätta höjder, inte planens: jämför med teckenförklaringen.
+- Har kartan beteckningar men handlingarna saknar bestämmelsetexten: säg det till användaren och be om bestämmelserna. Fyll inte \
+i efter vad som var vanligt. Anger planen ett slutdatum för genomförandetiden: säg datumet till användaren och utelämna genomforandetid.
 - Sök bestämmelserna ur en pdf i katalogen utan yta, flera sökningar på en gång. Hela formuleringen ur en äldre plan går \
 också att söka på: svaret säger vilka krav den innehåller och vilka poster kommunerna brukar välja. Lämna sedan allt med \
 bestammelser_fran_pdf, och ange sida och del för varje rad, rätta det som svaret säger att du ska kontrollera. Välj i den \

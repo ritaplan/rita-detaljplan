@@ -16,6 +16,7 @@ from qgis.PyQt.QtGui import QImage, QTransform
 LONG_SIDE = 1600  # bildpunkter
 MAX_BYTES = 700_000  # appen tar emot högst ungefär 1 MB per svar, och bilden växer med en tredjedel när den kodas som text
 LARGE_SHEET = 95.0  # cm: större ark än A1 delas i fler delar
+HUGE_SHEET = 130.0  # cm
 MAX_SHEET = 12000  # bildpunkter: hela arket i större skala än så klarar poppler inte alltid, och bilden blir då vit utan fel
 MAX_SCALE = 20.0  # bildpunkter per punkt (1/72 tum)
 QUALITIES = (88, 78, 66, 54)
@@ -27,7 +28,8 @@ class PdfError(Exception):
 
 def tiles(width: float, height: float) -> list[tuple[int, int, int, int]]:
     """Delarna en karta behöver läsas i, i procent av sidan. De går omlott, så att en siffra i skarven syns hel i någon av dem."""
-    long, short = (4, 3) if max(width, height) > LARGE_SHEET else (3, 2)
+    size = max(width, height)
+    long, short = (5, 4) if size > HUGE_SHEET else (4, 3) if size > LARGE_SHEET else (3, 2)
     across, down = (long, short) if width >= height else (short, long)
 
     def cut(count: int) -> list[tuple[int, int]]:

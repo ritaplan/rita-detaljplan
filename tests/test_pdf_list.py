@@ -415,6 +415,7 @@ class PageTests(PdfCase):
         tiles = pdf_page.tiles(84, 59)
         self.assertEqual(len(tiles), 6)
         self.assertEqual(len(pdf_page.tiles(84, 119)), 12)  # A0 på höjden
+        self.assertEqual(len(pdf_page.tiles(92, 163)), 20)
         answer = self.run_tool("visa_pdf", **{"del": [0, 0, 100, 60]})  # för stor del: siffrorna är fortfarande för små
         self.assertIn(str(list(tiles[0])), answer)
         for tile in tiles[:-1]:
