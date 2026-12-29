@@ -7,9 +7,13 @@ formuleringen och vilken post i planbestämmelsekatalogen de valde. Kommuner fö
 teckenförklaring och egna bestämmelser går alltid före."""
 from __future__ import annotations
 
+import difflib
+import json
 import re
 from dataclasses import dataclass
-from typing import Iterable
+from functools import lru_cache
+from pathlib import Path
+from typing import Iterable, Optional
 
 _KM = "DP_KM_"
 _EG = "DP_KM_Eg_"
@@ -313,3 +317,39 @@ def odd(text: str, values: Iterable[str]) -> str:
         if strange:
             return f"{', '.join(strange)} är ovanligt för {what}"
     return ""
+
+
+# -- hur samma formulering har översatts förut -----------------------------------------------------
+PRECEDENTS = Path(__file__).resolve().parent.parent / "data" / "aldre_formuleringar.json"
+_SPELLING = ((r"\bå\b", "på"), (r"\b(må|må ej)\b", "får"), (r"\b(icke|ej)\b", "inte"), (r"\bjämväl\b", "även"), (r"\bgivas\b", "ges"),
+             (r"\b(vidtagas)\b", "vidtas"), (r"\b(upptaga)\b", "uppta"), (r"\b(uppföras|uppföres|uppförs)\b", "uppförs"), (r"\bhindra\b", "hindrar"),
+             (r"\bangiver\b", "anger"), (r"\b(kvadratmeter|kvm|m²|m2)\b", "m2"), (r"\b(fler|flera|mera)\b", "mer"))
+
+
+def normalise(text: str) -> str:
+    """Formuleringen utan det som skiljer mellan planer: siffror, områdets bokstav, ålderdomlig stavning och skiljetecken."""
+    plain = " ".join(text.lower().split())
+    plain = re.sub(r"\bmed [a-zåäö0-9]{1,3}(?: (?:eller|och|jämte) [a-zåäö0-9]{1,3})* (?=beteckna)", "med * ", plain)
+    for old, new in _SPELLING:
+        plain = re.sub(old, new, plain)
+    return " ".join(re.sub(r"[^\w*#]+", " ", re.sub(r"\d+(?:[.,]\d+)?(?!\w)", "#", plain)).split())
+
+
+@lru_cache(maxsize=1)
+def _precedents() -> dict[str, list]:
+    return json.loads(PRECEDENTS.read_text(encoding="utf-8"))["formuleringar"]
+
+
+def closest(text: str, known: Iterable[str]) -> Optional[str]:
+    """Den kända formuleringen som är samma, eller så gott som samma. Ett ord som vänder på meningen får inte skilja."""
+    key, known = normalise(text), list(known)
+    if key in known:
+        return key
+    near = difflib.get_close_matches(key, known, 1, 0.92) if len(key) > 30 else []
+    return near[0] if near and ("inte" in near[0].split()) == ("inte" in key.split()) else None
+
+
+def precedents(text: str) -> list[tuple[str, int]]:
+    """Katalogkoderna som kommuner har valt för formuleringen, och hur många kommuner. Tomt om den inte är känd."""
+    found = closest(text, _precedents())
+    return [(kod, count) for kod, count in _precedents()[found]] if found else []

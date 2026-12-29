@@ -11,11 +11,11 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDialogButtonBox,
 
 from ..controller import PlanController
 from ..core import catalog as cat
-from ..core import pdf_page
+from ..core import corrections, pdf_page
 from ..core.pdf_list import CHECK, FOUND, FREE, UNTRANSLATED, Item
 from . import theme
 from .bestammelse_dialog import BestammelseDialog
-from .dialog_window import DialogWindow
+from .dialog_window import DialogWindow, MessageBox
 from .icons import icon
 from .richtext import as_text, plain
 from .window_driver import users_choice
@@ -129,12 +129,17 @@ class PdfListWindow(DialogWindow):
         self.problem.setWordWrap(True)
         self.problem.setStyleSheet(theme.text_style("error"))
         self.btn_edit = QPushButton("Ändra…")
+        self.btn_forget = QPushButton()
+        self.btn_forget.setToolTip("När du byter bestämmelse på en rad och importerar den föreslår AI:n samma bestämmelse nästa gång "
+                                   "formuleringen dyker upp. Valen sparas på den här datorn.")
+        users_choice(self.btn_forget)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.btn_import = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Stäng")
         users_choice(self.btn_import)  # det är användaren som godkänner listan
         bottom = QHBoxLayout()
         bottom.addWidget(self.btn_edit)
+        bottom.addWidget(self.btn_forget)
         bottom.addStretch(1)
         bottom.addWidget(self.buttons)
         layout = QVBoxLayout(self)
@@ -152,6 +157,7 @@ class PdfListWindow(DialogWindow):
         self.table.itemSelectionChanged.connect(self._refresh_buttons)
         self.table.itemDoubleClicked.connect(lambda cell: self.edit() if cell.column() != TICK else None)
         self.btn_edit.clicked.connect(lambda _checked=False: self.edit())
+        self.btn_forget.clicked.connect(lambda _checked=False: self.forget_choices())
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
 
@@ -170,7 +176,21 @@ class PdfListWindow(DialogWindow):
         self._show_months()
         self.problem.setText("")
         self.problem.hide()
+        self._show_choices()
         self._fill()
+
+    def _show_choices(self) -> None:
+        count = corrections.count()
+        self.btn_forget.setText(f"Glöm mina val ({count})…")
+        self.btn_forget.setVisible(count > 0)
+
+    def forget_choices(self) -> None:
+        """AI:n slutar föreslå det som användaren har valt tidigare. Listan och planen ändras inte."""
+        yes = MessageBox.StandardButton.Yes
+        if MessageBox.question(self, "Glöm mina val", "Ska AI:n glömma bestämmelserna som du har valt för formuleringar i äldre "
+                                                      "planer? Listan och planen ändras inte.") == yes:
+            corrections.forget()
+            self._show_choices()
 
     def _show_months(self) -> None:
         months = self.controller.pdf_list.months
@@ -258,7 +278,7 @@ class PdfListWindow(DialogWindow):
         if dialog.exec():
             entry = dialog.selected_entry()
             if item.entry is None or entry.id != item.entry.id:
-                item.index = None
+                item.index, item.corrected = None, True
             item.entry, item.values, item.formulation = entry, dialog.values(), dialog.custom_formulation()
             item.own_label = dialog.label() or item.own_label
             item.check, item.note, item.chosen = False, "", True

@@ -8,7 +8,7 @@ from typing import Callable, Optional
 
 from . import bestammelse as bm
 from . import codelists as cl
-from . import old_plans, pdf_page, rows
+from . import corrections, old_plans, pdf_page, rows
 from .ai_window_tools import ToolError
 from .pdf_list import MAX_ITEMS, MAX_TEXT, Item, letters
 
@@ -261,7 +261,7 @@ class PdfTools:
         if "beteckning" in data:
             new.own_label, new.index = letters(new.label) or None, None
         if "bestammelse" in data:
-            new.entry = allowed.get(data["bestammelse"])
+            new.entry, new.corrected = allowed.get(data["bestammelse"]), False
             if new.entry is None and data["bestammelse"]:
                 raise ToolError("bestammelse finns inte i katalogen. Hämta id med sok_bestammelse.")
             if new.own_label is None:
@@ -320,6 +320,10 @@ class PdfTools:
             strange = old_plans.odd(item.text, old_plans.figures(v.value for v in item.values))
             if strange:
                 doubts.append(f"Rad {number}: {strange}. Läs siffran och decimaltecknet igen.")
+            before = [i for i in corrections.chosen_before(item.text) if catalog.get(i) is not None]
+            if before and not item.corrected and (item.entry is None or item.entry.id not in before):
+                doubts.append(f"Rad {number}: för samma formulering valde användaren förra gången {' och '.join(before)}. Välj samma, om "
+                              "inget i den här planen talar emot det.")
             found = old_plans.topics(item.text)
             if item.entry is None and found:
                 doubts.append(f"Rad {number}: kan vara {' eller '.join(t.name for t in found)}. Sök med hela texten i sok_bestammelse.")

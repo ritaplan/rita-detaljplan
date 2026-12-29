@@ -10,12 +10,13 @@ import math
 from pathlib import Path
 
 from osgeo import gdal
-from qgis.PyQt.QtCore import QBuffer, QIODevice
+from qgis.PyQt.QtCore import QBuffer, QIODevice, Qt
 from qgis.PyQt.QtGui import QImage, QTransform
 
 LONG_SIDE = 1600  # bildpunkter
 MAX_BYTES = 700_000  # appen tar emot högst ungefär 1 MB per svar, och bilden växer med en tredjedel när den kodas som text
 LARGE_SHEET = 95.0  # cm: större ark än A1 delas i fler delar
+MAX_SHEET = 12000  # bildpunkter: hela arket i större skala än så klarar poppler inte alltid, och bilden blir då vit utan fel
 MAX_SCALE = 20.0  # bildpunkter per punkt (1/72 tum)
 QUALITIES = (88, 78, 66, 54)
 
@@ -87,7 +88,8 @@ def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (
     left, top, right, bottom = (value / 100 for value in part)
     size = _open(path, page, 72)
     longest = max(size.RasterXSize * (right - left), size.RasterYSize * (bottom - top), 1)
-    scale = min(LONG_SIDE / longest, MAX_SCALE)
+    wanted = min(LONG_SIDE / longest, MAX_SCALE)
+    scale = min(wanted, MAX_SHEET / max(size.RasterXSize, size.RasterYSize))
     sheet = _open(path, page, 72 * scale)
     width, height = sheet.RasterXSize, sheet.RasterYSize
     x, y = min(int(left * width), width - 1), min(int(top * height), height - 1)
@@ -100,6 +102,10 @@ def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (
         raise PdfError(f"Sida {page} i {Path(path).name} gick inte att rita.")
     raw = bytes(raw)  # QImage lånar minnet: det måste finnas kvar tills bilden är kopierad
     image = QImage(raw, columns, lines, 3 * columns, QImage.Format.Format_RGB888).copy()
+    if wanted > scale * 1.05:  # resten av förstoringen, så att siffran ändå blir stor nog att läsa
+        factor = min(wanted / scale, 4)
+        image = image.scaled(round(columns * factor), round(lines * factor), Qt.AspectRatioMode.IgnoreAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
     if turn:
         image = image.transformed(QTransform().rotate(turn))
     return _jpeg(image), (size.RasterXSize / 72 * 2.54, size.RasterYSize / 72 * 2.54)

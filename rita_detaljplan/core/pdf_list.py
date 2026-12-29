@@ -16,7 +16,7 @@ from qgis.core import QgsProject
 
 from . import bestammelse as bm
 from . import catalog as cat
-from . import rows
+from . import corrections, old_plans, rows
 from .project import MODE_SCOPE, _plan_key
 
 # Utfallen i listan
@@ -43,6 +43,7 @@ class Item:
     index: Optional[int] = None  # siffran den fick när den importerades
     place: Optional[tuple] = None  # var den står: (sökväg, sida, (vänster, överkant, höger, nederkant) i procent)
     read_again: bool = False  # siffrorna har lästs en andra gång
+    corrected: bool = False  # användaren har valt bestämmelsen
 
     def problems(self) -> list[str]:
         """Varför raden inte går att importera; tomt om den går."""
@@ -197,9 +198,18 @@ class PdfList:
                 continue
             seen.add(rows.identity(row))
             records.append({"text": item.text, "beteckning": item.label, "rad": {k: row.get(k) for k in _ROW}})
+        self._remember(items)
         project = self._controller.project
         project.writeEntry(MODE_SCOPE, self.plan, json.dumps(records, ensure_ascii=False))
         project.setDirty(True)
         self._items, self.source, self.months, self._read = [], "", None, None
         self._controller._changed()
         return len(records)
+
+    @staticmethod
+    def _remember(items: list[Item]) -> None:
+        """Valen som användaren har gjort själv. Delades texten på flera rader hör alla radernas bestämmelser till den."""
+        taken = [(old_plans.normalise(item.text), item) for item in items if item.chosen and not item.problems()]
+        for key in dict.fromkeys(key for key, item in taken if item.corrected):
+            same = [item for other, item in taken if other == key]
+            corrections.remember(same[0].text, [item.entry.id for item in same])

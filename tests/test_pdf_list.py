@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -17,7 +18,7 @@ from osgeo import gdal  # noqa: E402
 from qgis.PyQt.QtCore import QMarginsF, QRectF, QSizeF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage, QPageSize, QPainter, QPdfWriter  # noqa: E402
 from rita_detaljplan.core import catalog as cat  # noqa: E402
-from rita_detaljplan.core import pdf_list, old_plans, pdf_page  # noqa: E402
+from rita_detaljplan.core import corrections, old_plans, pdf_list, pdf_page  # noqa: E402
 from rita_detaljplan.core.ai_pdf_tools import OLDER_WORDS  # noqa: E402
 from rita_detaljplan.core.ai_tools import ToolError  # noqa: E402
 from rita_detaljplan.core.project import MODE_SCOPE  # noqa: E402
@@ -245,7 +246,7 @@ class SearchTests(PdfCase):
                           ("fristående hus", "DP_KM_Eg_Utform_EnOchTva_Friliggande"), ("taklutning", "DP_KM_Eg_Takvinkel_Storsta_Storsta")):
             answer = self.run_tool("sok_bestammelse", text=word, tolkning="ja")
             self.assertIn(of(kod).id, answer, word)
-            self.assertIn("finns inte i katalogen, visar", answer)
+            self.assertRegex(answer, "finns inte i katalogen, visar|Så har kommuner översatt")
 
     def test_every_replacement_word_is_in_the_catalogue_and_no_replaced_word_is(self):
         for old, new in OLDER_WORDS.items():
@@ -341,6 +342,15 @@ class PageTests(PdfCase):
         painter.fillRect(QRectF(w * 0.9, h * 0.9, w * 0.1, h * 0.1), QColor("lime"))
         writer.newPage()
         painter.end()
+
+    def test_a_tiny_part_of_a_huge_sheet_is_enlarged_and_not_white(self):
+        """Över en viss storlek ger poppler en vit bild utan fel. Då ritas arket mindre och utklippet förstoras."""
+        with mock.patch.object(pdf_page, "MAX_SHEET", 4000):
+            picture = QImage.fromData(pdf_page.render(str(self.path), 1, (94, 94, 96, 96))[0])
+        self.assertGreater(picture.width(), 200)
+        colour = picture.pixelColor(picture.width() // 2, picture.height() // 2)
+        self.assertGreater(colour.green(), 200)
+        self.assertLess(max(colour.red(), colour.blue()), 60)
 
     def picture(self):
         data = base64.b64decode(self.tools.image["data"])
@@ -462,6 +472,75 @@ class PageTests(PdfCase):
         self.run_tool("visa_pdf", fil=str(self.path))
         self.assertEqual(gdal.GetUseExceptions(), before)
         self.assertFalse(self.path.with_name(self.path.name + ".aux.xml").exists())
+
+
+class LearningTests(PdfCase):
+    HEIGHT = "Å med BF betecknat område må byggnad ej uppföras till större höjd än 7,5 meter."
+
+    def setUp(self):
+        super().setUp()
+        corrections.forget()
+        self.addCleanup(corrections.forget)
+
+    def choose(self, row, kod, *values):
+        """Som när användaren byter bestämmelse i dialogen."""
+        entry = of(kod)
+        filled = [replace(value, value=text) for value, text in zip(pdf_list.bm.default_values(entry), values)]
+        with mock.patch.multiple(pdf_list_window.BestammelseDialog, exec=lambda d: 1, selected_entry=lambda d: entry,
+                                 values=lambda d: filled, custom_formulation=lambda d: None, label=lambda d: ""):
+            self.window.table.selectRow(row)
+            self.window.edit()
+
+    def test_a_choice_is_suggested_the_next_time_the_wording_appears(self):
+        self.give({"text": self.HEIGHT, "bestammelse": of(HEIGHT).id, "varden": ["7,5"]})
+        self.choose(0, NOISE, "Högsta byggnadshöjd 7,5 meter")
+        self.assertEqual(corrections.count(), 0, "inget sparas förrän raden importeras")
+        self.accept()
+        other = "På med Bö betecknat område får byggnad icke uppföras till större höjd än 4,0 meter."
+        self.assertEqual(corrections.chosen_before(other), [of(NOISE).id])
+        answer = self.run_tool("sok_bestammelse", text=other, tolkning="ja")
+        self.assertIn("Användaren valde", answer)
+        self.assertIn(of(NOISE).id, answer)
+        self.assertIn("förra gången", self.give({"text": other, "bestammelse": of(HEIGHT).id, "varden": ["4,0"]}))
+        self.assertNotIn("förra gången", self.give({"nummer": 2, "bestammelse": of(NOISE).id, "varden": ["x"]}))
+
+    def test_a_wording_split_into_rows_keeps_all_its_provisions(self):
+        text = "I gårdsbyggnad får bostad icke inredas och tak ej vara brant"
+        self.give({"text": text, "bestammelse": of(AREA).id, "varden": ["1"]}, {"text": text, "bestammelse": of(HEIGHT).id, "varden": ["2"]})
+        self.choose(0, NOISE, "Bostad får inte inredas")
+        self.accept()
+        self.assertEqual(corrections.chosen_before(text), [of(NOISE).id, of(HEIGHT).id])
+
+    def test_the_ais_own_choice_is_not_remembered(self):
+        self.give({"text": self.HEIGHT, "bestammelse": of(HEIGHT).id, "varden": ["7,5"]})
+        self.choose(0, NOISE, "x")
+        self.give({"nummer": 1, "bestammelse": of(HEIGHT).id, "varden": ["7,5"]})
+        self.accept()
+        self.assertEqual(corrections.count(), 0)
+
+    def test_the_choices_can_be_forgotten_and_a_damaged_setting_is_ignored(self):
+        self.give({"text": self.HEIGHT, "bestammelse": of(HEIGHT).id, "varden": ["7,5"]})
+        self.assertTrue(self.window.btn_forget.isHidden())
+        corrections.remember(self.HEIGHT, ["x"])
+        self.window.reload()
+        self.assertIn("(1)", self.window.btn_forget.text())
+        with mock.patch.object(pdf_list_window.MessageBox, "question", return_value=pdf_list_window.MessageBox.StandardButton.Yes):
+            self.window.btn_forget.click()
+        self.assertEqual(corrections.count(), 0)
+        self.assertTrue(self.window.btn_forget.isHidden())
+        for bad in ("{", "[]", '{"a": 1}', '{"a": [1]}'):
+            corrections.QgsSettings().setValue(corrections.KEY, bad)
+            self.assertEqual(corrections.chosen_before("a"), [])
+
+    def test_the_same_wording_in_other_plans_gives_what_municipalities_chose(self):
+        answer = self.run_tool("sok_bestammelse", text="Med punktprickning betecknad mark får icke bebyggas.", tolkning="ja")
+        self.assertIn("har kommuner översatt", answer)
+        self.assertIn("Prickmark", " ".join(e.kod for e in FULL.search("", include_interpretation=True) if e.id in answer))
+        self.assertEqual(old_plans.precedents("Med punktprickning betecknad mark får bebyggas."), [], "motsatsen är inte samma sak")
+        known = {e.kod for e in FULL.search("", include_interpretation=True)}
+        for wording, choices in old_plans._precedents().items():
+            self.assertEqual(old_plans.normalise(wording), wording)
+            self.assertLessEqual({kod for kod, _ in choices}, known)
 
 
 if __name__ == "__main__":

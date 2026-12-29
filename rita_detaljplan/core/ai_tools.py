@@ -16,7 +16,7 @@ from qgis.core import Qgis, QgsGeometry, QgsPointXY
 from qgis.PyQt.QtWidgets import QApplication
 
 from ..controller import HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, LABEL_TABLES, PLAN_LAYER, TITLES, PlanController
-from . import assignments, old_plans, rows, rules, validation
+from . import assignments, corrections, old_plans, rows, rules, validation
 from . import bestammelse as bm
 from . import catalog as cat
 from . import codelists as cl
@@ -491,15 +491,20 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
         lines, found = [], False
         for word in words or [""]:
             hits, instead = self._hits(word, older, allowed), ""
+            chosen = self._chosen_before(word, older, allowed)
+            if chosen:
+                lines += [f"# {word[:120]}", "Användaren valde det här för samma formulering förra gången. Välj samma, om inget i planen "
+                                              "talar emot det:", *(self._entry(e) for e in chosen)]
+                found = True
+                continue
             if not hits:  # ett ord ur en äldre plan
+                about = self._old_wording(word, older, allowed)
+                if about:
+                    lines += [f"# {word[:120]}", *about]
+                    found = True
+                    continue
                 hits = list({e.id: e for new in newer_words(word) for e in self._hits(new, older, allowed)}.values())
                 instead = f": finns inte i katalogen, visar {' och '.join(newer_words(word))}" if hits else ": inga träffar"
-                if len(word.split()) >= old_plans.SENTENCE:
-                    about = self._old_wording(word, older, allowed)
-                    if about:
-                        lines += [f"# {word[:120]}", *about]
-                        found = True
-                        continue
             found = found or bool(hits)
             if len(words) > 1 or (hits and instead):
                 lines.append(f"# {word}{instead}")
@@ -511,12 +516,25 @@ class PlanTools(WindowTools, LayoutTools, PdfTools):
         self.did = f"Sökte i katalogen: {', '.join(words)[:60]}"
         return lambda: "\n".join(lines)
 
+    def _chosen_before(self, text: str, older: bool, allowed: Optional[set]) -> list[cat.CatalogEntry]:
+        """Det som användaren har valt för samma formulering i en annan plan."""
+        ids = corrections.chosen_before(text)
+        return [e for e in self._hits("", older, allowed) if e.id in ids] if ids else []
+
     def _old_wording(self, text: str, older: bool, allowed: Optional[set]) -> list[str]:
         """Kraven i en formulering ur en äldre plan, och posterna som kommuner har valt för sådana."""
         by_code = {e.kod: e for e in self._hits("", older, allowed)}
-        found = [(topic, [by_code[c] for c in topic.codes if c in by_code]) for topic in old_plans.topics(text)]
+        known = [(by_code[kod], count) for kod, count in old_plans.precedents(text) if kod in by_code]
+        if len(text.split()) < old_plans.SENTENCE and not known:
+            return []
+        shown = {entry.id for entry, _ in known}
+        found = [(topic, [by_code[c] for c in topic.codes if c in by_code and by_code[c].id not in shown])
+                 for topic in old_plans.topics(text)]
         found = [(topic, entries) for topic, entries in found if entries]
         lines = ["Texten verkar innehålla flera krav. Gör en rad för varje som verkligen står där."] if len(found) > 1 else []
+        if known:
+            lines += ["Så har kommuner översatt formuleringen i sina digitala planer (antal kommuner först):",
+                      *(f"{count} | {self._entry(entry)}" for entry, count in known)]
         for topic, entries in found:
             lines += [f"Krav: {topic.name}.{' ' + topic.hint if topic.hint else ''}", *(self._entry(e) for e in entries)]
         return lines

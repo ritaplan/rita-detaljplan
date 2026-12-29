@@ -74,6 +74,8 @@ Bra att veta:
 
 - Pdf:ens beteckning behålls när det går, så att e3 förblir e3. Annars står båda, till exempel "h1 (e1 i pdf:en)".
 - Bestämmelser som inte är lagda på någon yta syns inte i teckenförklaringen och kommer inte med i leveransen.
+- Byter du bestämmelse på en rad och importerar den kommer AI:n ihåg det. Den föreslår samma bestämmelse nästa gång formuleringen
+  dyker upp, även i en annan plan. Valen finns bara på din dator. Klicka på **Glöm mina val…** för att ta bort dem.
 - **Visa listan…** under Från pdf öppnar listan igen. Ta bort krysset för de rader du inte behöver och klicka på **Spara listan**.
 - Listan sparas i QGIS-projektet, inte i planens fil. Spara projektet om du vill ha den kvar till nästa gång.
 - I äldre planer står bestämmelserna ofta i en egen handling. Ge AI:n både den och plankartan.

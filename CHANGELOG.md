@@ -16,6 +16,9 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   formulerades, från före 1950 till i dag.
 - **Utklipp ur pdf:en i Bestämmelser från pdf:** markera en rad och se biten av plankartan där bestämmelsen står.
 - **Siffrorna läses två gånger:** skiljer sig läsningarna markeras raden *Kontrollera*.
+- **AI:n ser hur kommuner har översatt samma formulering** i sina digitala planer i NGP, och hur många som valde vad.
+- **AI:n kommer ihåg dina rättningar:** byter du bestämmelse på en rad och importerar den, föreslås samma bestämmelse nästa gång
+  formuleringen dyker upp, även i en annan plan. **Glöm mina val** i Bestämmelser från pdf tar bort dem.
 
 ### Ändrat
 
