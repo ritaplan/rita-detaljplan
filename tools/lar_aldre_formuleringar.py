@@ -1,4 +1,4 @@
-"""Räknar hur kommunerna i NGP har översatt formuleringar ur planer från före 1988 till planbestämmelsekatalogen, och skriver
+"""Räknar hur kommunerna i NGP har översatt formuleringar ur planer till och med 2020 till planbestämmelsekatalogen, och skriver
 ``rita_detaljplan/data/aldre_formuleringar.json`` som AI-assistenten slår upp i.
 
     python tools/lar_aldre_formuleringar.py <zip eller mapp med planer> [fler …]          # skriver datafilen
@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "rita_detaljplan" / "data"
-LAST_YEAR = 1987
+LAST_YEAR = 2020  # därefter är planerna skrivna med katalogens egna formuleringar
 LATER = ("saknas", "tolkad", "tolkning")  # ord i texter som är skrivna när planen digitaliserades, inte i planen
 
 

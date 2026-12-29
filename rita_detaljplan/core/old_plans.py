@@ -126,7 +126,7 @@ CHECKLIST = ("användning för varje bokstav, allmän plats (gata, väg, park), 
 _OLD = "_Aldre"
 TOPICS = (
     Topic("mark som inte får bebyggas", r"(prick\w*|mark(en)?|område)\b.{0,90}\b(icke|ej|inte) (får )?bebygg|(ytpunkt|kvartersdel)\w*.{0,90}(icke|ej|inte) uppför|"
-          r"(icke|ej|inte) får bebyggas",
+          r"(icke|ej|inte) får bebyggas|byggnad(er)? får (inte|ej|icke) uppföras(?! (till|med|närmare|på|inom|i ))|får (inte|ej) förses med byggnad",
           (_EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_Prickmark",
            _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_EjByggnadsverkPrickmark",
            _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_EjByggnadsverkPrickmark_Annan",
@@ -135,7 +135,7 @@ TOPICS = (
           (_EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark",
            _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark_Annan",
            _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Aldre")),
-    Topic("mark som får byggas under eller över", r"ringprick|under- ?byggas|underbyggas|överbyggd|överbyggas med gård",
+    Topic("mark som får byggas under eller över", r"ringprick|under- ?byggas|byggas under|under med .{0,20}bjälklag|underbyggas|överbyggd|överbyggas med gård",
           (_EG + "BegransningAvMarkensUtnyttjande_ByggnadsverkUnderMark_Ringmark",
            _EG + "BegransningAvMarkensUtnyttjande_ByggnadsverkUnderMark_Ringmark_Annan")),
     Topic("underjordiska ledningar", r"underjordiska .{0,20}ledning|ledningsområde",
@@ -150,8 +150,8 @@ TOPICS = (
                                    _EG + "StangselUtfart_Stangsel_Aldre"),
           "Fyllda cirklar är ofta både stängsel och utfartsförbud: två rader."),
     Topic("utfartsförbud", r"utfart(?!sväg)", (_EG + "StangselUtfart_Utfart_UtfartForbud", _EG + "StangselUtfart_Utfart_EjUtfart",
-                                               _EG + "StangselUtfart_Utfart_Aldre")),
-    Topic("minsta tomtstorlek", r"(givas|ges|tomt\w*|areal) .{0,60}(mindre|understiga|minsta).{0,30}\d|minsta tomt|mindre areal än",
+                                               _EG + "StangselUtfart_Utfart_Aldre", "DP_AP_Eg_StangselUtfart_Utfart_UtfartForbud")),
+    Topic("minsta tomtstorlek", r"(givas|ges|tomt\w*|areal) .{0,60}(mindre|understiga|minsta).{0,30}\d|minsta .{0,12}(tomt|fastighet)|mindre areal än",
           (_EG + "Fastighetsstorlek_Minsta_Minsta", _EG + "Fastighetsstorlek_Minsta_Aldre",
            _EG + "Utnytt_MinstaAreaKvm_Annan")),
     Topic("bebyggd del av tomten", r"(femtedel|fjärdedel|tredjedel\w*|åttondel|sjättedel|tiondel|tjugondel|\d ?%|procent|\d/\d).{0,60}(bebygg|areal|"
@@ -181,7 +181,8 @@ TOPICS = (
                                                        _EG + "ByggnadersAnvandning_ByggnAnv_DelarEndast",
                                                        _EG + "ByggnadersAnvandning_ByggnAnv_Aldre")),
     Topic("källare och sluttningsvåning", r"källar|sou?t{1,2}er+[aä]ng|sluttningsv", (_EG + "Utforande_Grundlagg_Annan", _EG + "Utforande_Grundlagg_EjKallare",
-                                                                 _EG + "Utforande_Grundlagg_Grundlagg", _EG + "Utform_AnnanUtform_Annan")),
+                                                                 _EG + "Utforande_Grundlagg_Grundlagg", _EG + "Utform_AnnanUtform_Annan",
+                                                                 _EG + "Utform_AnnanUtform_Aldre")),
     Topic("antal våningar", r"antal våning|våningsantal(?! (får )?(vind|suter|källare))|\b(en|två|tre|fyra|flera?|\d) (och (en|två|tre|fyra) )?våning",
           (_EG + "Hojd_HogstaHojd_HogstaVan_Aldre", _EG + "Hojd_ExaktHojd_ExaktVan_Aldre"), "Romersk siffra på kartan: en rad för varje olika siffra."),
     Topic("byggnadshöjd", r"byggnadshöjd|(större|mindre|högst\w*|medel\w*) .{0,20}höjd|höjd (av|i meter|än)|höjd.{0,20}taknock|siffra i romb|husets höjd",
@@ -206,7 +207,7 @@ TOPICS = (
     Topic("planterat skydd", r"planterat skydd|skyddsområde|skyddsbälte", (_EG + "MarkensAnordOchVeg_Vegetation_Annan",)),
     Topic("brand och byggnadsmaterial", r"brandmur|brandsäker|ytterväggar", (_EG + "Utforande_AnnatUtforande_Annan",)),
     Topic("kulturhistoriskt värde", r"kulturhistorisk|kulturreservat", (_EG + "SkyddKultur_Bebyggelseomr_Annan", _EG + "Varsam_Varsam_Annan")),
-    Topic("gatans eller markens höjd", r"plushöjd|gatuhöjd|väghöjd|markhöjd|höjdsystem|\bi shl\b",
+    Topic("gatans eller markens höjd", r"plushöjd|höjd över nollplan|vägbanehöjd|gatuhöjd|väghöjd|markhöjd|höjdsystem|\bi shl\b",
           (_EG.replace("KM", "AP") + "UtformAP_Mark_Plushojd", _EG + "MarkensAnordOchVeg_Markforhallanden_MarkhojdNollplan"),
           "En rad för varje olika siffra. Understruken eller gällande höjd ska behållas, höjd inom parentes utgår."),
     Topic("enskilt huvudmannaskap", r"huvudmann\w* .{0,80}enskilt|enskilt huvudmannaskap|(inte|ej|icke) (är )?huvudman",
@@ -232,16 +233,59 @@ TOPICS = (
     Topic("gata", r"\bgata|^gatu?mark|trafik mellan områden|lokaltrafik|gatutrafik", ("DP_AP_Gata", "DP_AP_Gata_Lokal", "DP_AP_Gata_Huvud", "DP_AP_Gata_Aldre")),
     Topic("torg", r"\btorg", ("DP_AP_Torg",)),
     Topic("väg", r"vägmark|allmän plats,? väg|^väg", ("DP_AP_Vag", "DP_AP_Vag_Aldre", "DP_AP_Gata")),
-    Topic("gång- och cykelväg", r"gång(väg|-? ?(och|,) ?cykel)", ("DP_AP_GC", "DP_AP_GC_Gang", "DP_AP_GC_CykelMoped")),
+    Topic("gång- och cykelväg", r"gång(väg|-? ?(och|,) ?cykel)", ("DP_AP_GC", "DP_AP_GC_Gang", "DP_AP_GC_CykelMoped", "DP_AP_Eg_UtformAP_GC_GCVag",
+                                                                             "DP_AP_Eg_UtformAP_GC_Gang")),
     Topic("naturmark", r"natur(område|park|mark)|grönområde", ("DP_AP_Natur", "DP_AP_Natur_Annan", _KM + "N2_Annan")),
     Topic("friluftsbad", r"friluftsbad|badplats|badändamål", (_KM + "N2_Bad", _KM + "N2_Friluftsomrade")),
-    Topic("bensin och bilservice", r"bensin|bilservice", (_KM + "G2", _KM + "G2_Annan")),
+    Topic("bensin och bilservice", r"bensin|bilservice|drivmedel", (_KM + "G2", _KM + "G2_Annan")),
     Topic("takets form", r"taks? .{0,20}(form|utformning)", (_EG + "Utform_Form_Aldre", _EG + "Utform_Form_Annan", _EG + "Utform_AnnanUtform_Aldre")),
     Topic("byggnad som kräver avlopp", r"avlopps(ledning|nät|system)", (_EG + "Fastighetsindel_Annan_Aldre",
                                                                        _EG + "VillkorLov_Avloppsanl_Aldre")),
     Topic("upphävt strandskydd", r"strandskydd|strandområde", tuple(f"DP_{form}_Eg_Strandskydd_Strandskydd_Strandskydd"
                                                                   for form in ("KM", "AP", "VO"))),
-    Topic("park", r"\bpark\b|plantering|parkmark|grönområde", ("DP_AP_Park", "DP_AP_Natur", "DP_AP_Park_Aldre")),
+    Topic("genomförandetid", r"genomförandetid", ("DP_AP_Eg_Genomforande_Genomforande_Aldre", _EG + "Genomforande_Genomforande_Aldre",
+                                                  "DP_VO_Eg_Genomforande_Genomforande_Aldre"),
+          "Lämna tiden i genomforandetid i stället för en egen rad. Gäller olika tider i olika delar: en rad för varje."),
+    Topic("gågata och gångtrafik", r"gågata|gårdsgata|^gångtrafik", ("DP_AP_Gata_Ga", "DP_AP_GC_Gang", "DP_AP_Gata_Annan")),
+    Topic("busshållplats", r"hållplats", ("DP_AP_Eg_UtformAP_Fordon_Hallplats",)),
+    Topic("gångtunnel", r"gång-? ?(och cykel)?tunnel", ("DP_AP_Eg_UtformAP_GC_GCTunnel",)),
+    Topic("lekplats", r"lekplats", ("DP_AP_Eg_UtformAP_LekAktivitet_Lek",)),
+    Topic("brygga", r"brygg(a|or)\b", ("DP_VO_W2_Bryggor",)),
+    Topic("dagvattendamm", r"dagvattendamm|damm för dagvatten", ("DP_AP_Eg_UtformAP_Dagv_Damm",)),
+    Topic("lägsta antal våningar", r"lägst\w* .{0,15}våning|minst .{0,8}våning", (_EG + "Hojd_LagstaHojd_LagstaVan_Aldre",)),
+    Topic("kommunalt huvudmannaskap", r"kommunen är huvudman|kommunalt huvudmannaskap|huvudmannaskap\w* .{0,40}kommunalt",
+          ("DP_AP_Eg_Huvudman_Ingen_Aldre",)),
+    Topic("lokalgata", r"lokal(gata|nät)|^lokal ?trafik", ("DP_AP_Gata_Lokal", "DP_AP_Gata", "DP_AP_Vag_Aldre")),
+    Topic("industrigata", r"industri(trafik|gata)", ("DP_AP_Gata_Industri",)),
+    Topic("genomfart", r"genomfart|länsväg|infart(strafik|sväg)", ("DP_AP_Vag_Genomfart", "DP_AP_Vag_Infart")),
+    Topic("nockhöjd", r"nockhöjd", (_EG + "Hojd_HogstaHojd_Nockhojd", _EG + "Hojd_HogstaHojd_NockhojdNollplan",
+                                    _EG + "Hojd_HogstaHojd_ByggnadsverkNockhojd")),
+    Topic("totalhöjd", r"totalhöjd", (_EG + "Hojd_HogstaHojd_Totalhojd", _EG + "Hojd_HogstaHojd_TotalhojdNollplan")),
+    Topic("andel av fastighetens area", r"(byggnadsarea|byggnadsyta|bruttoarea|exploatering|utnyttjande)\w* .{0,40}(procent|%|per (fastighet|tomt)|av (fastighet|tomt))",
+          (_EG + "Utnytt_StorstaAreaProc_ByggnadsEgen", _EG + "Utnytt_StorstaAreaProc_ByggnadsAnv", _EG + "Utnytt_StorstaAreaProc_BruttoEgen",
+           _EG + "Utnytt_StorstaAreaProc_Annan"),
+          "Skilj på byggnadsarea och bruttoarea, och på procent och kvadratmeter: det står i planen vilket som gäller."),
+    Topic("bruttoarea", r"bruttoarea|bruksarea", (_EG + "Utnytt_StorstaAreaKvm_Brutto", _EG + "Utnytt_StorstaAreaKvm_Aldre",
+                                                  _EG + "Utnytt_StorstaAreaKvm_Annan")),
+    Topic("mark för komplementbyggnad", r"(endast|annan byggnad än) .{0,30}(komplementbyggn|skärmtak|förråd|carport)|än komplementbyggn",
+          (_EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark", _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark_Annan",
+           _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Annan")),
+    Topic("parkering", r"parkering(?!sändamål)", (_EG + "MarkensAnordOchVeg_ParkeringLastning_Parkering", _KM + "P2",
+                                                 _EG + "MarkensAnordOchVeg_ParkeringLastning_EjParkering", "DP_AP_Parkering")),
+    Topic("träd och växtlighet", r"\bträd|planter(as|ad)|vegetation|buskar|skogen", (_EG + "MarkensAnordOchVeg_Vegetation_Annan",
+          _EG + "MarkensAnordOchVeg_Vegetation_Aldre", "DP_AP_Eg_UtformAP_Veg_Plantering", "DP_AP_Eg_UtformAP_Veg_Aldre")),
+    Topic("dagvatten och markbeläggning", r"dagvatten|hårdgör|infiltration", (_EG + "MarkensAnordOchVeg_AnnanMark_Annan", _EG + "MarkensAnordOchVeg_AnnanMark_Aldre",
+          _EG + "MarkensAnordOchVeg_MarkensGenomslapp_Fastigh", _EG + "MarkensAnordOchVeg_MarkensGenomslapp_Annan")),
+    Topic("buller", r"buller|ljudnivå|\bdba?\b", (_EG + "Skydd_Buller_Annan", _EG + "Skydd_AnnatSkyddMotStorning_Annan")),
+    Topic("störande verksamhet", r"stör(ande|ning)", (_EG + "Skydd_AnnatSkyddMotStorning_Annan",)),
+    Topic("skydd mot olyckor", r"obrännbar|friskluft|ventilation|nödstopp", (_EG + "Skydd_Olyckor_Annan", _EG + "Skydd_Olyckor_Aldre")),
+    Topic("ändrad lovplikt", r"\b(bygg|mark|rivnings)lov", (_EG + "AndradLovplikt_Bygglov_Aldre", _EG + "AndradLovplikt_Marklov_Aldre",
+                                                           "DP_AP_Eg_AndradLovplikt_Marklov_Aldre")),
+    Topic("rivningsförbud", r"får (inte|ej) rivas|rivningsförbud", (_EG + "Rivningsforbud_Rivningsforbud_Byggnad", _EG + "SkyddKultur_Byggnad_Annan")),
+    Topic("balkong", r"balkong", (_EG + "Utform_Form_Balkong", _EG + "Utform_Form_Annan")),
+    Topic("fasad och utformning", r"fasad|byggnadskropp|indragen", (_EG + "Utform_AnnanUtform_Annan", _EG + "Utform_Form_Annan",
+                                                                    _EG + "Utforande_Fasader_Annan", _EG + "Utform_AnnanUtform_Aldre")),
+    Topic("park", r"\bpark(område)?\b|plantering|parkmark|grönområde", ("DP_AP_Park", "DP_AP_Natur", "DP_AP_Park_Aldre")),
 )
 _PATTERNS = tuple((topic, re.compile(topic.pattern)) for topic in TOPICS)
 # Det som nästan alltid finns i en plan från före 1988, med ämnenas namn
@@ -254,10 +298,21 @@ def era(year: int) -> Era:
     return next(e for e in ERAS if e.first <= year <= e.last)
 
 
+_COVERS = (("nockhöjd", "byggnadshöjd", r"byggnads-?(höjd| och)"), ("totalhöjd", "byggnadshöjd", r"byggnads-?(höjd| och)"),
+           ("andel av fastighetens area", "bebyggd del av tomten", r"$^"), ("andel av fastighetens area", "bruttoarea", r"m2|m²|kvm|kvadrat"),
+           ("andel av fastighetens area", "största yta för byggnader", r"m2|m²|kvm|kvadrat"),
+           ("bruttoarea", "våningsyta eller exploateringstal", r"våningsyta|exploatering"), ("lokalgata", "gata", r"\bgata"),
+           ("bruttoarea", "största yta för byggnader", r"byggnads(area|yta)"), ("naturmark", "park", r"\bpark"))
+
+
 def topics(text: str) -> list[Topic]:
     """De krav som formuleringen verkar innehålla. Flera betyder oftast att den ska delas i flera rader."""
     plain = " ".join(text.lower().split())
-    return [topic for topic, pattern in _PATTERNS if pattern.search(plain)]
+    found = [topic for topic, pattern in _PATTERNS if pattern.search(plain)]
+    names = {topic.name for topic in found}
+    # samma krav, igenkänt på två sätt: det som är mer precist gäller
+    covered = {less for more, less, still in _COVERS if more in names and not re.search(still, plain)}
+    return [topic for topic in found if topic.name not in covered]
 
 
 def guide(year: int) -> str:
@@ -340,9 +395,13 @@ _SPELLING = ((r"\bå\b", "på"), (r"\b(må|må ej)\b", "får"), (r"\b(icke|ej)\b
              (r"\bangiver\b", "anger"), (r"\b(kvadratmeter|kvm|m²|m2)\b", "m2"), (r"\b(fler|flera|mera)\b", "mer"))
 
 
+_LEAD = re.compile(r"^(?:\[[^\]]{1,20}\]|\([^)]{1,20}\))\s*(?:[-–:]\s*)?(?=\S)")  # "[2019-02-18] ", "(prickmark) – "
+_LABEL = re.compile(r"^(?:[A-ZÅÄÖ]{1,8}|[a-zåäö]{1,2})\d{0,2}\s*[-–:]\s+(?=\S)")  # beteckningen före texten: "B - Bostäder"
+
+
 def normalise(text: str) -> str:
-    """Formuleringen utan det som skiljer mellan planer: siffror, områdets bokstav, ålderdomlig stavning och skiljetecken."""
-    plain = " ".join(text.lower().split())
+    """Formuleringen utan det som skiljer mellan planer: siffror, beteckningen, områdets bokstav, ålderdomlig stavning och skiljetecken."""
+    plain = " ".join(_LABEL.sub("", _LEAD.sub("", text.strip())).lower().split())
     plain = re.sub(r"\bmed [a-zåäö0-9]{1,3}(?: (?:eller|och|jämte) [a-zåäö0-9]{1,3})* (?=beteckna)", "med * ", plain)
     for old, new in _SPELLING:
         plain = re.sub(old, new, plain)
