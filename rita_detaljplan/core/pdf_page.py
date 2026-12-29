@@ -15,12 +15,32 @@ from qgis.PyQt.QtGui import QImage, QTransform
 
 LONG_SIDE = 1600  # bildpunkter
 MAX_BYTES = 700_000  # appen tar emot högst ungefär 1 MB per svar, och bilden växer med en tredjedel när den kodas som text
+LARGE_SHEET = 95.0  # cm: större ark än A1 delas i fler delar
 MAX_SCALE = 20.0  # bildpunkter per punkt (1/72 tum)
 QUALITIES = (88, 78, 66, 54)
 
 
 class PdfError(Exception):
     """Pdf:en gick inte att läsa. Texten visas för användaren."""
+
+
+def tiles(width: float, height: float) -> list[tuple[int, int, int, int]]:
+    """Delarna en karta behöver läsas i, i procent av sidan. De går omlott, så att en siffra i skarven syns hel i någon av dem."""
+    long, short = (4, 3) if max(width, height) > LARGE_SHEET else (3, 2)
+    across, down = (long, short) if width >= height else (short, long)
+
+    def cut(count: int) -> list[tuple[int, int]]:
+        return [(max(0, round(100 * n / count) - 2), min(100, round(100 * (n + 1) / count) + 2)) for n in range(count)]
+    return [(left, top, right, bottom) for top, bottom in cut(down) for left, right in cut(across)]
+
+
+def around(part: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    """Delen med lite marginal, och aldrig så liten att man inte ser vad som står bredvid."""
+    def widen(low: float, high: float) -> tuple[float, float]:
+        extra = max((high - low) * 0.15, (4 - (high - low)) / 2, 0.5)
+        return max(0.0, low - extra), min(100.0, high + extra)
+    (left, right), (top, bottom) = widen(part[0], part[2]), widen(part[1], part[3])
+    return left, top, right, bottom
 
 
 def _open(path: str, page: int, dpi: float):
@@ -62,8 +82,8 @@ def _jpeg(image: QImage) -> bytes:
         image = image.scaledToWidth(max(1, int(image.width() * 0.8)))
 
 
-def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (0, 0, 100, 100), turn: int = 0) -> tuple[bytes, bool]:
-    """(delen av sidan som jpeg, om hela sidan är bredare än hög). ``part`` är vänster, överkant, höger och nederkant i procent av sidan, ``turn`` grader medurs."""
+def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (0, 0, 100, 100), turn: int = 0) -> tuple[bytes, tuple[float, float]]:
+    """(delen av sidan som jpeg, hela sidans bredd och höjd i cm). ``part`` är vänster, överkant, höger och nederkant i procent av sidan, ``turn`` grader medurs."""
     left, top, right, bottom = (value / 100 for value in part)
     size = _open(path, page, 72)
     longest = max(size.RasterXSize * (right - left), size.RasterYSize * (bottom - top), 1)
@@ -82,4 +102,4 @@ def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (
     image = QImage(raw, columns, lines, 3 * columns, QImage.Format.Format_RGB888).copy()
     if turn:
         image = image.transformed(QTransform().rotate(turn))
-    return _jpeg(image), width >= height
+    return _jpeg(image), (size.RasterXSize / 72 * 2.54, size.RasterYSize / 72 * 2.54)

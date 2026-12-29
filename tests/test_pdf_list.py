@@ -17,7 +17,7 @@ from osgeo import gdal  # noqa: E402
 from qgis.PyQt.QtCore import QMarginsF, QRectF, QSizeF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage, QPageSize, QPainter, QPdfWriter  # noqa: E402
 from rita_detaljplan.core import catalog as cat  # noqa: E402
-from rita_detaljplan.core import pdf_list, pdf_page  # noqa: E402
+from rita_detaljplan.core import pdf_list, old_plans, pdf_page  # noqa: E402
 from rita_detaljplan.core.ai_pdf_tools import OLDER_WORDS  # noqa: E402
 from rita_detaljplan.core.ai_tools import ToolError  # noqa: E402
 from rita_detaljplan.core.project import MODE_SCOPE  # noqa: E402
@@ -254,6 +254,75 @@ class SearchTests(PdfCase):
             self.assertFalse(FULL.search(old, include_interpretation=True), old)
 
 
+    def test_a_whole_sentence_from_an_older_plan_is_understood(self):
+        answer = self.run_tool("sok_bestammelse", tolkning="ja", text="Av tomt som omfattar med F betecknat område får högst en femtedel "
+                               "bebyggas.\nPå med F betecknat område får huvudbyggnad icke inrymma mer än en bostadslägenhet. I gårdsbyggnad får "
+                               "bostad icke inredas.\nDetta är ingen bestämmelse alls")
+        for kod in ("DP_KM_Eg_Utnytt_StorstaAreaProc_ByggnadsAnv", "DP_KM_Eg_LghFordelningOchStorlek_LghFordelning_Annan",
+                    "DP_KM_Eg_ByggnadersAnvandning_ByggnAnv_Annan"):
+            self.assertIn(of(kod).id, answer)
+        self.assertEqual(answer.count("flera krav"), 1)
+        self.assertIn("Detta är ingen bestämmelse alls: inga träffar", answer)
+
+
+class OldPlanTests(PdfCase):
+    def test_every_era_has_a_guide_and_there_are_no_gaps(self):
+        for before, after in zip(old_plans.ERAS, old_plans.ERAS[1:]):
+            self.assertEqual(before.last + 1, after.first)
+        self.assertIn("vind får inredas", self.run_tool("aldre_plan", ar=1955))
+        self.assertIn("vind får inte inredas", self.run_tool("aldre_plan", ar=1972))
+        self.assertNotIn("Brukar regleras", self.run_tool("aldre_plan", ar=1990))
+        with self.assertRaises(ToolError):
+            self.run_tool("aldre_plan", ar=64)
+
+    def test_every_topic_leads_to_provisions_that_can_be_chosen_today(self):
+        codes = {e.kod for e in FULL.search("", include_interpretation=True)}
+        for topic in old_plans.TOPICS:
+            self.assertEqual([c for c in topic.codes if c not in codes], [], topic.name)
+        self.assertLessEqual(set(old_plans.USUAL), {t.name for t in old_plans.TOPICS})
+
+    def test_old_wordings_are_recognised(self):
+        for text, names in (("Å med I eller II betecknat område får byggnad icke uppföras till större höjd än respektive 4,4 och 7,6 meter.",
+                             ["byggnadshöjd"]),
+                            ("Med punktprickning betecknad mark får icke bebyggas", ["mark som inte får bebyggas"]),
+                            ("Marken får inte bebyggas", ["mark som inte får bebyggas"]),
+                            ("Tomtplats får ej givas mindre areal än 2.000 kvadratmeter.", ["minsta tomtstorlek"]),
+                            ("Med F betecknat område får bebyggas endast med hus som uppföras fristående", ["fristående hus"]),
+                            ("På med n betecknat område får vind icke inredas utöver angivet våningsantal", ["inredning av vind"])):
+            self.assertEqual([t.name for t in old_plans.topics(text)][:len(names)], names, text)
+
+    def test_figures_that_are_not_in_the_text_are_noticed(self):
+        for text, values, missing in (("högst en femtedel bebyggas", ["20"], []), ("minst två tredjedelar lämnas obebyggda", ["33"], []),
+                                      ("högst två våningar", ["2"], []), ("II", ["2"], []), ("Iv", ["1"], []), ("höjd än 4,4 meter", ["4.4"], []),
+                                      ("mindre areal än 2.000 kvm", ["2000"], []), ("1 200 m2", ["1200"], []), ("1/4 av tomten", ["25"], []),
+                                      ("höjd än 7,3 meter", ["7,5"], ["7,5"]), ("siffra i romb", ["8,0"], ["8,0"])):
+            self.assertEqual(old_plans.unsupported(text, values), missing, text)
+        self.assertEqual(old_plans.figures(["Högsta byggnadshöjd är 8,0 meter", "högst 1 200 m2"]), ["8,0", "1200"])
+
+    def test_odd_heights_and_angles_are_noticed(self):
+        self.assertIn("975", old_plans.odd("Högsta byggnadshöjd i meter", ["975"]))
+        self.assertIn("33", old_plans.odd("Byggnad får uppföras till högst den höjd i meter som siffran anger", ["33"]))
+        self.assertEqual(old_plans.odd("Byggnadshöjd, siffra i romb 8,0", ["8,0"]), "")
+        self.assertEqual(old_plans.odd("Byggnadshöjd +33,5 över nollplanet", ["33,5"]), "")
+        self.assertIn("85", old_plans.odd("Tak får ges en lutning av högst 85 grader", ["85"]))
+
+    def test_the_list_says_what_looks_wrong(self):
+        self.run_tool("aldre_plan", ar=1965)
+        height = of("DP_KM_Eg_Hojd_HogstaHojd_Annan").id
+        answer = self.run_tool("bestammelser_fran_pdf", bestammelser=[
+            {"text": "Byggnad får icke uppföras till större höjd än 7,3 meter", "bestammelse": height,
+             "varden": ["Högsta byggnadshöjd är 7,5 meter"]},
+            {"text": "På med F betecknat område får huvudbyggnad icke inrymma mer än en bostadslägenhet. I gårdsbyggnad får bostad icke inredas.",
+             "bestammelse": of("DP_KM_Eg_LghFordelningOchStorlek_LghFordelning_Annan").id, "varden": ["Högst en bostadslägenhet"]},
+            {"text": "Tomtplats får ej givas mindre areal än 800 m²"}])
+        self.assertIn("Rad 1: 7,5 står inte i text", answer)
+        self.assertIn("Rad 2: texten verkar också handla om bostad i uthus", answer)
+        self.assertIn("Rad 3: kan vara minsta tomtstorlek", answer)
+        absent = next(line for line in answer.splitlines() if line.startswith("Inget i listan handlar om"))
+        self.assertIn("utfartsförbud", absent)
+        self.assertNotIn("byggnadshöjd", absent)
+
+
 class PageTests(PdfCase):
     """En pdf i A1, två sidor: röd till vänster och blå till höger, med en grön ruta i nedre högra hörnet på första sidan."""
 
@@ -285,7 +354,7 @@ class PageTests(PdfCase):
     def test_the_whole_page_and_how_to_go_on(self):
         answer = self.run_tool("visa_pdf", fil=str(self.path))
         self.assertIn("plan å.pdf, sida 1 av 2, hela sidan.", answer)
-        self.assertIn("[0, 0, 36, 52]", answer)
+        self.assertIn("[0, 0, 35, 52], [31, 0, 69, 52]", answer)
         picture = self.picture()
         self.assertAlmostEqual(picture.width(), pdf_page.LONG_SIDE, delta=3)
         self.assertEqual((self.colour(picture, 0.2, 0.5), self.colour(picture, 0.7, 0.5)), ((1, 0, 0), (0, 0, 1)))
@@ -320,16 +389,73 @@ class PageTests(PdfCase):
             self.assertIsNone(self.tools.image)
 
     def test_the_user_picks_the_file_when_no_path_is_known(self):
-        with mock.patch("rita_detaljplan.gui.file_choice.QFileDialog.getOpenFileName", return_value=(str(self.path), "")) as dialog:
+        with mock.patch("rita_detaljplan.gui.file_choice.QFileDialog.getOpenFileNames", return_value=([str(self.path)], "")) as dialog:
             self.assertIn("filruta har öppnats", self.run_tool("visa_pdf"))
             self.assertIsNone(self.tools.image)
             self.assertIn("sida 2 av 2", self.run_tool("visa_pdf", sida=2))
             self.assertEqual(dialog.call_count, 1)
             self.run_tool("visa_pdf", byt="ja")
             self.assertEqual(dialog.call_count, 2)
-        with mock.patch("rita_detaljplan.gui.file_choice.QFileDialog.getOpenFileName", return_value=("", "")):
+        with mock.patch("rita_detaljplan.gui.file_choice.QFileDialog.getOpenFileNames", return_value=([], "")):
             self.run_tool("visa_pdf", byt="ja")  # avbruten: den förra pdf:en är kvar
         self.assertIn("plan å.pdf", self.run_tool("visa_pdf"))
+
+    def test_what_has_not_been_read_is_remembered(self):
+        self.run_tool("visa_pdf", fil=str(self.path))
+        tiles = pdf_page.tiles(84, 59)
+        self.assertEqual(len(tiles), 6)
+        self.assertEqual(len(pdf_page.tiles(84, 119)), 12)  # A0 på höjden
+        answer = self.run_tool("visa_pdf", **{"del": [0, 0, 100, 60]})  # för stor del: siffrorna är fortfarande för små
+        self.assertIn(str(list(tiles[0])), answer)
+        for tile in tiles[:-1]:
+            answer = self.run_tool("visa_pdf", **{"del": list(tile)})
+        self.assertIn(f"tomt papper: {list(tiles[-1])}.", answer)
+        said = self.run_tool("bestammelser_fran_pdf", bestammelser=[{"text": "Marken får inte bebyggas"}])
+        self.assertIn(f"plan å.pdf, sida 1: inte läst förstorat i {list(tiles[-1])}", said)
+        self.assertIn("sida 2 är inte visad", said)
+        self.assertIn("Hela sidan är nu läst", self.run_tool("visa_pdf", **{"del": list(tiles[-1])}))
+
+    def test_the_user_sees_where_each_row_is_and_the_figures_are_read_twice(self):
+        height = of("DP_KM_Eg_Hojd_HogstaHojd_Annan").id
+        with self.assertRaisesRegex(ToolError, "läst med visa_pdf"):
+            self.run_tool("bestammelser_fran_pdf", bestammelser=[{"text": "x", "sida": 1, "del": [90, 90, 95, 95]}])
+        self.run_tool("visa_pdf", fil=str(self.path))
+        for wrong in ({"sida": 1}, {"sida": 9, "del": [90, 90, 95, 95]}, {"sida": 1, "del": [95, 90, 90, 95]}, {"sida": 1, "del": [1, 2, 3]}):
+            with self.assertRaises(ToolError):
+                self.run_tool("bestammelser_fran_pdf", bestammelser=[{"text": "x", **wrong}])
+        rows = [{"text": f"Byggnadshöjd, siffra i romb {n}", "bestammelse": height, "varden": [f"Högsta byggnadshöjd är {n} meter"],
+                 "sida": 1, "del": [92, 92, 96, 96]} for n in ("8,0", "4,0")]
+        answer = self.run_tool("bestammelser_fran_pdf", bestammelser=[*rows, {"text": "Marken får inte bebyggas"}])
+        self.assertIn("Rad 3: ange sida och del", answer)
+        self.assertIn("Anropa las_siffror_igen", answer)
+        shown = self.run_tool("las_siffror_igen")
+        self.assertIn("Rad 1, 2 kvar", shown)
+        self.assertNotIn("8,0", shown)
+        self.assertEqual(self.colour(self.picture(), 0.5, 0.5), (0, 1, 0))
+        self.assertIn("Rad 2, 1 kvar", self.run_tool("las_siffror_igen", nummer=1, siffror=["8.0"]))
+        self.assertIn("läsningarna skiljer sig", self.run_tool("las_siffror_igen", nummer=2, siffror=["9,0"]))
+        first, second, third = self.controller.pdf_list.items(FULL)
+        self.assertEqual((first.outcome, second.outcome, second.chosen), (pdf_list.FREE, pdf_list.CHECK, False))
+        self.assertIn("4,0 och 9,0", second.note)
+        window = pdf_list_window.PdfListWindow(self.controller, lambda: FULL)
+        self.addCleanup(window.deleteLater)
+        window.reload()
+        window.show()
+        window.table.selectRow(0)
+        self.assertTrue(window.clip.isVisible())
+        self.assertFalse(window.clip.pixmap().isNull())
+        window.table.selectRow(2)
+        self.assertFalse(window.clip.isVisible())
+
+    def test_the_map_and_its_provisions_can_be_picked_together(self):
+        other = self.path.with_name("bestämmelser.pdf")
+        other.write_bytes(self.path.read_bytes())
+        with mock.patch("rita_detaljplan.gui.file_choice.QFileDialog.getOpenFileNames", return_value=([str(self.path), str(other)], "")):
+            self.run_tool("visa_pdf")
+        self.assertIn("Användaren har också valt bestämmelser.pdf", self.run_tool("visa_pdf"))
+        self.assertIn("bestämmelser.pdf är vald men inte läst",
+                      self.run_tool("bestammelser_fran_pdf", bestammelser=[{"text": "Marken får inte bebyggas"}]))
+        self.assertIn("bestämmelser.pdf, sida 1 av 2", self.run_tool("visa_pdf", fil="bestämmelser.pdf"))
 
     def test_gdal_keeps_its_own_way_of_reporting_errors(self):
         before = gdal.GetUseExceptions()

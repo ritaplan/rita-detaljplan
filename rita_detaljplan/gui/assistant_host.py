@@ -66,10 +66,10 @@ class AssistantHost:
     def show_pdf_list(self) -> None:
         self._toolbar.open_pdf_list()
 
-    def choose_pdf(self, picked: Callable[[str], None]) -> None:
-        path, _ = file_choice.FileDialog.getOpenFileName(self._toolbar.iface.mainWindow(), "Välj pdf:en som AI-assistenten ska läsa", "",
-                                                         "PDF (*.pdf)")
-        picked(path)
+    def choose_pdf(self, picked: Callable[[list[str]], None]) -> None:
+        paths, _ = file_choice.FileDialog.getOpenFileNames(self._toolbar.iface.mainWindow(), "Välj pdf:erna som AI-assistenten ska läsa",
+                                                           "", "PDF (*.pdf)")
+        picked(paths)
 
     def window_text(self, title: str = "", rows_of: str = "", first: int = 1, strict: bool = False) -> str:
         """Det öppna fönstret som text. ``strict``: det är ett fel om inget är öppet."""

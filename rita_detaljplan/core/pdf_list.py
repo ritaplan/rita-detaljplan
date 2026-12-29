@@ -41,6 +41,8 @@ class Item:
     chosen: bool = True
     saved: bool = False  # redan importerad
     index: Optional[int] = None  # siffran den fick när den importerades
+    place: Optional[tuple] = None  # var den står: (sökväg, sida, (vänster, överkant, höger, nederkant) i procent)
+    read_again: bool = False  # siffrorna har lästs en andra gång
 
     def problems(self) -> list[str]:
         """Varför raden inte går att importera; tomt om den går."""

@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QEvent, QSignalBlocker, Qt, QTimer
+from qgis.PyQt.QtGui import QPixmap
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QCheckBox, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QPushButton,
                                  QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from ..controller import PlanController
 from ..core import catalog as cat
+from ..core import pdf_page
 from ..core.pdf_list import CHECK, FOUND, FREE, UNTRANSLATED, Item
 from . import theme
 from .bestammelse_dialog import BestammelseDialog
@@ -46,6 +48,51 @@ class RowDelegate(QStyledItemDelegate):
         option.state &= ~QStyle.StateFlag.State_HasFocus
 
 
+class Clip(QLabel):
+    """Biten av pdf:en där den markerade raden står. Den ritas när raden markeras."""
+    HEIGHT = 170
+
+    def __init__(self):
+        super().__init__()
+        self._pictures: dict[tuple, QPixmap] = {}
+        self.setAccessibleName("Utklipp ur pdf:en")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setMinimumWidth(1)  # bilden skalas till fönstret, inte tvärtom
+        self.setFixedHeight(self.HEIGHT)
+        self.setFrameShape(QLabel.Shape.StyledPanel)
+        self.hide()
+
+    def show_place(self, place: Optional[tuple]) -> None:
+        self.setVisible(place is not None)
+        if place is None:
+            return
+        if place not in self._pictures:
+            path, page, part = place
+            picture = QPixmap()
+            try:
+                picture.loadFromData(pdf_page.render(path, page, pdf_page.around(part))[0])
+            except pdf_page.PdfError as exc:
+                self.setText(str(exc))
+                return
+            self._pictures[place] = picture
+        self._place = place
+        self._scale()
+        self.setToolTip(f"Sida {place[1]} i pdf:en")
+
+    def _scale(self) -> None:
+        picture = self._pictures[self._place]
+        ratio = self.devicePixelRatioF()
+        scaled = picture.scaled(self.contentsRect().size() * ratio, Qt.AspectRatioMode.KeepAspectRatio,
+                                Qt.TransformationMode.SmoothTransformation)
+        scaled.setDevicePixelRatio(ratio)
+        self.setPixmap(scaled)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        super().resizeEvent(event)
+        if not self.pixmap().isNull():
+            self._scale()
+
+
 class PdfListWindow(DialogWindow):
     def __init__(self, controller: PlanController, catalog_provider: Callable[[], cat.Catalog], parent=None):
         super().__init__(parent)
@@ -76,6 +123,7 @@ class PdfListWindow(DialogWindow):
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.table.viewport().installEventFilter(self)
+        self.clip = Clip()
         self.months = QCheckBox()
         self.problem = plain(QLabel())
         self.problem.setWordWrap(True)
@@ -93,6 +141,7 @@ class PdfListWindow(DialogWindow):
         layout.addWidget(self.heading)
         layout.addWidget(help_text)
         layout.addWidget(self.table, 1)
+        layout.addWidget(self.clip)
         layout.addWidget(self.months)
         layout.addWidget(self.problem)
         layout.addLayout(bottom)
@@ -187,6 +236,8 @@ class PdfListWindow(DialogWindow):
             self._refresh_buttons()
 
     def _refresh_buttons(self) -> None:
+        place = self.table.currentRow()
+        self.clip.show_place(self._items[place].place if 0 <= place < len(self._items) and self.table.selectedItems() else None)
         self.btn_edit.setEnabled(0 <= self.table.currentRow() < len(self._items) and bool(self.table.selectedItems()))
         count = sum(item.chosen and not item.problems() for item in self._items)
         new = any(not item.saved for item in self._items)

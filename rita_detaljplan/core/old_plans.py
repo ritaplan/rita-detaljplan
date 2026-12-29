@@ -1,0 +1,315 @@
+"""Hur planbestämmelser såg ut, var de stod och hur de formulerades under olika tider, för AI-assistentens läsning av pdf:er.
+
+Epokerna bygger på de statliga anvisningarna: Byggnadsstyrelsens publikation 1950:2, Planverkets publikation 37 (1970), Planverkets
+detaljplaneanvisningar (1976) och Boverkets Boken om detaljplan (1996 och 2002), alla på boverket.se under Äldre regler om planering.
+Ämnena bygger på formuleringar ur 102 planer från före 1988 i NGP, där kommunerna själva har angett både den ursprungliga
+formuleringen och vilken post i planbestämmelsekatalogen de valde. Kommuner följde inte alltid anvisningarna: planens egen
+teckenförklaring och egna bestämmelser går alltid före."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Iterable
+
+_KM = "DP_KM_"
+_EG = "DP_KM_Eg_"
+
+
+@dataclass(frozen=True)
+class Era:
+    first: int
+    last: int
+    name: str
+    where: str
+    signs: str
+    words: str
+    traps: str
+
+
+@dataclass(frozen=True)
+class Topic:
+    """Ett slags krav i en äldre plan: hur det känns igen och vilka poster i katalogen kommunerna har valt för det."""
+    name: str
+    pattern: str
+    codes: tuple[str, ...]
+    hint: str = ""
+
+
+_ORDER_BL = ("§ 1 användning, § 2 mark som inte får bebyggas, § 3 ledningar och allmän trafik, sedan byggnadssätt, tomtstorlek, "
+             "byggnads läge, bebyggd del av tomt och antal byggnader, våningsantal, byggnadshöjd, taklutning, antal lägenheter och "
+             "sist utfart och stängsel. Paragrafnumren skiljer sig mellan planer.")
+_SHARED_SIGNS = ("prickar: får inte bebyggas. Kryss: bara uthus, garage och liknande. Prickar och kryss: uthus bara undantagsvis. "
+                 "Ringar: får överbyggas eller underbyggas. Romersk siffra: högsta antal våningar. Siffra i romb: byggnadshöjd i meter, med + "
+                 "höjd över nollplanet. Siffra i triangel: största taklutning i grader. +siffra vid gata: gatuhöjd. Siffra i cirkel: annan "
+                 "markhöjd. u: underjordiska ledningar. x: allmän gångtrafik. z: allmän gatutrafik. ")
+_OLD_LETTERS = ("A allmänt ändamål, B bostäder, H handel, J industri, Jm småindustri, G garage, C samlingslokaler, K begravningsplats, "
+                "E säkerhetsområde (Es transformator, El högspänning), T trafik (Ta gata, Tp parkering, Tj järnväg, Th hamn), R fritid och "
+                "idrott, V vatten, U upplag. Tillägg: F fristående hus, S sammanbyggda hus (Sr radhus, Sk kedjehus), Ö öppet "
+                "byggnadssätt, fristående eller två och två. BF är alltså två krav: bostäder och fristående hus.")
+_TRAP_LETTERS = ("Bokstäverna betyder inte samma sak som i dag: K är inte kontor, S inte skola, F inte flyg, V inte hamn och E inte "
+                 "alltid teknisk anläggning.")
+_TRAP_BS = ("39 § byggnadsstadgan om avstånd till tomtgräns gällde om planen inte sa annat, och står därför oftast inte i planen: "
+            "nämn det för användaren men hitta inte på en rad.")
+
+ERAS = (
+    Era(1800, 1949, "Före 1950: stadsplanelagarna 1907 och 1931 och första åren med byggnadslagen",
+        "Kartan är ofta handritad och har få tecken. Bestämmelserna står i en egen maskinskriven handling, i paragrafer och moment, "
+        "ibland i slutet av beskrivningen eller i länsstyrelsens beslut. Avstyckningsplaner har ofta nästan inga bestämmelser.",
+        "Ingen gemensam standard: läs kartans egen teckenförklaring. Vanligt är svarta prickar (får inte bebyggas), svarta kryss (uthus) och "
+        "bokstäver med planens egen betydelse, till exempel M för affärer.",
+        "\"må icke\", \"skall\", \"Å med B betecknat område får byggnad endast uppföras för bostadsändamål\", \"boningshus\", \"gårdsbyggnad\", "
+        "mått med bokstäver och siffror, bråkdelar som \"en fjärdedel av tomtens areal\", höjd ibland till taknocken.",
+        "Ett moment innehåller ofta flera krav och ett undantag som byggnadsnämnden får medge. En eller två höjder kan gälla för huvudbyggnad och "
+        "uthus var för sig."),
+    Era(1950, 1969, "1950 till 1969: Byggnadsstyrelsens anvisningar 1950:2",
+        "Stadsplane- eller byggnadsplanebestämmelserna är en egen handling som hör till kartan. Kartan har bara beteckningar och en "
+        "teckenförklaring med korta namn. Ordningen är oftast " + _ORDER_BL,
+        _SHARED_SIGNS + "v efter våningssiffran (Iv, IIv): vind får inredas utöver våningarna. " + _OLD_LETTERS,
+        "\"Med B betecknat område får användas endast för bostadsändamål\", \"Med punktprickning betecknad mark får icke bebyggas\", \"Å med I eller "
+        "II betecknat område får byggnad icke uppföras till större höjd än respektive 4,4 och 7,6 meter\", \"tomtplats får icke givas mindre "
+        "areal än\", \"må dock medgivas\".",
+        _TRAP_LETTERS + " Höjder står ofta bara i texten, kopplade till våningssiffran, och inte på kartan. " + _TRAP_BS),
+    Era(1970, 1976, "1970 till 1976: Planverkets publikation 37",
+        "Bestämmelserna är en egen handling. Ordningen är oftast " + _ORDER_BL,
+        _SHARED_SIGNS + "n: vind får inte inredas utöver våningarna (tidigare angavs i stället v där den fick inredas). Siffra i rektangel: "
+        "största byggnadsyta i kvadratmeter, ibland våningsyta. Ofyllda cirklar längs en gräns: utfartsförbud. Fyllda cirklar: utfartsförbud "
+        "och stängsel. " + _OLD_LETTERS,
+        "\"Å\" och \"må\" byts mot \"På\" och \"får\". \"På med siffra i romb betecknat område får byggnad uppföras till högst den höjd i meter som "
+        "siffran anger\", \"Av tomt som omfattar med F betecknat område får högst en femtedel bebyggas\", \"Utfart må icke anordnas över "
+        "områdesgräns som jämväl betecknats med ofyllda cirklar\".",
+        _TRAP_LETTERS + " " + _TRAP_BS),
+    Era(1977, 1987, "1977 till juni 1987: Planverkets detaljplaneanvisningar 1976",
+        "Bestämmelserna är oftast en egen handling, men kortformen kan stå till höger på kartan. Ordningen är oftast § 1 användning, § 2 "
+        "mark som inte får bebyggas, § 3 allmän trafik och ledningar, § 4 gemensamma anordningar, sedan markhöjd, byggnadssätt, läge, "
+        "exploatering, utformning (våningar, höjd, vind, tak) och sist utfartsförbud.",
+        _SHARED_SIGNS + "n: vind får inte inredas utöver våningarna. Siffra i rektangel: största byggnadsyta i kvadratmeter. e med siffra: "
+        "exploateringstal eller våningsyta, läs bestämmelsen. g med tillägg: gemensam anordning. Q eller q: kulturhistoriskt värde. Ofyllda "
+        "cirklar längs en gräns: utfartsförbud. Fyllda cirklar: utfartsförbud och stängsel. " + _OLD_LETTERS,
+        "\"På med romersk siffra betecknat område får byggnad uppföras med högst det antal våningar som siffran anger\", \"Huvudbyggnad får icke "
+        "inrymma mer än en bostadslägenhet\", \"Utfart får icke anordnas över områdesgräns som även betecknats med ofyllda cirklar\".",
+        _TRAP_LETTERS + " Sluttningsvåning kan vara tillåten utöver våningsantalet. " + _TRAP_BS),
+    Era(1988, 1995, "Juli 1987 till 1995: plan- och bygglagens första år",
+        "Bestämmelserna står oftast på plankartan, till höger, med rubriker i stället för paragrafer. Övergångsplaner från 1987 till 1989 kan "
+        "följa den äldre formen. Beskrivning och genomförandebeskrivning är egna handlingar och är inte bestämmelser.",
+        "Stor bokstav för användning (B bostäder, H handel, K kontor, J industri, S skola, C centrum, E tekniska anläggningar), versala ord för "
+        "allmän plats (LOKALGATA, PARK, NATUR), liten bokstav med index för egenskaper. Prickar och kryss som förut. Siffra i romb: byggnadshöjd. "
+        "e: utnyttjandegrad. Romersk siffra: våningar. Cirklar längs en gräns: utfart får inte anordnas.",
+        "\"Marken får inte bebyggas\", \"Marken får endast bebyggas med uthus och garage\", \"Marken skall vara tillgänglig för allmänna underjordiska "
+        "ledningar\", \"Högsta byggnadshöjd i meter\", \"Lokaltrafik\", \"Naturområde\".",
+        "Siffran i romben eller efter e står bara på kartan. Genomförandetid, huvudmannaskap och ändrad lovplikt står under Administrativa "
+        "bestämmelser."),
+    Era(1996, 2014, "1996 till 2014: Boken om detaljplan",
+        "Bestämmelserna står på plankartan, oftast till höger, under rubrikerna Användning av mark och vatten, Utformning av allmän plats, "
+        "Utnyttjandegrad, Begränsning av markens bebyggande, Markens anordnande, Placering, utformning, utförande, Störningsskydd och "
+        "Administrativa bestämmelser.",
+        "Som 1987 till 1995. Små bokstäver: e utnyttjandegrad, d fastighetsstorlek, n mark och vegetation, p placering, v utformning och omfattning, "
+        "f utseende, b byggnadsteknik, k varsamhet, q skydd, m störningsskydd, g gemensamhetsanläggning, u ledningar, x gång- och "
+        "cykeltrafik, z körtrafik, a administrativa.",
+        "\"Största byggnadsarea i procent av fastighetsarea\", \"Körbar utfart får inte anordnas\", \"Endast källarlösa hus\".",
+        "v och n har bytt betydelse: v är utformning och n är mark och vegetation, inte vind. En bokstav utan index och en med index kan båda "
+        "finnas."),
+    Era(2015, 9999, "Från 2015: Boverkets allmänna råd och föreskrifter",
+        "Bestämmelserna står på plankartan under katalogens rubriker.",
+        "Beteckningar enligt planbestämmelsekatalogen.", "Nästan samma formuleringar som i katalogen.",
+        "Sök med planens egna ord."),
+)
+
+# Det som en äldre plan brukar reglera. Listan är till för att AI:n ska märka vad som saknas, inte för att fylla på.
+CHECKLIST = ("användning för varje bokstav, allmän plats (gata, väg, park), prickar och kryss, ledningar (u), byggnadssätt (F, S, Ö), "
+             "minsta tomtstorlek, avstånd till tomtgräns, bebyggd del av tomt eller största yta, antal byggnader, antal lägenheter, bostad i "
+             "uthus, våningar, vind, höjd för huvudbyggnad och för uthus, taklutning, gatuhöjder, utfartsförbud och stängsel")
+
+_OLD = "_Aldre"
+TOPICS = (
+    Topic("mark som inte får bebyggas", r"(prick\w*|mark(en)?|område)\b.{0,90}\b(icke|ej|inte) (får )?bebygg|(ytpunkt|kvartersdel)\w*.{0,90}(icke|ej|inte) uppför|"
+          r"(icke|ej|inte) får bebyggas",
+          (_EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_Prickmark",
+           _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_EjByggnadsverkPrickmark",
+           _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_EjByggnadsverkPrickmark_Annan",
+           _EG + "BegransningAvMarkensUtnyttjande_EjByggnadsverk_Aldre")),
+    Topic("mark för bara uthus", r"kors\w*prick|svarta kryss|korsmark|endast (bebyggas )?med .{0,20}uthus|mark för .{0,10}(uthus|gårdsbyggn)",
+          (_EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark",
+           _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark_Annan",
+           _EG + "BegransningAvMarkensUtnyttjande_TypByggnadsverk_Aldre")),
+    Topic("mark som får byggas under eller över", r"ringprick|under- ?byggas|underbyggas|överbyggd|överbyggas med gård",
+          (_EG + "BegransningAvMarkensUtnyttjande_ByggnadsverkUnderMark_Ringmark",
+           _EG + "BegransningAvMarkensUtnyttjande_ByggnadsverkUnderMark_Ringmark_Annan")),
+    Topic("underjordiska ledningar", r"underjordiska .{0,20}ledning|ledningsområde",
+          (_EG + "Markreservat_UnderjordiskLedning_Underjordisk", _EG + "Markreservat_UnderjordiskLedning_Annan")),
+    Topic("luftledning", r"högspänning|luftledning|starkström", (_EG + "Markreservat_Luftledning_Luftledning",
+                                                                _EG + "Markreservat_Luftledning_Annan", _KM + "E2_Annan")),
+    Topic("allmän gång- eller gatutrafik över kvartersmark", r"tillgänglig\w* för (allmän )?(gång|gatu|kör|väg)?-?.{0,20}trafik",
+          (_EG + "Markreservat_GC_GC", _EG + "Markreservat_GC_Annan", _EG + "Markreservat_Kortrafik_Kortrafik")),
+    Topic("gemensam anläggning", r"gemensam(ma|t)? (förbindelse|lek|anordn|anlägg|anlagd|parkering|led)|gemensamhetsanl",
+          (_EG + "MarkreservatGemensam_Gemensam_Gemensam", _EG + "MarkreservatGemensam_Gemensam_Annan")),
+    Topic("stängsel", r"stängsel", (_EG + "StangselUtfart_Stangsel_Stangsel", _EG + "StangselUtfart_Stangsel_Aldre"),
+          "Fyllda cirklar är ofta både stängsel och utfartsförbud: två rader."),
+    Topic("utfartsförbud", r"utfart(?!sväg)", (_EG + "StangselUtfart_Utfart_UtfartForbud", _EG + "StangselUtfart_Utfart_EjUtfart",
+                                               _EG + "StangselUtfart_Utfart_Aldre")),
+    Topic("minsta tomtstorlek", r"(givas|ges|tomt\w*|areal) .{0,60}(mindre|understiga|minsta).{0,30}\d|minsta tomt|mindre areal än",
+          (_EG + "Fastighetsstorlek_Minsta_Minsta", _EG + "Fastighetsstorlek_Minsta_Aldre")),
+    Topic("bebyggd del av tomten", r"(femtedel|fjärdedel|tredjedel\w*|åttondel|sjättedel|tiondel|tjugondel|\d ?%|procent|\d/\d).{0,60}(bebygg|areal|"
+          r"obebygg|utnyttj)|(bebygg|areal|obebygg|andel).{0,50}(femtedel|fjärdedel|tredjedel|åttondel|sjättedel|\d ?%|procent|\d/\d)",
+          (_EG + "Utnytt_StorstaAreaProc_ByggnadsAnv", _EG + "Utnytt_StorstaAreaProc_ByggnadsEgen", _EG + "Utnytt_StorstaAreaProc_Annan"),
+          "Räkna om bråkdelen till procent: en femtedel är 20. \"Minst två tredjedelar obebyggda\" blir högst en tredjedel bebyggd."),
+    Topic("våningsyta eller exploateringstal", r"våningsyta|exploateringstal|bruttoarea|exploateringsgrad",
+          (_EG + "Utnytt_StorstaAreaKvm_Brutto", _EG + "Utnytt_StorstaAreaProc_BruttoAnv", _EG + "Utnytt_AreaPerByggnad_Annan",
+           _EG + "Utnytt_AnnanUtnytt_Aldre")),
+    Topic("största yta för byggnader", r"(uppta|yta|areal|byggnadsarea).{0,80}(större|högst|av).{0,50}\d|(större|högsta?) .{0,30}(yta|areal|byggnadsarea)|"
+          r"byggnadsyta",
+          (_EG + "Utnytt_AreaPerByggnad_StorstaByggnadsKvm", _EG + "Utnytt_StorstaAreaKvm_ByggnadsareaFastigh",
+           _EG + "Utnytt_StorstaAreaKvm_Byggnadsarea", _EG + "Utnytt_AreaPerByggnad_Annan", _EG + "Utnytt_StorstaAreaKvm_Annan"),
+          "Per typ av byggnad (huvudbyggnad, uthus) eller sammanlagt per fastighet: en rad för varje."),
+    Topic("antal byggnader", r"(endast|högst|blott) (en|ett|två|1|2) (fristående )?(huvudbyggn|uthus)|en huvudbyggnad|endast uppföras huvudbyggn|"
+          r"antal huvudbyggn|flera (tomt|fastighet)|högst .{0,12}(fastigheter|tomter)",
+          (_EG + "Utnytt_AnnanUtnytt_Annan", _EG + "Utnytt_AnnanUtnytt_Aldre")),
+    Topic("antal lägenheter", r"lägenhet|ett kök|två kök", (_EG + "LghFordelningOchStorlek_LghFordelning_Annan",
+                                                          _EG + "LghFordelningOchStorlek_LghFordelning_Aldre")),
+    Topic("bostad i uthus", r"(uthus|gårdsbyggnad|garage).{0,60}(bostad|bostäder|boningsrum|sommarrum|gästrum)|(sommarrum|gästrum).{0,40}(uthus|gårdsb)",
+          (_EG + "ByggnadersAnvandning_ByggnAnv_Annan", _EG + "ByggnadersAnvandning_ByggnAnv_EjAnvandning",
+           _EG + "ByggnadersAnvandning_ByggnAnv_Aldre")),
+    Topic("inredning av vind", r"\bvind(en|s\w*)?\b(?!skydd)", (_EG + "ByggnadersAnvandning_ByggnAnv_Annan",
+                                                       _EG + "ByggnadersAnvandning_ByggnAnv_EjAnvandning",
+                                                       _EG + "ByggnadersAnvandning_ByggnAnv_DelarEndast",
+                                                       _EG + "ByggnadersAnvandning_ByggnAnv_Aldre")),
+    Topic("källare och sluttningsvåning", r"källar|sou?t{1,2}er+[aä]ng|sluttningsv", (_EG + "Utforande_Grundlagg_Annan", _EG + "Utforande_Grundlagg_EjKallare",
+                                                                 _EG + "Utforande_Grundlagg_Grundlagg", _EG + "Utform_AnnanUtform_Annan")),
+    Topic("antal våningar", r"antal våning|våningsantal(?! (får )?(vind|suter|källare))|\b(en|två|tre|fyra|flera?|\d) (och (en|två|tre|fyra) )?våning",
+          (_EG + "Hojd_HogstaHojd_HogstaVan_Aldre", _EG + "Hojd_ExaktHojd_ExaktVan_Aldre"), "Romersk siffra på kartan: en rad för varje olika siffra."),
+    Topic("byggnadshöjd", r"byggnadshöjd|(större|mindre|högst\w*|medel\w*) .{0,20}höjd|höjd (av|i meter|än)|höjd.{0,20}taknock|siffra i romb|husets höjd",
+          (_EG + "Hojd_HogstaHojd_Annan", _EG + "Hojd_HogstaHojd_Aldre"),
+          "Byggnadshöjd finns inte bland dagens fasta poster. Skriv \"Högsta byggnadshöjd är … meter\" som fritext och gör aldrig om den till nock- eller "
+          "totalhöjd. Huvudbyggnad och uthus, eller I och II, har ofta olika höjd: en rad för varje."),
+    Topic("taklutning", r"\btak\w* .{0,40}lutning|taklutning|takvinkel|triangel",
+          (_EG + "Takvinkel_Storsta_Storsta", _EG + "Takvinkel_Storsta_Byggnad", _EG + "Takvinkel_Storsta_Annan")),
+    Topic("avstånd och läge", r"närmare .{0,20}gräns|avstånd|meter från|§ (i )?(den äldre )?(byggnadsstadg|bs)|byggnads läge|byggnaders placering|fönster|"
+          r"förgård|minst .{0,20} från",
+          (_EG + "Plac_Byggnadsverk_Fastgrans", _EG + "Plac_Byggnadsverk_ByggnadPlac", _EG + "Plac_Byggnadsverk_Annan", _EG + "Plac_AnnanPlac_Annan",
+           _EG + "Plac_Byggnadsverk_Aldre")),
+    Topic("byggnad i tomtgräns", r"(i|vid) .{0,20}gräns(en)? mot grann|i .{0,20}gemensam tomtgräns",
+          (_EG + "Plac_Byggnadsverk_ByggnadPlac", _EG + "Plac_AnnanPlac_Annan", _EG + "Plac_Byggnadsverk_Aldre", _EG + "Plac_AnnanPlac_Aldre")),
+    Topic("fristående eller parvis kopplade hus", r"två och två|två med varandra|parhus|öppet byggnadssätt",
+          (_EG + "Utform_EnOchTva_Annan", _EG + "Utform_EnOchTva_Parhus")),
+    Topic("fristående hus", r"fristående\b(?! (uthus|gårds|garage))|friliggande",
+          (_EG + "Utform_EnOchTva_Friliggande", _EG + "Utform_Flerbostad_Friliggande")),
+    Topic("sammanbyggda hus", r"radhus|kedjehus|sammanbygg|slutet byggnadssätt",
+          (_EG + "Utform_EnOchTva_Radhus", _EG + "Utform_EnOchTva_Kedjehus", _EG + "Utform_AnnanUtform_Annan")),
+    Topic("planterat skydd", r"planterat skydd|skyddsområde|skyddsbälte", (_EG + "MarkensAnordOchVeg_Vegetation_Annan",)),
+    Topic("brand och byggnadsmaterial", r"brandmur|brandsäker|ytterväggar", (_EG + "Utforande_AnnatUtforande_Annan",)),
+    Topic("kulturhistoriskt värde", r"kulturhistorisk|kulturreservat", (_EG + "SkyddKultur_Bebyggelseomr_Annan", _EG + "Varsam_Varsam_Annan")),
+    Topic("gatans eller markens höjd", r"gatuhöjd|väghöjd|markhöjd|höjdsystem|\bi shl\b",
+          (_EG.replace("KM", "AP") + "UtformAP_Mark_Plushojd", _EG + "MarkensAnordOchVeg_Markforhallanden_MarkhojdNollplan"),
+          "En rad för varje olika siffra. Understruken eller gällande höjd ska behållas, höjd inom parentes utgår."),
+    Topic("enskilt huvudmannaskap", r"huvudmannaskap\w* .{0,40}enskilt|enskilt huvudmannaskap|(inte|ej|icke) (är )?huvudman",
+          ("DP_AP_Eg_Huvudman_EnskiltHuvudm_Enskilt",)),
+    Topic("bostäder", r"bostads?-?( ?ändamål|,| ?och|-)|bostäder", (_KM + "B2", _KM + "B2_Annan")),
+    Topic("handel", r"handel(?!strädg)|affärs", (_KM + "H2", _KM + "H2_Aldre")),
+    Topic("småindustri och hantverk", r"småindustri|hantverk", (_KM + "Z2_Annan", _KM + "Z2_Aldre", _KM + "Z2", _KM + "J2_Annan")),
+    Topic("industri", r"(?<!små)industri", (_KM + "J2", _KM + "J2_Annan", _KM + "Z2_Annan")),
+    Topic("allmänt ändamål", r"allmänt? (ändamål|område)", (_KM + "Y2_Annan", _KM + "Y2_Aldre")),
+    Topic("samlingslokaler", r"samling|föreningslokal|\bcentrum", (_KM + "C2", _KM + "C2_Annan")),
+    Topic("garage och parkering", r"garageändamål|bilparkering|parkeringsändamål|fordonsparkering|^parkering",
+          (_KM + "P2", _KM + "P2_Annan", "DP_AP_Eg_UtformAP_Fordon_Parkering")),
+    Topic("järnväg", r"järnväg", (_KM + "T2_Jarnvag", _KM + "T2_Annan")),
+    Topic("idrott och fritid", r"idrott|fritidsändamål|rekreation", (_KM + "R2_Idrott", _KM + "R2_Annan", _KM + "N2_Annan")),
+    Topic("transformator", r"transformator", (_KM + "E2_Transformator",)),
+    Topic("hamn", r"\bhamn|småbåt|båthus", (_KM + "V2", _KM + "V2_Smabat", _KM + "V2_Annan")),
+    Topic("skola och förskola", r"skol(a|verk|änd)|barndag|barnstuga|daghem|lekskola", (_KM + "S2", _KM + "S2_Forskola", _KM + "S2_Annan")),
+    Topic("hotell", r"hotell|pensionat", (_KM + "O2_Hotell", _KM + "O2")),
+    Topic("kontor", r"kontor", (_KM + "K2",)),
+    Topic("upplag", r"upplags?(ändamål|område|plats)", (_KM + "J2_Upplag", _KM + "J2_Lager")),
+    Topic("begravningsplats", r"begravning|kyrkogård", (_KM + "M2",)),
+    Topic("vattenområde", r"vattenområde", ("DP_VO_W2", "DP_VO_W2_Annan")),
+    Topic("gata", r"\bgata|^gatu?mark|lokaltrafik|gatutrafik", ("DP_AP_Gata", "DP_AP_Gata_Lokal", "DP_AP_Gata_Aldre")),
+    Topic("torg", r"\btorg", ("DP_AP_Torg",)),
+    Topic("väg", r"vägmark|allmän plats,? väg|^väg", ("DP_AP_Vag", "DP_AP_Vag_Aldre", "DP_AP_Gata")),
+    Topic("park", r"\bpark\b|plantering|parkmark|grönområde", ("DP_AP_Park", "DP_AP_Natur", "DP_AP_Park_Aldre")),
+)
+_PATTERNS = tuple((topic, re.compile(topic.pattern)) for topic in TOPICS)
+# Det som nästan alltid finns i en plan från före 1988, med ämnenas namn
+USUAL = ("mark som inte får bebyggas", "antal våningar", "byggnadshöjd", "inredning av vind", "bebyggd del av tomten", "största yta för byggnader",
+         "antal byggnader", "antal lägenheter", "bostad i uthus", "underjordiska ledningar", "taklutning", "gatans eller markens höjd", "utfartsförbud")
+SENTENCE = 4  # så många ord är en formulering ur en plan, inte ett sökord
+
+
+def era(year: int) -> Era:
+    return next(e for e in ERAS if e.first <= year <= e.last)
+
+
+def topics(text: str) -> list[Topic]:
+    """De krav som formuleringen verkar innehålla. Flera betyder oftast att den ska delas i flera rader."""
+    plain = " ".join(text.lower().split())
+    return [topic for topic, pattern in _PATTERNS if pattern.search(plain)]
+
+
+def guide(year: int) -> str:
+    """Det AI:n behöver veta för att läsa en plan från det året."""
+    e = era(year)
+    lines = [e.name, f"Var: {e.where}", f"Tecken på kartan: {e.signs}", f"Så formulerades de: {e.words}", f"Se upp: {e.traps}"]
+    if year < 1988:
+        lines.append(f"Brukar regleras (kontrollera att inget är missat, men lägg inte till något som inte står i planen): {CHECKLIST}.")
+    lines.append("Beteckningar som finns på kartan men inte i teckenförklaringen, eller tvärtom, tyder på att något är missat eller fel "
+                 "läst. Ta inte med det som är markerat att utgå, som inte är avsett att fastställas eller som bara är illustration. I en "
+                 "ändringsplan gäller både det nya och det som inte har ändrats.")
+    lines.append("Det här är vad som var vanligt. Planens egen teckenförklaring och bestämmelser går alltid före.")
+    return "\n".join(lines)
+
+
+_WORDS = {"en": 1, "ett": 1, "två": 2, "tre": 3, "fyra": 4, "fem": 5, "sex": 6, "sju": 7, "åtta": 8, "nio": 9, "tio": 10}
+_PARTS = {"hälften": 2, "tredjedel": 3, "fjärdedel": 4, "femtedel": 5, "sjättedel": 6, "åttondel": 8, "tiondel": 10, "tjugondel": 20}
+_ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10}
+
+
+def numbers(text: str) -> set[float]:
+    """Alla tal som en formulering kan mena: siffror, räkneord, romerska siffror och bråkdelar i procent (också det som blir kvar)."""
+    plain = " ".join(text.lower().split())
+    found = {float(n.replace(" ", "").replace(",", ".")) for n in re.findall(r"\d{1,3}(?: \d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?", plain)}
+    found |= {float(n.replace(".", "")) for n in re.findall(r"\d{1,3}\.\d{3}\b", plain)}
+    words = re.findall(r"\w+", plain)
+    for at, word in enumerate(words):
+        found |= {float(table[word]) for table in (_WORDS, _ROMAN) if word in table}
+        if word.rstrip("v") in _ROMAN or word.rstrip("n") in _ROMAN:
+            found.add(float(_ROMAN.get(word.rstrip("v")) or _ROMAN[word.rstrip("n")]))
+        part = next((n for name, n in _PARTS.items() if word.startswith(name)), None)
+        if part:
+            share = 100 * (_WORDS.get(words[at - 1], 1) if at else 1) / part
+            found |= {share, 100 - share}
+    for over, under in re.findall(r"(\d+)/(\d+)", plain):
+        if int(under):
+            found |= {100 * int(over) / int(under), 100 - 100 * int(over) / int(under)}
+    return found
+
+
+def figures(values: Iterable[str]) -> list[str]:
+    """Siffrorna i värdena, också de som står i en fritext. En upphöjd tvåa i m2 är ingen siffra."""
+    return [n for value in values for n in re.findall(r"\d+(?:[.,]\d+)?", re.sub(r"(?<=\d) (?=\d{3}\b)|\bm2\b", "", value))]
+
+
+def stated(value: str, known: set[float]) -> bool:
+    number = float(value.replace(" ", "").replace(",", "."))
+    # en bråkdel blir sällan ett helt tal: 33 procent är en tredjedel
+    return any(abs(number - other) < (0.51 if other != round(other, 2) and number == int(number) else 0.005) for other in known)
+
+
+def shares(seen: set[float]) -> set[float]:
+    """Andelen i procent som två lästa siffror kan vara: 1 och 5 är en femtedel."""
+    return {n for over in seen for under in seen if 0 < over < under <= 20 for n in (100 * over / under, 100 - 100 * over / under)}
+
+
+def unsupported(text: str, values: Iterable[str]) -> list[str]:
+    """Siffror som inte går att hitta i formuleringen: fel lästa, eller hämtade från kartan utan att det syns."""
+    known = numbers(text)
+    return [value for value in values if not stated(value, known)]
+
+
+def odd(text: str, values: Iterable[str]) -> str:
+    """Varför siffrorna är orimliga för en höjd eller taklutning, eller tomt. Vanligast är ett tappat decimaltecken."""
+    names, plain = {t.name for t in topics(text)}, text.lower()
+    limits = [(1.5, 30, "byggnadshöjd i meter")] if "byggnadshöjd" in names and "+" not in plain and "nollplan" not in plain else []
+    limits += [(0, 70, "taklutning i grader")] if names == {"taklutning"} else []
+    for low, high, what in limits:
+        strange = [v for v in values if float(v.replace(",", ".")) > high or (what.startswith("bygg") and len(values) == 1
+                                                                            and float(v.replace(",", ".")) < low)]
+        if strange:
+            return f"{', '.join(strange)} är ovanligt för {what}"
+    return ""

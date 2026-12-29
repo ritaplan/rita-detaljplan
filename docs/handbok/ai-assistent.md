@@ -55,14 +55,15 @@ själv.
    digitaliseringsläget i Planens uppgifter.
 2. Bifoga pdf:en i chatten och skriv *"Importera planbestämmelserna till QGIS"*.
 3. Är plankartan stor eller inskannad öppnas en filruta i QGIS. Välj samma pdf där och säg till i chatten. Då kan AI:n förstora
-   kartan. Pdf:en i chatten är för förminskad för att små siffror ska gå att läsa. Skriver du hela sökvägen till filen i chatten
+   kartan. Är plankartan och bestämmelserna två filer markerar du båda. Pdf:en i chatten är för förminskad för att små siffror ska gå att läsa. Skriver du hela sökvägen till filen i chatten
    öppnas ingen filruta.
-4. Fönstret **Bestämmelser från pdf** öppnas, med en rad per bestämmelse. Jämför med pdf:en. Kolumnen **Utfall** säger hur det
+4. Fönstret **Bestämmelser från pdf** öppnas, med en rad per bestämmelse. Markera en rad för att se biten av pdf:en där den
+   står, och jämför. Kolumnen **Utfall** säger hur det
    gick:
    - **Fanns i katalogen:** katalogen har en egen bestämmelse för det.
    - **Fritext:** katalogen har ingen färdig formulering, så pdf:ens text läggs under rätt rubrik.
    - **Har inte tolkats:** pdf:ens text behålls ordagrant med en av Boverkets tolkningsbestämmelser, för äldre planer.
-   - **Kontrollera:** AI:n är osäker, eller så saknas ett värde. Raden är inte ikryssad.
+   - **Kontrollera:** AI:n är osäker, ett värde saknas eller så har AI:n läst en siffra olika två gånger. Raden är inte ikryssad.
 5. Dubbelklicka på en rad för att byta bestämmelse eller ändra värden, formulering och beteckning. Du kan också be AI:n i chatten,
    till exempel *"gör rad 3 till fritext"*. Kryssa i de rader som ska med och klicka på **Importera**. Bara du kan göra det,
    inte AI:n.
