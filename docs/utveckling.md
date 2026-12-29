@@ -51,6 +51,21 @@ den (i layoutläget, *Spara som mall*) och bygg om med QGIS egen Python:
 python-qgis tools/build_layouts.py     # skriver de åtta mallarna; checka in dem
 ```
 
+## Prova importen med riktiga planer
+
+Inför en ny version går det att läsa in många publicerade planer på en gång och se om något blivit sämre. Lägg planerna
+(Lantmäteriets JSON, en fil per plan, till exempel hämtade ur NGP) i en mapp utanför repot och kör:
+
+```
+set QT_QPA_PLATFORM=offscreen
+"C:\Program Files\QGIS 4.2.2\bin\python-qgis.bat" tools\prova_ngp_import.py C:\planer resultat.csv
+python tools\sammanstall_ngp_import.py resultat.csv
+```
+
+Varje plan läses in i en ny detaljplan, kontrolleras och exporteras igen, och exporten jämförs med Lantmäteriets schema.
+Lägg till `--del 1/4` … `--del 4/4` i var sitt fönster, med var sin resultatfil, om planerna är många, och summera alla
+filerna tillsammans. Checka inte in planerna eller resultaten.
+
 ## Struktur
 
 ```
