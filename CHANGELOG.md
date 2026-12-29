@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet]
+## [0.2.15] – AI:n läser gamla och inskannade planer bättre
 
 ### Nytt
 
