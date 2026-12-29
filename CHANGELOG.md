@@ -2,6 +2,23 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Nytt
+
+- **AI:n kan förstora plankartan i en pdf**
+  - En pdf som bifogas i Claude förminskas innan AI:n ser den. På en stor plankarta blev små siffror, som byggnadshöjder, då
+    fel eller oläsliga. AI:n kan nu visa sidan i förstorade delar direkt ur filen.
+  - Första gången öppnas en filruta i QGIS där du väljer pdf:en, om du inte har skrivit hela sökvägen i chatten.
+  - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
+
+### Ändrat
+
+- **Bestämmelser ur äldre planer:** AI:n får tydligare regler. Den går igenom handlingen moment för moment, tar med det som bara
+  står på kartan, till exempel gatuhöjder, och läser varje siffra två gånger.
+- **Sökning i katalogen:** ord som bara finns i äldre planer, till exempel byggnadshöjd, småindustri och bostadsändamål, ger nu
+  träffar på de bestämmelser som används i dag. Det gäller AI-assistentens sökning.
+
 ## [0.2.14] – vertikal avgränsning på linjer och punkter behålls
 
 ### Rättat

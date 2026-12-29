@@ -1,5 +1,8 @@
 """Bestämmelser från en pdf: AI:n lämnar en lista, användaren granskar och importerar den, och bestämmelserna läggs på ytor."""
+import base64
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,9 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_case import INSIDE, LEFT, PLAN, filled  # noqa: E402
 from test_ai_assistant import AiCase  # noqa: E402
 
-from qgis.PyQt.QtCore import Qt  # noqa: E402
+from osgeo import gdal  # noqa: E402
+from qgis.PyQt.QtCore import QMarginsF, QRectF, QSizeF, Qt  # noqa: E402
+from qgis.PyQt.QtGui import QColor, QImage, QPageSize, QPainter, QPdfWriter  # noqa: E402
 from rita_detaljplan.core import catalog as cat  # noqa: E402
-from rita_detaljplan.core import pdf_list  # noqa: E402
+from rita_detaljplan.core import pdf_list, pdf_page  # noqa: E402
+from rita_detaljplan.core.ai_pdf_tools import OLDER_WORDS  # noqa: E402
 from rita_detaljplan.core.ai_tools import ToolError  # noqa: E402
 from rita_detaljplan.core.project import MODE_SCOPE  # noqa: E402
 from rita_detaljplan.gui import pdf_list_window  # noqa: E402
@@ -229,6 +235,107 @@ class SearchTests(PdfCase):
         self.assertIn("har inte tolkats", self.run_tool("sok_bestammelse", text="buller", tolkning="ja"))
         self.controller.set_digitising(True)
         self.assertIn("har inte tolkats", self.run_tool("sok_bestammelse", text="buller"))
+
+    def test_words_from_older_plans_lead_to_todays_provisions(self):
+        """Koderna är de som kommunerna själva har valt för orden i sina digitaliserade planer i NGP."""
+        for word, kod in (("byggnadshöjd", "DP_KM_Eg_Hojd_HogstaHojd_Annan"), ("bostadsändamål", "DP_KM_B2"),
+                          ("allmänt ändamål", "DP_KM_Y2_Annan"), ("småindustri", "DP_KM_Z2_Aldre"), ("samlingslokal", "DP_KM_C2"),
+                          ("gatuhöjd", "DP_AP_Eg_UtformAP_Mark_Plushojd"), ("huvudbyggnad", "DP_KM_Eg_Utnytt_AnnanUtnytt_Annan"),
+                          ("korsprickning", "DP_KM_Eg_BegransningAvMarkensUtnyttjande_TypByggnadsverk_Korsmark"),
+                          ("fristående hus", "DP_KM_Eg_Utform_EnOchTva_Friliggande"), ("taklutning", "DP_KM_Eg_Takvinkel_Storsta_Storsta")):
+            answer = self.run_tool("sok_bestammelse", text=word, tolkning="ja")
+            self.assertIn(of(kod).id, answer, word)
+            self.assertIn("finns inte i katalogen, visar", answer)
+
+    def test_every_replacement_word_is_in_the_catalogue_and_no_replaced_word_is(self):
+        for old, new in OLDER_WORDS.items():
+            for word in new:
+                self.assertTrue(FULL.search(word, include_interpretation=True), word)
+            self.assertFalse(FULL.search(old, include_interpretation=True), old)
+
+
+class PageTests(PdfCase):
+    """En pdf i A1, två sidor: röd till vänster och blå till höger, med en grön ruta i nedre högra hörnet på första sidan."""
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "plan å.pdf"
+        writer = QPdfWriter(str(self.path))
+        writer.setPageSize(QPageSize(QSizeF(840, 594), QPageSize.Unit.Millimeter))
+        writer.setPageMargins(QMarginsF(0, 0, 0, 0))
+        painter = QPainter(writer)
+        w, h = writer.width(), writer.height()
+        painter.fillRect(QRectF(0, 0, w / 2, h), QColor("red"))
+        painter.fillRect(QRectF(w / 2, 0, w / 2, h), QColor("blue"))
+        painter.fillRect(QRectF(w * 0.9, h * 0.9, w * 0.1, h * 0.1), QColor("lime"))
+        writer.newPage()
+        painter.end()
+
+    def picture(self):
+        data = base64.b64decode(self.tools.image["data"])
+        self.assertLessEqual(len(data), pdf_page.MAX_BYTES)
+        return QImage.fromData(data)
+
+    def colour(self, picture, x, y):
+        c = picture.pixelColor(int(picture.width() * x), int(picture.height() * y))
+        return tuple(round(v / 255) for v in (c.red(), c.green(), c.blue()))
+
+    def test_the_whole_page_and_how_to_go_on(self):
+        answer = self.run_tool("visa_pdf", fil=str(self.path))
+        self.assertIn("plan å.pdf, sida 1 av 2, hela sidan.", answer)
+        self.assertIn("[0, 0, 36, 52]", answer)
+        picture = self.picture()
+        self.assertAlmostEqual(picture.width(), pdf_page.LONG_SIDE, delta=3)
+        self.assertEqual((self.colour(picture, 0.2, 0.5), self.colour(picture, 0.7, 0.5)), ((1, 0, 0), (0, 0, 1)))
+
+    def test_a_part_is_enlarged_and_turned(self):
+        self.run_tool("visa_pdf", fil=str(self.path))
+        self.run_tool("visa_pdf", **{"del": [80, 80, 100, 100]})  # samma fil som sist
+        picture = self.picture()
+        self.assertAlmostEqual(picture.width(), pdf_page.LONG_SIDE, delta=3)
+        self.assertEqual((self.colour(picture, 0.2, 0.2), self.colour(picture, 0.8, 0.8)), ((0, 0, 1), (0, 1, 0)))
+        self.run_tool("visa_pdf", vrid=90, **{"del": [80, 80, 100, 100]})
+        self.assertEqual(self.colour(self.picture(), 0.2, 0.8), (0, 1, 0))
+        self.assertGreater(self.picture().height(), self.picture().width())
+
+    def test_a_noisy_scan_is_made_small_enough_to_send(self):
+        noise = QImage(pdf_page.LONG_SIDE, 1200, QImage.Format.Format_RGB888)
+        raw = os.urandom(noise.sizeInBytes())
+        noise = QImage(raw, noise.width(), noise.height(), noise.bytesPerLine(), noise.format()).copy()
+        self.assertLessEqual(len(pdf_page._jpeg(noise)), pdf_page.MAX_BYTES)
+
+    def test_what_cannot_be_shown_is_explained(self):
+        broken = self.path.with_name("trasig.pdf")
+        broken.write_bytes(b"inte en pdf")
+        for data, said in (({"fil": "plan.pdf"}, "Ange hela sökvägen"), ({"fil": str(self.path.with_suffix(".txt"))}, "ingen pdf"),
+                           ({"fil": r"\\server\plan.pdf"}, "nätverksadress"), ({"fil": "//server/plan.pdf"}, "nätverksadress"),
+                           ({"fil": str(broken)}, "gick inte att öppna"), ({"fil": str(self.path), "sida": 3}, "har 2 sidor"),
+                           ({"fil": str(self.path), "del": [50, 0, 20, 100]}, "del ska vara"),
+                           ({"fil": str(self.path), "del": [0, 0, "a", 100]}, "del ska vara"),
+                           ({"fil": str(self.path), "vrid": 45}, "vrid ska vara")):
+            with self.assertRaisesRegex(ToolError, said, msg=str(data)):
+                self.run_tool("visa_pdf", **data)
+            self.assertIsNone(self.tools.image)
+
+    def test_the_user_picks_the_file_when_no_path_is_known(self):
+        with mock.patch("rita_detaljplan.gui.file_choice.QFileDialog.getOpenFileName", return_value=(str(self.path), "")) as dialog:
+            self.assertIn("filruta har öppnats", self.run_tool("visa_pdf"))
+            self.assertIsNone(self.tools.image)
+            self.assertIn("sida 2 av 2", self.run_tool("visa_pdf", sida=2))
+            self.assertEqual(dialog.call_count, 1)
+            self.run_tool("visa_pdf", byt="ja")
+            self.assertEqual(dialog.call_count, 2)
+        with mock.patch("rita_detaljplan.gui.file_choice.QFileDialog.getOpenFileName", return_value=("", "")):
+            self.run_tool("visa_pdf", byt="ja")  # avbruten: den förra pdf:en är kvar
+        self.assertIn("plan å.pdf", self.run_tool("visa_pdf"))
+
+    def test_gdal_keeps_its_own_way_of_reporting_errors(self):
+        before = gdal.GetUseExceptions()
+        self.run_tool("visa_pdf", fil=str(self.path))
+        self.assertEqual(gdal.GetUseExceptions(), before)
+        self.assertFalse(self.path.with_name(self.path.name + ".aux.xml").exists())
 
 
 if __name__ == "__main__":

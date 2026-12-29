@@ -1,0 +1,85 @@
+"""En sida i en pdf som bild, hel eller en förstorad del av den, för AI-assistenten.
+
+En pdf som bifogas i chatten förminskas till ungefär 1 300 bildpunkter på långsidan innan AI:n ser den. På en plankarta i A1 går
+små siffror då inte att läsa. Här ritas delen direkt ur filen i den upplösning som behövs. Bilden ritas av GDAL, som följer med
+QGIS."""
+from __future__ import annotations
+
+import contextlib
+import math
+from pathlib import Path
+
+from osgeo import gdal
+from qgis.PyQt.QtCore import QBuffer, QIODevice
+from qgis.PyQt.QtGui import QImage, QTransform
+
+LONG_SIDE = 1600  # bildpunkter
+MAX_BYTES = 700_000  # appen tar emot högst ungefär 1 MB per svar, och bilden växer med en tredjedel när den kodas som text
+MAX_SCALE = 20.0  # bildpunkter per punkt (1/72 tum)
+QUALITIES = (88, 78, 66, 54)
+
+
+class PdfError(Exception):
+    """Pdf:en gick inte att läsa. Texten visas för användaren."""
+
+
+def _open(path: str, page: int, dpi: float):
+    with contextlib.ExitStack() as stack:
+        if hasattr(gdal, "ExceptionMgr"):
+            stack.enter_context(gdal.ExceptionMgr(useExceptions=True))
+        try:
+            found = gdal.OpenEx(f"PDF:{page}:{path}", gdal.OF_RASTER, allowed_drivers=["PDF"], open_options=[f"DPI={dpi:.4f}"])
+        except RuntimeError as exc:
+            raise PdfError(f"Sida {page} i {Path(path).name} gick inte att öppna: {exc}") from exc
+    if found is None:
+        raise PdfError(f"Sida {page} i {Path(path).name} gick inte att öppna.")
+    return found
+
+
+def page_count(path: str) -> int:
+    with contextlib.ExitStack() as stack:
+        if hasattr(gdal, "ExceptionMgr"):
+            stack.enter_context(gdal.ExceptionMgr(useExceptions=True))
+        try:
+            found = gdal.OpenEx(path, gdal.OF_RASTER, allowed_drivers=["PDF"])
+        except RuntimeError as exc:
+            raise PdfError(f"{Path(path).name} gick inte att öppna: {exc}") from exc
+    if found is None:
+        raise PdfError(f"{Path(path).name} gick inte att öppna.")
+    return max(1, len(found.GetSubDatasets()))
+
+
+def _jpeg(image: QImage) -> bytes:
+    while True:
+        for quality in QUALITIES:
+            buffer = QBuffer()
+            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            if not image.save(buffer, "JPG", quality):
+                raise PdfError("Bilden gick inte att skapa.")
+            data = bytes(buffer.data())
+            if len(data) <= MAX_BYTES:
+                return data
+        image = image.scaledToWidth(max(1, int(image.width() * 0.8)))
+
+
+def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (0, 0, 100, 100), turn: int = 0) -> tuple[bytes, bool]:
+    """(delen av sidan som jpeg, om hela sidan är bredare än hög). ``part`` är vänster, överkant, höger och nederkant i procent av sidan, ``turn`` grader medurs."""
+    left, top, right, bottom = (value / 100 for value in part)
+    size = _open(path, page, 72)
+    longest = max(size.RasterXSize * (right - left), size.RasterYSize * (bottom - top), 1)
+    scale = min(LONG_SIDE / longest, MAX_SCALE)
+    sheet = _open(path, page, 72 * scale)
+    width, height = sheet.RasterXSize, sheet.RasterYSize
+    x, y = min(int(left * width), width - 1), min(int(top * height), height - 1)
+    columns = max(1, min(math.ceil((right - left) * width), width - x))
+    lines = max(1, min(math.ceil((bottom - top) * height), height - y))
+    bands = [1, 2, 3] if sheet.RasterCount >= 3 else [1, 1, 1]
+    raw = sheet.ReadRaster(x, y, columns, lines, band_list=bands, buf_type=gdal.GDT_Byte, buf_pixel_space=3,
+                           buf_line_space=3 * columns, buf_band_space=1)
+    if not raw:
+        raise PdfError(f"Sida {page} i {Path(path).name} gick inte att rita.")
+    raw = bytes(raw)  # QImage lånar minnet: det måste finnas kvar tills bilden är kopierad
+    image = QImage(raw, columns, lines, 3 * columns, QImage.Format.Format_RGB888).copy()
+    if turn:
+        image = image.transformed(QTransform().rotate(turn))
+    return _jpeg(image), width >= height

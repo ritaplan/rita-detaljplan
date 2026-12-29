@@ -52,7 +52,8 @@ HELP = ("Hur du använder assistenten\n"
         "4. Låt den här panelen vara öppen. Stängs den bryts kopplingen, men du kan minimera den med strecket.")
 TIP = ("Tips\n"
        "Du kan importera planbestämmelser från en pdf. Bifoga plankartan i chatten och skriv \"Importera planbestämmelserna till "
-       "QGIS\". Du granskar dem i en lista innan de läggs in.")
+       "QGIS\". Är kartan inskannad får du välja pdf:en en gång till i QGIS, så att AI:n kan förstora den. Du granskar "
+       "bestämmelserna i en lista innan de läggs in.")
 DISCLAIMER = ("AI kan göra fel\n"
               "Även när svaret låter säkert. Du ansvarar för planen: gå igenom allt AI:n gjort innan planen används eller "
               "levereras. AI-assistenten används på egen risk. Det appen läser i planen skickas till Anthropic eller OpenAI.")
@@ -71,6 +72,7 @@ CHATGPT_DONE = ("Rita Detaljplan är inlagt i ChatGPT-appens inställningar. Avs
 ACTIVITY = {"las_planen": "Läste planen", "sok_bestammelse": "Sökte i katalogen", "rita": "Ritade",
             "rita_indragen": "Ritade med avstånd till gränsen", "fyll_resten": "Fyllde resten",
             "tilldela": "Tilldelade en bestämmelse", "bestammelser_fran_pdf": "Lade bestämmelser i listan från pdf",
+            "visa_pdf": "Läste en pdf",
             "andra_form": "Ändrade formen", "sla_ihop": "Slog ihop ytor",
             "dela": "Delade en yta", "placera_text": "Ändrade en text", "kopiera_bestammelser": "Kopierade bestämmelser",
             "ta_bort_bestammelse": "Tog bort en bestämmelse", "ta_bort": "Tog bort en yta", "flytta": "Flyttade",

@@ -36,11 +36,12 @@ function callQgis(tool, args) {
   return new Promise((resolve) => {
     let answer = "";
     let settled = false;
-    const finish = (text, isError) => {
+    const finish = (text, isError, image) => {
       if (settled) return;
       settled = true;
       socket.destroy();
-      resolve({ content: [{ type: "text", text }], isError });
+      const picture = image ? [{ type: "image", data: image.data, mimeType: image.mimeType }] : [];
+      resolve({ content: [{ type: "text", text }, ...picture], isError });
     };
     const socket = net.connect(channel);
     socket.setEncoding("utf8");
@@ -51,8 +52,8 @@ function callQgis(tool, args) {
       const end = answer.indexOf("\n");
       if (end < 0) return;
       try {
-        const { text, error } = JSON.parse(answer.slice(0, end));
-        finish(String(text), Boolean(error));
+        const { text, error, image } = JSON.parse(answer.slice(0, end));
+        finish(String(text), Boolean(error), image);
       } catch {
         finish("Svaret från QGIS gick inte att läsa.", true);
       }

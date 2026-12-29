@@ -54,16 +54,19 @@ själv.
 1. Öppna eller skapa planen, klicka på **pennan** och ha panelen AI-assistent öppen. Är det en äldre plan slår du på
    digitaliseringsläget i Planens uppgifter.
 2. Bifoga pdf:en i chatten och skriv *"Importera planbestämmelserna till QGIS"*.
-3. Fönstret **Bestämmelser från pdf** öppnas, med en rad per bestämmelse. Jämför med pdf:en. Kolumnen **Utfall** säger hur det
+3. Är plankartan stor eller inskannad öppnas en filruta i QGIS. Välj samma pdf där och säg till i chatten. Då kan AI:n förstora
+   kartan. Pdf:en i chatten är för förminskad för att små siffror ska gå att läsa. Skriver du hela sökvägen till filen i chatten
+   öppnas ingen filruta.
+4. Fönstret **Bestämmelser från pdf** öppnas, med en rad per bestämmelse. Jämför med pdf:en. Kolumnen **Utfall** säger hur det
    gick:
    - **Fanns i katalogen:** katalogen har en egen bestämmelse för det.
    - **Fritext:** katalogen har ingen färdig formulering, så pdf:ens text läggs under rätt rubrik.
    - **Har inte tolkats:** pdf:ens text behålls ordagrant med en av Boverkets tolkningsbestämmelser, för äldre planer.
    - **Kontrollera:** AI:n är osäker, eller så saknas ett värde. Raden är inte ikryssad.
-4. Dubbelklicka på en rad för att byta bestämmelse eller ändra värden, formulering och beteckning. Du kan också be AI:n i chatten,
+5. Dubbelklicka på en rad för att byta bestämmelse eller ändra värden, formulering och beteckning. Du kan också be AI:n i chatten,
    till exempel *"gör rad 3 till fritext"*. Kryssa i de rader som ska med och klicka på **Importera**. Bara du kan göra det,
    inte AI:n.
-5. Rita en yta och öppna **Tilldela bestämmelser**. Under **Från pdf** finns de importerade bestämmelser som passar ytan. Klicka på
+6. Rita en yta och öppna **Tilldela bestämmelser**. Under **Från pdf** finns de importerade bestämmelser som passar ytan. Klicka på
    en för att lägga den på ytan. Du kan också be AI:n, till exempel *"lägg e1 från pdf:en på den markerade ytan"*.
 
 Bra att veta:
@@ -72,6 +75,7 @@ Bra att veta:
 - Bestämmelser som inte är lagda på någon yta syns inte i teckenförklaringen och kommer inte med i leveransen.
 - **Visa listan…** under Från pdf öppnar listan igen. Ta bort krysset för de rader du inte behöver och klicka på **Spara listan**.
 - Listan sparas i QGIS-projektet, inte i planens fil. Spara projektet om du vill ha den kvar till nästa gång.
+- I äldre planer står bestämmelserna ofta i en egen handling. Ge AI:n både den och plankartan.
 - AI:n kan läsa fel, särskilt i inskannade kartor. Kontrollera siffrorna extra noga.
 - Pdf:en skickas till Anthropic eller OpenAI när du bifogar den i chatten.
 
