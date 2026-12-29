@@ -20,6 +20,11 @@ DATA = ROOT / "rita_detaljplan" / "data"
 LAST_YEAR = 2020  # därefter är planerna skrivna med katalogens egna formuleringar
 LATER = ("saknas", "tolkad", "tolkning")  # ord i texter som är skrivna när planen digitaliserades, inte i planen
 
+# Boverkets förklarande text, inklistrad som om den vore planens egen formulering
+HANDBOOK = ("genom att det är tillåtet att", "bebyggelsens utformning kan påverkas", "utformningen av allmän plats skall anges",
+            "där husen kan placeras fritt", "är en generell bestämmelse som", "är avsedd främst för", "är avsett främst för",
+            "kan i mindre omfattning inrymma")
+
 
 def _module():
     """old_plans utan QGIS: paketet själv importerar QGIS."""
@@ -75,7 +80,7 @@ def pairs(sources: list[Path]):
             for p in found:
                 text = " ".join((p.get("ursprungligBestammelseformulering") or "").split())
                 chosen = codes.get(p.get("planbestammelsekatalogreferens"), set())
-                if not text or text == p.get("bestammelseformulering") or not chosen or any(word in text.lower() for word in LATER) or (text, *chosen) in seen:
+                if not text or text == p.get("bestammelseformulering") or not chosen or any(word in text.lower() for word in LATER + HANDBOOK) or (text, *chosen) in seen:
                     continue
                 seen.add((text, *chosen))
                 yield plan["objektidentitet"], plan.get("kommun"), text, chosen
