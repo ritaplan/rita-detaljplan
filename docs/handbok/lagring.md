@@ -3,6 +3,8 @@
 En plan kan lagras som en **lokal GeoPackage-fil** (standard) eller i en **PostGIS-databas**. Du kan också ha flera
 planer laddade samtidigt.
 
+[![Film: Lagring, databaser och flera planer (2,5 min)](https://ritaplan.xyz/film/detaljplan/lagring.jpg)](https://ritaplan.xyz/film/detaljplan/lagring.mp4)
+
 ## GeoPackage eller PostGIS?
 
 | | GeoPackage | PostGIS |
@@ -236,8 +238,6 @@ se vem som har planen och sedan när, och bekräfta. Den som hade planen utcheck
 
 Att rita direkt mot en databas över nätet blir långsamt. En plan som öppnas från en databas är därför skrivskyddad
 tills du checkar ut den.
-
-<!-- FILM: checka-ut-in | Checka ut en plan från PostGIS, redigera och checka in, ca 2 min -->
 
 ### Checka ut
 
