@@ -51,9 +51,12 @@ HELP = ("Hur du använder assistenten\n"
         "gränsen på den markerade ytan\".\n"
         "4. Låt den här panelen vara öppen. Stängs den bryts kopplingen, men du kan minimera den med strecket.")
 TIP = ("Tips\n"
-       "Du kan importera planbestämmelser från en pdf. Bifoga plankartan i chatten och skriv \"Importera planbestämmelserna till "
-       "QGIS\". Är kartan inskannad får du välja pdf:en en gång till i QGIS, så att AI:n kan förstora den. Du granskar "
-       "bestämmelserna i en lista innan de läggs in.")
+       "Pluginet är tränat på att ta in plankartor från pdf, även äldre och inskannade:\n"
+       "• Bestämmelserna: bifoga pdf:en i chatten och skriv \"Importera planbestämmelserna till QGIS\". Du granskar dem i en lista "
+       "innan de läggs in.\n"
+       "• Kartan: skriv \"Passa in plankartan i QGIS mot fastighetsgränserna\". Den läggs på rätt plats under planen. Lägg först in "
+       "fastighetsgränser och fastighetsbeteckningar i projektet.\n"
+       "Du kan få välja pdf:en en gång till i QGIS, så att AI:n kan förstora den.")
 DISCLAIMER = ("AI kan göra fel\n"
               "Även när svaret låter säkert. Du ansvarar för planen: gå igenom allt AI:n gjort innan planen används eller "
               "levereras. AI-assistenten används på egen risk. Det appen läser i planen skickas till Anthropic eller OpenAI.")

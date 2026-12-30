@@ -16,6 +16,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Kartan läggs som bakgrund under planen, i en egen fil bredvid projektet.
   - AI:n kan se gränserna ovanpå kartan och kontrollera att de stämmer innan den ritar.
   - AI:n kan rita direkt efter kartan, och punkter som ligger intill en fastighetsgräns läggs exakt på den.
+  - Tipset i AI-panelen berättar hur du passar in en karta och hur du importerar bestämmelserna.
   - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
 - **AI:n hittar rätt bland många fastigheter:** den kan söka i ett lager efter till exempel en fastighetsbeteckning.
 
