@@ -36,6 +36,11 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   Claude-appen eller ChatGPT-appen, och det är osäkert om ChatGPT visar bilder från pluginet för AI:n. Bestämmelser som inte
   är lagda på en yta sparas i QGIS-projektet, inte i planens fil eller i databasen. De följer alltså inte med till en annan dator
   utan projektet.
+- **Passa in en plankarta med AI.** Finjusteringen är provad mot riktiga fastighetsgränser på 17 äldre plankartor i en kommun, med
+  passpunkter som lästs av ungefär en halv till en millimeter fel. 13 kartor finjusterades och hamnade 0,04 till 0,5 meter från kommunens
+  digitala plan. För fyra avstod pluginet, och då ligger kartan efter passpunkterna. Med gränser från fel plan avstod pluginet varje gång.
+  Passpunkterna var simulerade utom på en karta, där AI:n läste av dem själv.
+  Verktyget är provat i QGIS på Windows, men inte med ChatGPT. Kartor som är skeva på olika sätt i olika delar går inte att räta ut.
 - **QGIS-version och system.** Testat med QGIS 4.2.2 och 4.4 på Windows 11 och på Fedora Linux 45 (Workstation Edition).
   Andra versioner och macOS är inte provade.
 - **Arkivpaket.** Bevarandemetadatan (`metadata/PREMIS.xml`) är giltig mot Library of Congress schema för PREMIS 3.0 och följer
