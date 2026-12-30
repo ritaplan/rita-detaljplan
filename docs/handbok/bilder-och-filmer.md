@@ -71,7 +71,7 @@ Tips:
 |---|---|---|
 | [Kom igång](kom-igang.md) | installera-pluginkalla, ny-plan-dialog, verktygsfalt-oversikt, flytande-verktygsfalt | |
 | [Rita planen](rita-planen.md) | hierarki, egenskapspunkt, importera-geometrier | |
-| [Bestämmelser](bestammelser.md) | tilldela-fonster | tilldela-bestammelser |
+| [Bestämmelser](bestammelser.md) | tilldela-fonster | |
 | [Planens uppgifter](planens-uppgifter.md) | planens-uppgifter | planens-uppgifter |
 | [Kontrollera planen](kontrollera.md) | kontrollera-planen, topologikontroll | kontrollera |
 | [Leverera planen](leverera.md) | leverans-och-export, ngp-installningar | leverera-ngp |
