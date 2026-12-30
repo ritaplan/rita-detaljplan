@@ -15,6 +15,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Flyttas användningsgränsen följer delningen med, om områdena på båda sidor har samma bestämmelser.
   - Planer som redan är ritade ändras inte när de öppnas. Ytan delas när den, användningen under den eller deras
     bestämmelser ändras.
+- **Handboken har en ny film om att rita planen**
+  - Den visar planområde, användningsområden, egenskapsområden och hur man flyttar en gräns i efterhand.
 
 ## [0.2.18] – rullisten hoppar inte i Tilldela bestämmelser
 
