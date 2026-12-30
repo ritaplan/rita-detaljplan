@@ -805,6 +805,20 @@ class DateEditTests(PlanCase):
         edit.choose(self.QDate(2025, 1, 2))
         self.assertEqual(edit.text(), "2025-01-02", "ett enkelt datumfält byts ut")
 
+    def test_the_calendar_does_not_get_the_yellow_colour_of_the_field(self):
+        from qgis.PyQt.QtWidgets import QCalendarWidget
+        dialog = PlanInfoDialog(self.controller)
+        self.addCleanup(dialog.deleteLater)
+        edit = dialog.decision.dates["datumPaborjat"]
+        self.assertIn("background", edit.styleSheet(), "rutan är gul: datumet är obligatoriskt och tomt")
+        edit.open_calendar()
+        self.addCleanup(edit.menu.close)
+        self.assertIsNone(edit.menu.parent(), "en meny som hör till rutan ärver dess stil")
+        calendar = edit.menu.findChild(QCalendarWidget)
+        header = calendar.headerTextFormat()
+        self.assertEqual(header.background().color(), calendar.palette().window().color())
+        self.assertNotEqual(header.background().color(), header.foreground().color())
+
     def test_a_field_with_several_dates_adds_the_chosen_one_without_duplicates(self):
         from rita_detaljplan.gui.date_edit import DateLineEdit
         edit = DateLineEdit(multiple=True)
