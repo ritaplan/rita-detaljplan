@@ -2,6 +2,21 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## Ej utgivet
+
+### Nytt
+
+- **AI:n passar in plankartor noggrannare**
+  - AI:n läser av några punkter på kartan, och Rita Detaljplan räknar ut skala och vridning. Du och AI:n får veta hur stort felet är i
+    varje punkt, och vilken punkt som inte stämmer med de andra.
+  - Finns fastighetsgränser i projektet letar pluginet upp samma gränser på kartan och finjusterar läget. Går det inte att avgöra
+    vilka streck som är gränserna säger pluginet till i stället för att gissa.
+  - Kartan läggs som bakgrund under planen, i en egen fil bredvid projektet.
+  - AI:n kan se gränserna ovanpå kartan och kontrollera att de stämmer innan den ritar.
+  - AI:n kan rita direkt efter kartan, och punkter som ligger intill en fastighetsgräns läggs exakt på den.
+  - Kräver att du klickar på **Installera** i AI-assistenten en gång till.
+- **AI:n hittar rätt bland många fastigheter:** den kan söka i ett lager efter till exempel en fastighetsbeteckning.
+
 ## [0.2.15] – AI:n läser gamla och inskannade planer bättre
 
 ### Nytt

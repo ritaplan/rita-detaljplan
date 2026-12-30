@@ -22,7 +22,7 @@ import build_zip
 ROOT = build_zip.ROOT
 PLUGIN = build_zip.PLUGIN
 REPOSITORY = "https://github.com/ritaplan/rita-detaljplan"
-KNOWN_THIRD_PARTY = {"qgis", "osgeo", "PySide6"}  # allt annat som importeras är ett nytt beroende
+KNOWN_THIRD_PARTY = {"qgis", "osgeo", "numpy", "PySide6"}  # allt annat som importeras är ett nytt beroende
 OPTIONAL = {"PySide6"}
 
 # (sökväg under repots rot, namn, leverantör, licens/villkor, källa)
@@ -49,6 +49,7 @@ PLATFORM = [
     ("Python", "(följer QGIS)", "Pythontolken som QGIS levererar. Pluginet använder bara standardbiblioteket."),
     ("PyQt6", "(följer QGIS)", "Qt-bindningen som QGIS levererar (qgis.PyQt)."),
     ("GDAL/OGR (osgeo)", "(följer QGIS)", "Läser och skriver GeoPackage."),
+    ("NumPy", "(följer QGIS)", "Räknar när en plankarta passas in med AI-assistenten."),
     ("PySide6", "(valfri)", "Bara för det fristående taggningsprogrammet (python -m rita_detaljplan.planbeskrivning)."
                             " Behövs inte i QGIS."),
 ]

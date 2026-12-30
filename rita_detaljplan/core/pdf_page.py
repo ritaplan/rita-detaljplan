@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import math
 from pathlib import Path
+from typing import Callable, Optional
 
 from osgeo import gdal
 from qgis.PyQt.QtCore import QBuffer, QIODevice, Qt
@@ -84,6 +85,28 @@ def _image(path: str, page: int):
     return found, max(1, len(pages))
 
 
+def _as_rgb(sheet) -> dict:
+    """Inställningarna som gör en inskannad bild till vanliga färger: palett, gråskala eller svartvitt."""
+    band = sheet.GetRasterBand(1)
+    if band.GetColorTable() is not None and sheet.RasterCount == 1:
+        return {"rgbExpand": "rgb"}
+    options = {"bandList": [1, 2, 3] if sheet.RasterCount >= 3 else [1, 1, 1]}
+    if band.GetMetadataItem("NBITS", "IMAGE_STRUCTURE") == "1":
+        options["scaleParams"] = [[0, 1, 0, 255]]
+    return options
+
+
+def _centimetres(sheet) -> tuple[float, float]:
+    """En inskannad bilds storlek på papper."""
+    try:
+        dots = float(sheet.GetMetadataItem("TIFFTAG_XRESOLUTION") or 0) * (2.54 if sheet.GetMetadataItem("TIFFTAG_RESOLUTIONUNIT", "")
+                                                                          in ("3", "3 (pixels/cm)") else 1)
+    except ValueError:
+        dots = 0
+    dots = dots if 72 <= dots <= 2400 else SCAN_DPI
+    return sheet.RasterXSize / dots * 2.54, sheet.RasterYSize / dots * 2.54
+
+
 def _render_image(path: str, page: int, part: tuple[float, float, float, float]) -> tuple[QImage, tuple[float, float]]:
     left, top, right, bottom = (value / 100 for value in part)
     sheet, _ = _image(path, page)
@@ -92,13 +115,8 @@ def _render_image(path: str, page: int, part: tuple[float, float, float, float])
     columns = max(1, min(math.ceil((right - left) * width), width - x))
     lines = max(1, min(math.ceil((bottom - top) * height), height - y))
     shrink = min(1.0, MAX_READ / max(columns, lines))
-    band = sheet.GetRasterBand(1)
-    options = {"rgbExpand": "rgb"} if band.GetColorTable() is not None and sheet.RasterCount == 1 else (
-        {"bandList": [1, 2, 3] if sheet.RasterCount >= 3 else [1, 1, 1]})
-    if "rgbExpand" not in options and band.GetMetadataItem("NBITS", "IMAGE_STRUCTURE") == "1":
-        options["scaleParams"] = [[0, 1, 0, 255]]
     drawn = gdal.Translate("", sheet, format="MEM", srcWin=[x, y, columns, lines], width=max(1, round(columns * shrink)),
-                           height=max(1, round(lines * shrink)), outputType=gdal.GDT_Byte, **options)
+                           height=max(1, round(lines * shrink)), outputType=gdal.GDT_Byte, **_as_rgb(sheet))
     if drawn is None:
         raise PdfError(f"{Path(path).name} gick inte att rita.")
     wide, high = drawn.RasterXSize, drawn.RasterYSize
@@ -107,13 +125,7 @@ def _render_image(path: str, page: int, part: tuple[float, float, float, float])
     factor = min(LONG_SIDE / max(wide, high), 4)
     image = image.scaled(max(1, round(wide * factor)), max(1, round(high * factor)), Qt.AspectRatioMode.IgnoreAspectRatio,
                          Qt.TransformationMode.SmoothTransformation)
-    try:
-        dots = float(sheet.GetMetadataItem("TIFFTAG_XRESOLUTION") or 0) * (2.54 if sheet.GetMetadataItem("TIFFTAG_RESOLUTIONUNIT", "")
-                                                                          in ("3", "3 (pixels/cm)") else 1)
-    except ValueError:
-        dots = 0
-    dots = dots if 72 <= dots <= 2400 else SCAN_DPI
-    return image, (width / dots * 2.54, height / dots * 2.54)
+    return image, _centimetres(sheet)
 
 
 def page_count(path: str) -> int:
@@ -144,10 +156,14 @@ def _jpeg(image: QImage) -> bytes:
         image = image.scaledToWidth(max(1, int(image.width() * 0.8)))
 
 
-def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (0, 0, 100, 100), turn: int = 0) -> tuple[bytes, tuple[float, float]]:
-    """(delen av sidan som jpeg, hela sidans bredd och höjd i cm). ``part`` är vänster, överkant, höger och nederkant i procent av sidan, ``turn`` grader medurs."""
+def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (0, 0, 100, 100), turn: int = 0,
+           draw: Optional[Callable[[QImage], None]] = None) -> tuple[bytes, tuple[float, float]]:
+    """(delen av sidan som jpeg, hela sidans bredd och höjd i cm). ``part`` är vänster, överkant, höger och nederkant i procent av
+    sidan, ``turn`` grader medurs. ``draw`` ritar något ovanpå delen innan den vrids."""
     if Path(path).suffix.lower() in IMAGES:
         image, centimetres = _render_image(path, page, part)
+        if draw is not None:
+            draw(image)
         return _jpeg(image.transformed(QTransform().rotate(turn)) if turn else image), centimetres
     left, top, right, bottom = (value / 100 for value in part)
     size = _open(path, page, 72)
@@ -170,6 +186,58 @@ def render(path: str, page: int = 1, part: tuple[float, float, float, float] = (
         factor = min(wanted / scale, 4)
         image = image.scaled(round(columns * factor), round(lines * factor), Qt.AspectRatioMode.IgnoreAspectRatio,
                              Qt.TransformationMode.SmoothTransformation)
+    if draw is not None:
+        draw(image)
     if turn:
         image = image.transformed(QTransform().rotate(turn))
     return _jpeg(image), (size.RasterXSize / 72 * 2.54, size.RasterYSize / 72 * 2.54)
+
+
+def size(path: str, page: int) -> tuple[float, float]:
+    """Sidans bredd och höjd i cm."""
+    if Path(path).suffix.lower() in IMAGES:
+        return _centimetres(_image(path, page)[0])
+    sheet = _open(path, page, 72)
+    return sheet.RasterXSize / 72 * 2.54, sheet.RasterYSize / 72 * 2.54
+
+
+def _whole(path: str, page: int, dot: float):
+    """(hela sidan i färg, cm per bildpunkt). Ett mycket stort ark blir grövre än ``dot``."""
+    wide, high = size(path, page)
+    dot = max(dot, max(wide, high) / MAX_SHEET)
+    if Path(path).suffix.lower() not in IMAGES:
+        return _open(path, page, 2.54 / dot), dot
+    sheet, _ = _image(path, page)
+    drawn = gdal.Translate("", sheet, format="MEM", width=max(1, round(wide / dot)), height=max(1, round(high / dot)),
+                           outputType=gdal.GDT_Byte, resampleAlg="average", **_as_rgb(sheet))
+    if drawn is None:
+        raise PdfError(f"{Path(path).name} gick inte att läsa.")
+    return drawn, dot
+
+
+def grey(path: str, page: int, dot: float):
+    """(hela sidan i gråskala som numpy-matris, cm per bildpunkt)."""
+    import numpy as np  # följer med QGIS, men behövs bara här
+
+    sheet, dot = _whole(path, page, dot)
+    total = np.zeros((sheet.RasterYSize, sheet.RasterXSize), np.uint16)
+    bands = [1, 2, 3] if sheet.RasterCount >= 3 else [1, 1, 1]
+    for band in bands:
+        raw = sheet.GetRasterBand(band).ReadRaster(buf_type=gdal.GDT_Byte)
+        if not raw:
+            raise PdfError(f"Sida {page} i {Path(path).name} gick inte att läsa.")
+        total += np.frombuffer(bytes(raw), np.uint8).reshape(total.shape)
+    return (total // 3).astype(np.uint8), dot
+
+
+def save_placed(path: str, page: int, dot: float, matrix, crs: str, target: str) -> None:
+    """Sidan som GeoTIFF på sin plats i kartan. ``matrix`` räknar om cm på sidan till koordinater, ``crs`` är koordinatsystemet som WKT."""
+    sheet, dot = _whole(path, page, dot)
+    drawn = gdal.Translate("", sheet, format="MEM", bandList=[1, 2, 3] if sheet.RasterCount >= 3 else [1, 1, 1])
+    (a, b, c), (d, e, f) = ((float(v) for v in row) for row in matrix)
+    drawn.SetProjection(crs)
+    drawn.SetGeoTransform((c, a * dot, b * dot, f, d * dot, e * dot))
+    made = gdal.Translate(target, drawn, format="GTiff", creationOptions=["TILED=YES", "COMPRESS=JPEG", "PHOTOMETRIC=YCBCR", "JPEG_QUALITY=85"])
+    if made is None:
+        raise PdfError(f"{Path(target).name} gick inte att spara.")
+    made.BuildOverviews("AVERAGE", [2, 4, 8, 16])

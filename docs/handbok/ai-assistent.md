@@ -49,7 +49,7 @@ stjärnorna. Klicka på dem för att ta fram panelen igen.
 ## Importera planbestämmelser från en pdf
 
 AI:n kan läsa planbestämmelserna i en plankarta och översätta dem till Boverkets katalog. Ytorna följer inte med. Dem ritar du
-själv.
+själv, eller ber AI:n rita när kartan är inpassad, se *Passa in en plankarta* nedan.
 
 1. Öppna eller skapa planen, klicka på **pennan** och ha panelen AI-assistent öppen. Är det en äldre plan slår du på
    digitaliseringsläget i Planens uppgifter.
@@ -82,6 +82,29 @@ Bra att veta:
 - AI:n kan läsa fel, särskilt i inskannade kartor. Kontrollera siffrorna extra noga.
 - Pdf:en skickas till Anthropic eller OpenAI när du bifogar den i chatten.
 
+## Passa in en plankarta
+
+AI:n kan lägga en plankarta ur en pdf, eller en inskannad bild, på rätt plats under planen.
+
+1. Öppna eller skapa planen, klicka på **pennan** och ha panelen AI-assistent öppen.
+2. Lägg in fastighetsgränser i projektet om du kan, till exempel genom att dra in filen i QGIS. Det ger det bästa resultatet.
+3. Skriv i chatten, till exempel *"Passa in plankartan i QGIS mot fastighetsgränserna"*, och ange pdf:ens sökväg eller välj den i
+   filrutan som öppnas.
+4. AI:n läser av punkter som går att känna igen, till exempel hörn på fastigheter eller kryss med koordinater. Pluginet räknar ut
+   läget och finjusterar det mot gränserna.
+5. Kartan hamnar underst i lagerlistan, med ett namn som slutar på *_inpassad*. Zooma in på några ställen långt ifrån varandra och
+   kontrollera att strecken på kartan följer gränserna.
+6. Be AI:n rita ytorna efter kartan om du vill ha det, till exempel *"Rita användningsytorna efter kartan"*.
+
+Bra att veta:
+
+- AI:n berättar hur stort felet är. Räkna med några decimeter i bästa fall på en karta i skala 1:1000. Ett streck på en sådan karta är
+  ofta en halv meter brett.
+- Har gränserna ändrats sedan kartan ritades kan finjusteringen utebli. Då säger AI:n det, och kartan ligger efter de avlästa punkterna.
+- Den inpassade kartan sparas som en tif-fil i samma mapp som QGIS-projektet. Är projektet inte sparat hamnar den bland datorns
+  tillfälliga filer. Spara därför projektet först.
+- Läget för fastighetsgränserna är inte alltid exakt. Kontrollera kvaliteten på dem om planen kräver det.
+
 ## Ångra och göra om
 
 - **Ångra** och **Gör om** i panelen tar en ändring i taget, precis som i verktygsfältet.
@@ -102,7 +125,7 @@ AI:n har verktyg för det mesta som finns i Rita Detaljplan. Samma regler gälle
 - **Rita och ändra:** rita ytor, linjer, punkter och hjälplinjer. Utöka eller minska en yta, också planområdet. Slå ihop, dela,
   flytta, vrida, utvidga, krympa och ta bort.
 - **Bestämmelser:** söka i Boverkets katalog, tilldela, kopiera, ta bort och sätta höjd (3D). Sekundär egenskapsgräns.
-- **Pdf:** lämna planbestämmelserna i en pdf som en lista att granska.
+- **Pdf:** lämna planbestämmelserna i en pdf som en lista att granska, och passa in plankartan på rätt plats.
 - **Text:** flytta och vrida texterna på kartan, till exempel längs en gata.
 - **Kartan i QGIS:** markera och zooma, tända och släcka lager, och läsa andra vektorlager vid planen, till exempel
   fastighetsgränser.

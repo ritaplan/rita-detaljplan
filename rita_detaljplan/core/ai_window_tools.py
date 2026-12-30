@@ -4,9 +4,10 @@ Verktygen som ritar finns i ``core.ai_tools``. De här behöver QGIS fönster, s
 ``gui.assistant_host``)."""
 from __future__ import annotations
 
+import math
 from typing import Callable, Optional
 
-from qgis.core import QgsCoordinateTransform, QgsCsException, QgsFeatureRequest, QgsGeometry, QgsVectorLayer
+from qgis.core import QgsCoordinateTransform, QgsCsException, QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsVectorLayer
 
 from qgis.PyQt.QtCore import QTimer
 
@@ -22,7 +23,7 @@ WINDOWS = {"ny_plan": "Ny detaljplan", "oppna_plan": "Öppna detaljplan", "datab
            "planmosaik": "Öppna planmosaik", "teckenforklaring_installningar": "Inställningar för teckenförklaring",
            "ngp_installningar": "Inställning anslutning NGP", "uppdatera_katalogen": "Uppdatera planbestämmelsekatalogen",
            "avsluta_redigering": "Avsluta redigering", "stang_plan": "Stäng aktiv plan", "om": "Om Rita Detaljplan"}
-MAX_FEATURES, MAX_VALUE = 100, 80
+MAX_FEATURES, MAX_SHORT, MAX_VALUE = 100, 400, 80
 SYFTE_MAX = 4000
 
 
@@ -76,7 +77,8 @@ class WindowTools:
         self.did = f"{'Tände' if on else 'Släckte'} {name[:MAX_VALUE]}"
         return lambda: self.did + "."
 
-    def _las_lager(self, lager: Optional[str] = None, avstand: float = 50) -> Callable[[], str]:
+    def _las_lager(self, lager: Optional[str] = None, avstand: float = 50, mitt: Optional[list] = None, sok: str = "",
+                   kort: str = "nej") -> Callable[[], str]:
         if lager is None:
             root = self.controller.project.layerTreeRoot()
             lines = []
@@ -90,34 +92,47 @@ class WindowTools:
         if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
             raise ToolError("Lagret finns inte, eller är inget vektorlager. Lista lagren med las_lager.")
         plan_layer = self.controller.layer("detaljplan")
-        plan = rules.plan_geometry(plan_layer) if plan_layer is not None else None
-        if plan is None:
-            raise ToolError("Rita planområdet först: bara det som ligger vid planen läses.")
-        near = plan.buffer(max(float(avstand), 0.0), 4)
+        if plan_layer is None:
+            raise ToolError("Ingen detaljplan är öppen.")
+        if mitt is not None:
+            if len(mitt) != 2 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in mitt):
+                raise ToolError("mitt ska vara [x, y].")
+            plan = QgsGeometry.fromPointXY(QgsPointXY(*mitt))
+        else:
+            plan = rules.plan_geometry(plan_layer)
+        wanted = " ".join(sok.casefold().split())
+        if plan is None and not wanted:
+            raise ToolError("Planområdet är inte ritat: ange mitt eller sok, så läses det som ligger där.")
+        near = plan.buffer(max(float(avstand), 0.0), 8) if plan is not None and not wanted else None
+        most = MAX_SHORT if kort == "ja" else MAX_FEATURES
         lines, more = [], False
         if layer.isSpatial():
             transform = QgsCoordinateTransform(layer.crs(), plan_layer.crs(), self.controller.project)
-            try:
-                box = transform.transformBoundingBox(near.boundingBox(), QgsCoordinateTransform.ReverseTransform)
-            except QgsCsException as exc:
-                raise ToolError("Lagrets koordinatsystem går inte att räkna om till planens.") from exc
-            for feature in layer.getFeatures(QgsFeatureRequest().setFilterRect(box)):
+            request = QgsFeatureRequest()
+            if near is not None:
+                try:
+                    request.setFilterRect(transform.transformBoundingBox(near.boundingBox(), QgsCoordinateTransform.ReverseTransform))
+                except QgsCsException as exc:
+                    raise ToolError("Lagrets koordinatsystem går inte att räkna om till planens.") from exc
+            for feature in layer.getFeatures(request):
+                if wanted and not any(wanted in " ".join(str(value).casefold().split()) for value in feature.attributes() if value is not None):
+                    continue
                 geometry = QgsGeometry(feature.geometry())
                 try:
-                    if geometry.isNull() or geometry.transform(transform) != 0 or not geometry.intersects(near):
+                    if geometry.isNull() or geometry.transform(transform) != 0 or (near is not None and not geometry.intersects(near)):
                         continue
                 except QgsCsException:
                     continue
-                if len(lines) == MAX_FEATURES:
+                if len(lines) == most:
                     more = True
                     break
                 facts = "; ".join(f"{field.name()}: {str(value)[:MAX_VALUE]}" for field, value in
                                   zip(layer.fields(), feature.attributes()) if value is not None and str(value) not in ("", "NULL"))
-                lines.append(f"{facts or '(inga uppgifter)'} | {self._coordinates(geometry)}")
+                lines.append(self._coordinates(geometry) if kort == "ja" else f"{facts or '(inga uppgifter)'} | {self._coordinates(geometry)}")
         self.did = f"Läste lagret {layer.name()[:MAX_VALUE]}"
         if more:
-            lines.append(f"(Fler än {MAX_FEATURES} objekt: välj ett mindre avstånd)")
-        return lambda: "\n".join(lines) or "Lagret har inget vid planen."
+            lines.append(f"(Fler än {most} objekt: {'sök efter något mer bestämt' if wanted else 'välj ett mindre avstånd'})")
+        return lambda: "\n".join(lines) or ("Inga träffar i lagret." if wanted else "Lagret har inget där.")
 
     # -- redigeringen ----------------------------------------------------------------------------
     def _step(self, action: Callable[[], bool], count: float, word: str) -> Callable[[], str]:

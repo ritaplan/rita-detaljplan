@@ -53,6 +53,8 @@ PAGE_TOOL = {
                                "Utelämna den för hela sidan."},
         "vrid": {"type": "number", "description": "90, 180 eller 270: vrider bilden medurs, om texten ligger ned. del räknas på "
                                                   "sidan innan den vrids."},
+        "linjer": {**_TEXT, "enum": ["ja"], "description": "När sidan är inpassad med passa_in_karta: ritar lagrets linjer (röda) och planens ytor (blå) "
+                                                           "ovanpå kartan, så att det syns om de ligger rätt."},
         "byt": {**_TEXT, "enum": ["ja"], "description": "Låter användaren välja fler eller andra pdf:er i QGIS."}},
         "required": [], "additionalProperties": False}}
 AGAIN_TOOL = {
@@ -122,6 +124,7 @@ def _boxes(tiles) -> str:
 class PdfTools:
     """Del av ``ai_tools.PlanTools``."""
     pdf_path = ""  # pdf:en som visa_pdf visar
+    pdf_shown = 1  # sidan som visades senast
     plan_year = 0  # året från aldre_plan
 
     @property
@@ -147,7 +150,8 @@ class PdfTools:
         self.did = f"Läste om planer från {int(ar)}"
         return lambda: old_plans.guide(int(ar))
 
-    def _visa_pdf(self, fil: str = "", sida: float = 1, del_: Optional[list] = None, vrid: float = 0, byt: str = "") -> Callable[[], str]:
+    def _visa_pdf(self, fil: str = "", sida: float = 1, del_: Optional[list] = None, vrid: float = 0, byt: str = "",
+                  linjer: str = "") -> Callable[[], str]:
         if fil in self.pdf_files and Path(self.pdf_files[fil]).is_file():
             self.pdf_path = self.pdf_files[fil]
         elif fil:
@@ -174,10 +178,12 @@ class PdfTools:
             pages = pdf_page.page_count(self.pdf_path)
             if sida != int(sida) or not 1 <= sida <= pages:
                 raise ToolError(f"{name} har {pages} {'sida' if pages == 1 else 'sidor'}.")
-            data, size = pdf_page.render(self.pdf_path, int(sida), tuple(part), int(vrid))
+            draw = self._overlay(self.pdf_path, int(sida), part) if linjer else None
+            data, size = pdf_page.render(self.pdf_path, int(sida), tuple(part), int(vrid), draw)
         except pdf_page.PdfError as exc:
             raise ToolError(str(exc)) from exc
         self.image = {"data": base64.b64encode(data).decode("ascii"), "mimeType": "image/jpeg"}
+        self.pdf_shown = int(sida)
         whole = part == [0, 0, 100, 100]
         self.did = f"Läste sida {sida:g} i {name}" + ("" if whole else ", förstorad")
         answer = f"{name}, sida {sida:g} av {pages}, " + ("hela sidan." if whole else f"del {[round(v, 1) for v in part]}.")
@@ -195,6 +201,9 @@ class PdfTools:
             left = _unread(state)
             answer += f" Kvar att läsa förstorat, om det inte är tomt papper: {_boxes(left)}." if left else " Hela sidan är nu läst i förstorade delar."
             answer += " Går en siffra inte att läsa säkert: förstora bara den, i en del på ungefär 5 till 10 procent."
+        if linjer:
+            answer = (f"{name}, sida {sida:g}, del {[round(v, 1) for v in part]}. Rött är linjerna i lagret som kartan passades in mot, blått är "
+                      "planens ytor. De ska ligga på kartans streck.")
         return lambda: answer
 
     def _bestammelser_fran_pdf(self, bestammelser: list, fil: str = "", genomforandetid: Optional[float] = None,
