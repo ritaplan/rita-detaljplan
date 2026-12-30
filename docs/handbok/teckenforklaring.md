@@ -8,7 +8,7 @@ titelruta.
 
 ## Exempellayout för plankartan
 
-1. Välj **Rita Detaljplan → Skapa exempellayout för plankarta…**.
+1. Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/layout.svg" width="18" alt="">&nbsp;Skapa exempellayout för plankarta…**.
 2. Välj **pappersformat**: A1, A2, A3 eller A4, liggande eller stående. A2 liggande är förvalt om planen ryms där i
    referensskalan, annars A1 liggande.
 3. En ny layout skapas och öppnas med
@@ -27,7 +27,7 @@ titelruta.
 
 Exempellayouterna är en **utgångspunkt**, inte mallar som bestämmer hur kommunens plankartor ska se ut. Alla åtta är samma
 plankarta: de liggande är samma sida i olika storlek, och de stående har kartan överst. Skedet, planens namn, kommunen och
-datumen för antagande och laga kraft hämtas från *Planens uppgifter* när layouten skapas; det som saknas står som
+datumen för antagande och laga kraft hämtas från <img src="../../rita_detaljplan/icons/info.svg" width="18" alt="">&nbsp;*Planens uppgifter* när layouten skapas; det som saknas står som
 *202x-xx-xx*. Ändrar du uppgifterna senare skapar du en ny exempellayout eller skriver om texten i layouten.
 
 Mallarna finns också som vanliga QGIS-mallar (`.qpt`) i pluginets mapp `data/layouts/`, så att du kan öppna dem i
@@ -42,7 +42,7 @@ ska ligga och skrivs inte ut.
 1. Öppna eller skapa en **layout** i QGIS.
 2. Vill du bestämma var teckenförklaringen ska ligga: rita ett objekt, till exempel en rektangel, och markera det.
    Teckenförklaringen fyller då den ytan. Annars läggs den längst till höger på sidan.
-3. Klicka på **Teckenförklaring** i verktygsfältet *Rita Detaljplan* i layoutfönstret.
+3. Klicka på <img src="../../rita_detaljplan/icons/legend.svg" width="18" alt="">&nbsp;**Teckenförklaring** i verktygsfältet *Rita Detaljplan* i layoutfönstret.
 
 <!-- BILD: teckenforklaring-layout.png | En layout med en färdig teckenförklaring till höger om kartan -->
 
@@ -55,7 +55,7 @@ när du ändrat i planen.
 
 ## Exportera plankartan som PDF
 
-Klicka på **Exportera PDF** bredvid teckenförklaringsknappen när layouten är klar och välj var filen ska sparas. Det är
+Klicka på <img src="../../rita_detaljplan/icons/export_pdf.svg" width="18" alt="">&nbsp;**Exportera PDF** bredvid teckenförklaringsknappen när layouten är klar och välj var filen ska sparas. Det är
 hela exporten: knappen sköter inställningarna och kontrollerar filen efteråt.
 
 - **Vektorgrafik:** kartan blir ritade linjer och ytor, inte en bild, så att filen går att göra om till PDF/A.
@@ -78,7 +78,7 @@ då grundkartan. Vill du att grundkartan ska synas genom planens färger, lägg 
 
 ## Anpassa utseendet
 
-Klicka på **Inställningar för teckenförklaring** bredvid knappen. Där ställer du in
+Klicka på <img src="../../rita_detaljplan/icons/legend_settings.svg" width="18" alt="">&nbsp;**Inställningar för teckenförklaring** bredvid knappen. Där ställer du in
 
 - teckensnitt,
 - storlek på rubriker och texter,

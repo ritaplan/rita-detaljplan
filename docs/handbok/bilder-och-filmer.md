@@ -36,6 +36,22 @@ Tips:
 - Bredd omkring 1200–1600 pixlar räcker. Komprimera gärna med till exempel [Squoosh](https://squoosh.app/).
 - Använd en exempelplan utan känsliga uppgifter.
 
+## Visa ett verktygs ikon
+
+När texten nämner ett verktyg, en knapp eller ett menyval som har en ikon i pluginet står ikonen före namnet:
+
+```markdown
+Klicka på <img src="../../rita_detaljplan/icons/open.svg" width="18" alt="">&nbsp;**Öppna**.
+Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/new.svg" width="18" alt="">&nbsp;Ny detaljplan…**.
+```
+
+- Länka alltid till pluginets egen fil i `rita_detaljplan/icons/`. Byts ikonen i pluginet byts den då också i handboken.
+- Lämna `alt` tom: namnet står redan intill. `&nbsp;` hör till: webbplatsen håller ihop ikonen med första ordet i namnet.
+- Nämns samma verktyg flera gånger i ett stycke räcker ikonen första gången.
+- Sätt inga ikoner i rubriker, eftersom länkarna till rubrikerna kan ändras då.
+- QGIS egna knappar och knappar utan ikon får ingen.
+- I `docs/anvandning.md` börjar sökvägen med `../` i stället för `../../`.
+
 ## Lägga in en film
 
 Filmerna ligger på ritaplan.xyz, inte i repot. Lägg varje film och en stillbild (poster) i mappen `film/detaljplan/` på

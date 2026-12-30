@@ -1,6 +1,6 @@
 # Kontrollera planen
 
-Knappen **Kontrollera planen** (skölden) öppnar en **panel i nederkant** av QGIS med två rutor:
+Knappen <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen** (skölden) öppnar en **panel i nederkant** av QGIS med två rutor:
 
 - **NGP-kontroll** granskar hela planen mot Lantmäteriets regler inför leverans.
 - **Topologikontroll** hittar små glapp och brytpunkter som nästan, men inte exakt, sammanfaller, och rättar dem.
@@ -8,7 +8,7 @@ Knappen **Kontrollera planen** (skölden) öppnar en **panel i nederkant** av QG
 [![Film: Kontrollera planen och rätta avvikelser (2 min)](https://ritaplan.xyz/film/detaljplan/kontrollera.jpg)](https://ritaplan.xyz/film/detaljplan/kontrollera.mp4)
 
 Kartan syns ovanför panelen, som kan vara öppen **medan du redigerar**. Den läser också det du ritat men ännu inte sparat.
-Har planen ändrats sedan kontrollen står det på knappen **Kontrollera igen** i panelens titelrad. Klicka på den för att köra båda kontrollerna
+Har planen ändrats sedan kontrollen står det på knappen <img src="../../rita_detaljplan/icons/refresh.svg" width="18" alt="">&nbsp;**Kontrollera igen** i panelens titelrad. Klicka på den för att köra båda kontrollerna
 igen. Du kan dra i kanten mellan rutorna. Panelen stängs med korset i hörnet och kan flyttas som andra paneler i QGIS.
 Ligger den vid sidan hamnar rutorna under varandra.
 
@@ -21,19 +21,19 @@ Skölden på knappen visar den **senaste kontrollen**:
 
 | Sköld | Betyder |
 |---|---|
-| **Röd** med kryss | Planen har fel. |
-| **Gul** med utropstecken | Bara varningar. |
-| **Grön** med bock | Inga fel eller varningar. |
-| **Grå** med frågetecken | Inte kontrollerad, eller ändrad sedan kontrollen. |
+| <img src="../../rita_detaljplan/icons/validate-error.svg" width="18" alt="">&nbsp;**Röd** med kryss | Planen har fel. |
+| <img src="../../rita_detaljplan/icons/validate-warning.svg" width="18" alt="">&nbsp;**Gul** med utropstecken | Bara varningar. |
+| <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Grön** med bock | Inga fel eller varningar. |
+| <img src="../../rita_detaljplan/icons/validate-unknown.svg" width="18" alt="">&nbsp;**Grå** med frågetecken | Inte kontrollerad, eller ändrad sedan kontrollen. |
 
-Planen kontrolleras när du öppnar panelen, klickar på **Kontrollera igen**, sparar eller öppnar *Leverans och export*. Den kontrolleras
+Planen kontrolleras när du öppnar panelen, klickar på <img src="../../rita_detaljplan/icons/refresh.svg" width="18" alt="">&nbsp;**Kontrollera igen**, sparar eller öppnar <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;*Leverans och export*. Den kontrolleras
 **inte medan du ritar**, så att pluginet inte blir långsammare.
 
 Skölden följer NGP-kontrollen. Förslagen i topologikontrollen, till exempel att flytta en brytpunkt, påverkar den inte.
 
 ## NGP-kontroll
 
-1. Klicka på **Kontrollera planen** i verktygsfältet. Knappen finns också i den blå rutan i *Leverans och export*, som då
+1. Klicka på <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen** i verktygsfältet. Knappen finns också i den blå rutan i <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;*Leverans och export*, som då
    stängs.
 2. Gå igenom listan. Avvikelserna är uppdelade i tre slag:
    - **Fel** – stoppar leveransen och måste rättas.
@@ -42,7 +42,7 @@ Skölden följer NGP-kontrollen. Förslagen i topologikontrollen, till exempel a
 3. Klicka på **Visa nästa** för att gå till nästa rad som finns i kartan. Ytan markeras och kartan zoomar dit. Gäller
    felet bara en del av en yta visas den delen med en röd kontur i ett par sekunder. Rätta felet och klicka igen.
    Du kan också **dubbelklicka** på en rad.
-4. Klicka på **Kontrollera igen** när du har rättat. Du står kvar på samma ställe i listan.
+4. Klicka på <img src="../../rita_detaljplan/icons/refresh.svg" width="18" alt="">&nbsp;**Kontrollera igen** när du har rättat. Du står kvar på samma ställe i listan.
 
 Kontrollen körs också automatiskt när du avslutar redigeringen. Resultatet visas då i meddelandefältet.
 
@@ -95,7 +95,7 @@ Alla regler finns i [Regler från Lantmäteriets vägledning](../ngp-regler.md).
 Två gränser som nästan, men inte exakt, ligger på varandra ritas båda. Då kan en gräns se olika tjock ut på olika
 ställen. Topologikontrollen hittar sådant och föreslår rättningar.
 
-1. Klicka på **Kontrollera planen**. Knappen är tillgänglig så snart planområdet är ritat. Topologikontrollen är den
+1. Klicka på <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen**. Knappen är tillgänglig så snart planområdet är ritat. Topologikontrollen är den
    högra rutan.
 2. Välj **tolerans**. Förvalet är 10 cm, som reglerna räknar med. Större avstånd ses som avsiktliga och lämnas orörda.
 3. Gå igenom listan. Den har tre avsnitt (se nedan). **Markerar du en rad** ritas dess ändringar direkt i kartan: en
@@ -140,7 +140,7 @@ ett ångra-steg per lager.
 Under rubriken *Kräver ditt beslut* visas avvikelserna om täckning och överlapp. De är samma kontroller som i rutan *NGP-kontroll*:
 
 - **Planområdet saknar användning** (fel). Knappen *Fyll återstoden* fyller det som saknas, på
-  samma sätt som *Fyll användning*. *Visa i kartan* zoomar till den del som saknar användning och visar den
+  samma sätt som <img src="../../rita_detaljplan/icons/fill_use.svg" width="18" alt="">&nbsp;*Fyll användning*. *Visa i kartan* zoomar till den del som saknar användning och visar den
   med en röd kontur i ett par sekunder.
 - **Användning utanför planområdet** och **användningsområden som överlappar** varandra (fel eller varning, efter storlek).
 - **Glapp mellan användningsområden** som är smalare än regeln tillåter, och **egenskap utanför användningen**.

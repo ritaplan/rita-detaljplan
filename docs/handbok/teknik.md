@@ -186,7 +186,7 @@ i ett schema som har tabellerna räcker det att läsa och skriva.
 ### Lägga till lager själv
 
 Lägger du till ett av schemats lager med QGIS egen dialog saknar det filtret på `plan`. Då visas alla planers rader
-blandade, och pluginet känner inte igen lagret som ett planlager. Använd alltid pluginets **Öppna**.
+blandade, och pluginet känner inte igen lagret som ett planlager. Använd alltid pluginets <img src="../../rita_detaljplan/icons/open.svg" width="18" alt="">&nbsp;**Öppna**.
 
 ## Utcheckning och incheckning
 
@@ -359,7 +359,7 @@ Under exporten
   kant, normalerna utåt) när båda höjderna finns, annars en yta med höjdvärde. Den vertikala avgränsningen härleds ur
   höjderna och utelämnas för en kropp (`core/vertical.py`).
 
-Exporten ändrar ingenting i planen. **Importera leverans (JSON)** gör samma sak åt andra hållet.
+Exporten ändrar ingenting i planen. <img src="../../rita_detaljplan/icons/import_plan.svg" width="18" alt="">&nbsp;**Importera leverans (JSON)** gör samma sak åt andra hållet.
 
 ## Leveransen till NGP
 

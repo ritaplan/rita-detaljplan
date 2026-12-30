@@ -1,12 +1,12 @@
 # Leverera planen
 
-Klicka på **Leverans och export** (pilen uppåt). Dialogen har tre val:
+Klicka på <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;**Leverans och export** (pilen uppåt). Dialogen har tre val:
 
-- **Leverera till NGP** – skickar planen till Nationella geodataplattformen.
-- **Spara som JSON-fil** – sparar leveransen som en fil.
-- **Skapa arkivpaket** – se [Arkivpaket](arkivpaket.md). Det levererar ingenting till NGP.
+- <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;**Leverera till NGP** – skickar planen till Nationella geodataplattformen.
+- <img src="../../rita_detaljplan/icons/file_json.svg" width="18" alt="">&nbsp;**Spara som JSON-fil** – sparar leveransen som en fil.
+- <img src="../../rita_detaljplan/icons/archive.svg" width="18" alt="">&nbsp;**Skapa arkivpaket** – se [Arkivpaket](arkivpaket.md). Det levererar ingenting till NGP.
 
-Överst i en blå ruta visas hur många fel och varningar planen har, med knappen **Kontrollera planen…**. Den stänger
+Överst i en blå ruta visas hur många fel och varningar planen har, med knappen <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen…**. Den stänger
 dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kontrollera.md)).
 
 [![Film: Leverera planen till en fil och till NGP (2 min)](https://ritaplan.xyz/film/detaljplan/leverera.jpg)](https://ritaplan.xyz/film/detaljplan/leverera.mp4)
@@ -17,7 +17,7 @@ dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kont
 
 ## Spara som JSON-fil
 
-1. Välj **Spara som JSON-fil**.
+1. Välj <img src="../../rita_detaljplan/icons/file_json.svg" width="18" alt="">&nbsp;**Spara som JSON-fil**.
 2. Välj var filen ska sparas.
 
 Filen följer Lantmäteriets format för detaljplan 4.1 (`application/vnd.lm.detaljplan.v4+json`). Den kan till exempel
@@ -40,8 +40,8 @@ Vid exporten
 
 ### Ställ in leveransen första gången
 
-1. Öppna inställningarna med **Inställningar…** i dialogen *Leverans och export*, eller via
-   **Rita Detaljplan → Inställning anslutning NGP…**. Dialogen har tre flikar: **Produktion**, **Verifiering** och
+1. Öppna inställningarna med **Inställningar…** i dialogen <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;*Leverans och export*, eller via
+   **Rita Detaljplan → <img src="../../rita_detaljplan/icons/install.svg" width="18" alt="">&nbsp;Inställning anslutning NGP…**. Dialogen har tre flikar: **Produktion**, **Verifiering** och
    **Sökning**, var och en med egna adresser och egen nyckel.
 2. Välj överst vilken miljö **leveransen går till**: *Verifiering* eller *Produktion*. Börja med *Verifiering*.
 3. Välj eller skapa en **autentiseringskonfiguration** av typen *Grundläggande autentisering*, med nyckel och
@@ -55,12 +55,12 @@ Vid exporten
 
 <!-- BILD: ngp-installningar.png | Inställning anslutning NGP med flikarna Produktion, Verifiering och Sökning -->
 
-Dialogen *Leverans och export* öppnas alltid, även innan inställningarna är gjorda. Då är *Leverera till NGP*
-avstängt med en förklaring, men *Spara som JSON-fil* fungerar.
+Dialogen <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;*Leverans och export* öppnas alltid, även innan inställningarna är gjorda. Då är *Leverera till NGP*
+avstängt med en förklaring, men <img src="../../rita_detaljplan/icons/file_json.svg" width="18" alt="">&nbsp;*Spara som JSON-fil* fungerar.
 
 ### Leverera
 
-1. Välj **Leverera till NGP**.
+1. Välj <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;**Leverera till NGP**.
 2. Kontrollera **miljön** och **kommunkoden** (hämtas från planens kommun).
 3. Levererar du till **Produktion** måste du kryssa i *Jag förstår att en godkänd plan publiceras i
    produktionsmiljön*.
@@ -78,11 +78,11 @@ validering och visar sedan status och valideringsrapport.
 Har du en plan i Lantmäteriets JSON-format, till exempel från ett annat verktyg som ArcGIS Pro, kan du skapa en ny
 plan från den i stället för att rita.
 
-1. Välj **Rita Detaljplan → Importera leverans (JSON)…**. Valet finns bara i menyn.
+1. Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/import_plan.svg" width="18" alt="">&nbsp;Importera leverans (JSON)…**. Valet finns bara i menyn.
 2. Välj filen.
 3. Kommun och planbeteckning föreslås från filen, och koordinatsystemet som filen anger (`koordinatsystemPlan`) är
    förvalt. Välj mapp och, vid behov, ett annat koordinatsystem som för en [ny plan](kom-igang.md#skapa-en-ny-plan).
-4. Spara planen med **disketten** när importen är klar. Den sparas inte automatiskt.
+4. Spara planen med <img src="../../rita_detaljplan/icons/stop.svg" width="18" alt="">&nbsp;**disketten** när importen är klar. Den sparas inte automatiskt.
 
 Planområdet, användnings- och egenskapsytorna med bestämmelser, beslutsinformationen och handlingarna kommer med.
 
@@ -98,7 +98,7 @@ den bestämmelsen, och meddelandefältet listar vad som hoppades över.
 där. En antagen plan följer inte alltid de regler pluginet har när du ritar själv. En egenskapsyta får därför gå över
 gränsen mellan kvartersmark och allmän plats, bara någon av användningarna under har bestämmelsens form. En bestämmelse
 som ändå inte följer reglerna, till exempel en bestämmelse för allmän plats på kvartersmark eller en där ett värde
-saknas, behålls som den står i filen. Den visas i importrapporten som *Behölls som den är* med skälet, och *Kontrollera
+saknas, behålls som den står i filen. Den visas i importrapporten som *Behölls som den är* med skälet, och <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;*Kontrollera
 planen* visar felet. Samma bestämmelse två gånger på samma mark läses in en gång, och ett tomt beslut i filen hoppas
 över. Filen får börja med en BOM.
 

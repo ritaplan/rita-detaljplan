@@ -27,10 +27,10 @@ autentiseringskonfiguration, så att lösenordet inte sparas i klartext.
 
 ### 3. Skapa schemat och tabellerna
 
-1. Välj **Ny detaljplan…** och **PostGIS-databas** under *Lagras i*.
+1. Välj <img src="../../rita_detaljplan/icons/new.svg" width="18" alt="">&nbsp;**Ny detaljplan…** och **PostGIS-databas** under *Lagras i*.
 2. Välj anslutningen och skriv schemat, till exempel `detaljplaner`, och plan-id `uppstart`.
 3. Fyll i kommun, mapp och koordinatsystem och skapa planen. Koordinatsystemet gäller sedan alla planer i schemat.
-4. Ta bort planen `uppstart` i databashanteraren med **Ta bort plan…**. Tabellerna blir kvar.
+4. Ta bort planen `uppstart` i databashanteraren med <img src="../../rita_detaljplan/icons/delete.svg" width="18" alt="">&nbsp;**Ta bort plan…**. Tabellerna blir kvar.
 
 ### 4. Skapa en grupp som får läsa och skriva
 
@@ -62,12 +62,12 @@ Varje användare installerar sedan pluginet och lägger in anslutningen i QGIS m
 
 | Du vill | Gör så här |
 |---|---|
-| Börja en ny plan | **Ny detaljplan…**, *PostGIS-databas*, schemat `detaljplaner` och ett nytt plan-id |
-| Rita | Klicka på **pennan**. Planen checkas ut: den låses och kopieras till din dator |
-| Lämna tillbaka | Avsluta redigeringen och klicka på **Checka in** |
-| Fortsätta en annan dag | **Öppna**, markera planen och välj **Checka ut och öppna** |
-| Bara titta | **Öppna skrivskyddad** eller **Planmosaik…** |
-| Skydda en plan som vunnit laga kraft | Markera den i databashanteraren och välj **Skrivskydda…** |
+| Börja en ny plan | <img src="../../rita_detaljplan/icons/new.svg" width="18" alt="">&nbsp;**Ny detaljplan…**, *PostGIS-databas*, schemat `detaljplaner` och ett nytt plan-id |
+| Rita | Klicka på <img src="../../rita_detaljplan/icons/start.svg" width="18" alt="">&nbsp;**pennan**. Planen checkas ut: den låses och kopieras till din dator |
+| Lämna tillbaka | Avsluta redigeringen och klicka på <img src="../../rita_detaljplan/icons/checkin.svg" width="18" alt="">&nbsp;**Checka in** |
+| Fortsätta en annan dag | <img src="../../rita_detaljplan/icons/open.svg" width="18" alt="">&nbsp;**Öppna**, markera planen och välj <img src="../../rita_detaljplan/icons/checkout.svg" width="18" alt="">&nbsp;**Checka ut och öppna** |
+| Bara titta | <img src="../../rita_detaljplan/icons/view.svg" width="18" alt="">&nbsp;**Öppna skrivskyddad** eller <img src="../../rita_detaljplan/icons/mosaic.svg" width="18" alt="">&nbsp;**Planmosaik…** |
+| Skydda en plan som vunnit laga kraft | Markera den i databashanteraren och välj <img src="../../rita_detaljplan/icons/protect.svg" width="18" alt="">&nbsp;**Skrivskydda…** |
 
 Medan en plan är utcheckad kan ingen annan ändra den, och de ser vem som har den. Läs mer i
 [Lagring](lagring.md).
