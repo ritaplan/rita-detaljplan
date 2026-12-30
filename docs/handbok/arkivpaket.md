@@ -1,6 +1,6 @@
 # Arkivpaket
 
-**Skapa arkivpaket** samlar planen och dess handlingar i en mapp som är förberedd för långtidsbevarande. Paketet har
+<img src="../../rita_detaljplan/icons/archive.svg" width="18" alt="">&nbsp;**Skapa arkivpaket** samlar planen och dess handlingar i en mapp som är förberedd för långtidsbevarande. Paketet har
 bevarandemetadata enligt Boverkets dataelementkatalog (maj 2026, PREMIS 3.0) och kontrollsummor för alla filer.
 
 [![Film: Skapa och kontrollera ett arkivpaket (2 min)](https://ritaplan.xyz/film/detaljplan/arkivpaket.jpg)](https://ritaplan.xyz/film/detaljplan/arkivpaket.mp4)
@@ -8,7 +8,7 @@ bevarandemetadata enligt Boverkets dataelementkatalog (maj 2026, PREMIS 3.0) och
 ## Skapa ett arkivpaket
 
 1. **Avsluta och spara** redigeringen. Paketet visar planen som den är sparad.
-2. Välj **Rita Detaljplan → Skapa arkivpaket…**, eller *Skapa arkivpaket* i dialogen *Leverans och export*.
+2. Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/archive.svg" width="18" alt="">&nbsp;Skapa arkivpaket…**, eller *Skapa arkivpaket* i dialogen <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;*Leverans och export*.
 3. Lägg till handlingarna med **Lägg till filer…**: plankartan, planbeskrivningen och övriga handlingar.
 4. Fyll gärna i **Utförd av**. Det är frivilligt och förs in som den som skapade paketet.
 5. Skapa paketet.
@@ -23,7 +23,7 @@ bevarandemetadata enligt Boverkets dataelementkatalog (maj 2026, PREMIS 3.0) och
 ### Det här kommer med ur planen
 
 - En **kopia av planens GeoPackage**, som en ögonblicksbild. Originalet rörs inte.
-- **Leveransfilen** (JSON, detaljplan 4.1), samma som *Spara som JSON-fil*.
+- **Leveransfilen** (JSON, detaljplan 4.1), samma som <img src="../../rita_detaljplan/icons/file_json.svg" width="18" alt="">&nbsp;*Spara som JSON-fil*.
 
 En plan i en databas har ingen fil att kopiera. Leveransfilen innehåller då hela planen.
 
@@ -64,7 +64,7 @@ Med dem kan `PREMIS.xml`, planens uppgifter och leveransfilen valideras utan int
 
 ## Kontrollera ett arkivpaket
 
-Välj **Rita Detaljplan → Kontrollera arkivpaket…** och peka ut paketmappen. Kontrollen räknar om kontrollsummorna och
+Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/archive_check.svg" width="18" alt="">&nbsp;Kontrollera arkivpaket…** och peka ut paketmappen. Kontrollen räknar om kontrollsummorna och
 visar om en fil har
 
 - **ändrats**,

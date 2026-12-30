@@ -44,7 +44,7 @@ bland QGIS menyer för tillägg.
 
 ## Skapa en ny plan
 
-1. Välj **Rita Detaljplan → Ny detaljplan…** eller klicka på ikonen *Ny detaljplan* i verktygsfältet.
+1. Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/new.svg" width="18" alt="">&nbsp;Ny detaljplan…** eller klicka på ikonen *Ny detaljplan* i verktygsfältet.
 2. Fyll i dialogen:
    - **Kommun** – välj i listan. Du kan skriva för att söka bland alla 290 kommuner.
    - **Planbeteckning** – används också som namn på filen.
@@ -77,7 +77,7 @@ tilldelar bestämmelser: bara de som gällde den dagen. Versionerna är de som B
 (2020-10-01, 2021-10-14, 2022-11-01, 2024-05-02 och 2025-12-01). *Senaste* är rätt för en ny plan.
 
 Välj en äldre version när du arbetar vidare på en plan som påbörjades med en äldre katalog. Du kan byta version senare
-under *Planens uppgifter*. Bytet ändrar inte bestämmelser som redan är satta: det styr bara vad som visas i listorna.
+under <img src="../../rita_detaljplan/icons/info.svg" width="18" alt="">&nbsp;*Planens uppgifter*. Bytet ändrar inte bestämmelser som redan är satta: det styr bara vad som visas i listorna.
 
 Före 2020-10-01 fanns bestämmelserna i en annan form, utan geometrityp, och går inte att välja i listorna. En plan från
 den tiden digitaliserar du i stället med tolkningsbestämmelserna (se nedan).
@@ -85,7 +85,7 @@ den tiden digitaliserar du i stället med tolkningsbestämmelserna (se nedan).
 ### Digitalisera en äldre plan
 
 Ska du föra över en äldre, analog plan till digital form kryssar du i **Jag digitaliserar en äldre plan**. Du kan
-också slå på läget senare under *Planens uppgifter*.
+också slå på läget senare under <img src="../../rita_detaljplan/icons/info.svg" width="18" alt="">&nbsp;*Planens uppgifter*.
 
 I digitaliseringsläget:
 
@@ -109,12 +109,12 @@ Knapparna ligger i grupper, med ett streck mellan. En knapp med en liten pil har
 
 | Grupp | Knappar | Läs mer |
 |---|---|---|
-| **Plan** | **Ny detaljplan**, **Öppna** (en meny med fil, databas och senaste planer), **Databashanteraren** (under pilen: **Checka ut / Checka in**) och **Planens uppgifter** | [Lagring](lagring.md), [Planens uppgifter](planens-uppgifter.md) |
-| **Redigera** | **Pennan** öppnar planlagren för redigering och byts då mot **disketten**, som avslutar och frågar om ändringarna ska sparas. **Ångra**, **Gör om**, **Markera** och **Avmarkera alla**. | [Rita planen](rita-planen.md) |
-| **Rita** | Planområde, användning, egenskap (under pilen: sekundär egenskap), egenskapslinje, egenskapspunkt, **Fyll användning**, **Fyll egenskap** och hjälplinje (under pilen: hjälpyta, hjälppunkt och **Importera geometrier**) | [Rita planen](rita-planen.md) |
-| **Bestämmelser** | **Tilldela bestämmelser**, **Kopiera bestämmelser** och **Text**, som flyttar en text (under pilen: **Dölj texter**) | [Bestämmelser](bestammelser.md) |
-| **Leverera** | **Kontrollera planen** (skölden, vars färg visar den senaste kontrollen), **Leverans och export** och **Tagga planbeskrivning** | [Kontrollera planen](kontrollera.md), [Leverera](leverera.md), [Tagga planbeskrivning](tagga-planbeskrivning.md) |
-| **AI** | **AI-assistent** | [AI-assistenten](ai-assistent.md) |
+| **Plan** | <img src="../../rita_detaljplan/icons/new.svg" width="18" alt="">&nbsp;**Ny detaljplan**, <img src="../../rita_detaljplan/icons/open.svg" width="18" alt="">&nbsp;**Öppna** (en meny med fil, databas och senaste planer), <img src="../../rita_detaljplan/icons/database.svg" width="18" alt="">&nbsp;**Databashanteraren** (under pilen: <img src="../../rita_detaljplan/icons/checkout.svg" width="18" alt="">&nbsp;**Checka ut** / <img src="../../rita_detaljplan/icons/checkin.svg" width="18" alt="">&nbsp;**Checka in**) och <img src="../../rita_detaljplan/icons/info.svg" width="18" alt="">&nbsp;**Planens uppgifter** | [Lagring](lagring.md), [Planens uppgifter](planens-uppgifter.md) |
+| **Redigera** | <img src="../../rita_detaljplan/icons/start.svg" width="18" alt="">&nbsp;**Pennan** öppnar planlagren för redigering och byts då mot <img src="../../rita_detaljplan/icons/stop.svg" width="18" alt="">&nbsp;**disketten**, som avslutar och frågar om ändringarna ska sparas. <img src="../../rita_detaljplan/icons/undo.svg" width="18" alt="">&nbsp;**Ångra**, <img src="../../rita_detaljplan/icons/redo.svg" width="18" alt="">&nbsp;**Gör om**, <img src="../../rita_detaljplan/icons/select.svg" width="18" alt="">&nbsp;**Markera** och <img src="../../rita_detaljplan/icons/deselect.svg" width="18" alt="">&nbsp;**Avmarkera alla**. | [Rita planen](rita-planen.md) |
+| **Rita** | <img src="../../rita_detaljplan/icons/plan.svg" width="18" alt="">&nbsp;Planområde, <img src="../../rita_detaljplan/icons/use.svg" width="18" alt="">&nbsp;användning, <img src="../../rita_detaljplan/icons/property.svg" width="18" alt="">&nbsp;egenskap (under pilen: <img src="../../rita_detaljplan/icons/property_secondary.svg" width="18" alt="">&nbsp;sekundär egenskap), <img src="../../rita_detaljplan/icons/line.svg" width="18" alt="">&nbsp;egenskapslinje, <img src="../../rita_detaljplan/icons/point.svg" width="18" alt="">&nbsp;egenskapspunkt, <img src="../../rita_detaljplan/icons/fill_use.svg" width="18" alt="">&nbsp;**Fyll användning**, <img src="../../rita_detaljplan/icons/fill_property.svg" width="18" alt="">&nbsp;**Fyll egenskap** och <img src="../../rita_detaljplan/icons/helper.svg" width="18" alt="">&nbsp;hjälplinje (under pilen: <img src="../../rita_detaljplan/icons/helper_area.svg" width="18" alt="">&nbsp;hjälpyta, <img src="../../rita_detaljplan/icons/helper_point.svg" width="18" alt="">&nbsp;hjälppunkt och <img src="../../rita_detaljplan/icons/import_geometry.svg" width="18" alt="">&nbsp;**Importera geometrier**) | [Rita planen](rita-planen.md) |
+| **Bestämmelser** | <img src="../../rita_detaljplan/icons/assign.svg" width="18" alt="">&nbsp;**Tilldela bestämmelser**, <img src="../../rita_detaljplan/icons/copy.svg" width="18" alt="">&nbsp;**Kopiera bestämmelser** och <img src="../../rita_detaljplan/icons/text.svg" width="18" alt="">&nbsp;**Text**, som flyttar en text (under pilen: <img src="../../rita_detaljplan/icons/labels.svg" width="18" alt="">&nbsp;**Dölj texter**) | [Bestämmelser](bestammelser.md) |
+| **Leverera** | <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen** (skölden, vars färg visar den senaste kontrollen), <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;**Leverans och export** och <img src="../../rita_detaljplan/icons/planbeskrivning.svg" width="18" alt="">&nbsp;**Tagga planbeskrivning** | [Kontrollera planen](kontrollera.md), [Leverera](leverera.md), [Tagga planbeskrivning](tagga-planbeskrivning.md) |
+| **AI** | <img src="../../rita_detaljplan/icons/ai.svg" width="18" alt="">&nbsp;**AI-assistent** | [AI-assistenten](ai-assistent.md) |
 
 Egenskap och hjälplager visar det verktyg du valde sist.
 
@@ -127,8 +127,8 @@ medan du redigerar. Du kan dölja det helt med **Rita Detaljplan → Rita Detalj
 
 Här finns:
 
-- samma knappar som ovan: **Markera**, **Avmarkera alla**, **Text**, **Dölj texter**, **Fyll användning** och
-  **Fyll egenskap**,
+- samma knappar som ovan: <img src="../../rita_detaljplan/icons/select.svg" width="18" alt="">&nbsp;**Markera**, <img src="../../rita_detaljplan/icons/deselect.svg" width="18" alt="">&nbsp;**Avmarkera alla**, <img src="../../rita_detaljplan/icons/text.svg" width="18" alt="">&nbsp;**Text**, <img src="../../rita_detaljplan/icons/labels.svg" width="18" alt="">&nbsp;**Dölj texter**, <img src="../../rita_detaljplan/icons/fill_use.svg" width="18" alt="">&nbsp;**Fyll användning** och
+  <img src="../../rita_detaljplan/icons/fill_property.svg" width="18" alt="">&nbsp;**Fyll egenskap**,
 - **Dela objekt**, **Lägg till hål**, **Slå ihop valda objekt** och **Brytpunkter**,
 - **Trimma/Förläng objekt**,
 - **Spårning**, **Parallell** och **Vinkelrätt** – samma knappar som i QGIS egna verktygsfält.

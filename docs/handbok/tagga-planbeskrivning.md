@@ -1,6 +1,6 @@
 # Tagga planbeskrivning
 
-Programmet **Tagga planbeskrivning** taggar planbeskrivningen (Word, `.docx`) enligt Boverkets föreskrifter BFS 2020:8
+Programmet <img src="../../rita_detaljplan/icons/planbeskrivning.svg" width="18" alt="">&nbsp;**Tagga planbeskrivning** taggar planbeskrivningen (Word, `.docx`) enligt Boverkets föreskrifter BFS 2020:8
 och Lantmäteriets Planbeskrivning 2.0. Varje avsnitt får tema, grupp och undergrupp, och motiven kopplas till planens
 bestämmelser.
 
@@ -10,7 +10,7 @@ bestämmelser.
 
 ## Öppna programmet
 
-Klicka på **Tagga planbeskrivning** (dokumentet med en etikett) i verktygsfältet. Programmet öppnas i ett eget fönster
+Klicka på <img src="../../rita_detaljplan/icons/planbeskrivning.svg" width="18" alt="">&nbsp;**Tagga planbeskrivning** (dokumentet med en etikett) i verktygsfältet. Programmet öppnas i ett eget fönster
 med den aktiva planen vald. Knappen är grå tills planområdet är ritat.
 
 ## Utan QGIS: i webbläsaren

@@ -1,6 +1,6 @@
 # Planens uppgifter
 
-Dialogen **Planens uppgifter** (skrivplattan) samlar allt om planen som inte är geometri: namn, syfte,
+Dialogen <img src="../../rita_detaljplan/icons/info.svg" width="18" alt="">&nbsp;**Planens uppgifter** (skrivplattan) samlar allt om planen som inte är geometri: namn, syfte,
 status, genomförandetid, kvalitet, motiv, beslut och handlingar. Här finns också en checklista över vad som återstår
 före leverans.
 
@@ -10,7 +10,7 @@ Du kan spara när som helst och fylla i resten senare. Saknade uppgifter stoppar
 
 - **Gula rutor** med en röd asterisk är obligatoriska och ännu tomma. De blir vita när du fyllt i dem.
 - **Röda rutor** innehåller ett felskrivet datum. Det stoppar sparandet tills du rättat det.
-- Alla datumrutor har en **kalenderknapp** till höger.
+- Alla datumrutor har en <img src="../../rita_detaljplan/icons/calendar.svg" width="18" alt="">&nbsp;**kalenderknapp** till höger.
 
 Dialogen har flera avsnitt. Du väljer avsnitt i menyn till vänster.
 
