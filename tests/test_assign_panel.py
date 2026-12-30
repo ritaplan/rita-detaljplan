@@ -115,6 +115,18 @@ class AssignWindowTests(GuiCase):
         self.wait_for_fit()
         self.assertEqual(self.hidden_part(), 0)
 
+    def test_a_height_that_the_system_has_rounded_is_left_alone(self):
+        """Med skärmen skalad till 150 % bad fönstret om samma höjd om och om igen, och skakade en pixel upp och ned."""
+        self.click(20, 50)
+        self.wait_for_fit()
+        for number in range(8):
+            self.panel.rows_list.addItem(f"Rad {number}")
+        self.wait_for_fit()
+        rounded = self.window.height() - 1
+        self.window.resize(self.window.width(), rounded)
+        self.wait_for_fit()
+        self.assertEqual(self.window.height(), rounded)
+
     def test_the_scroll_bar_never_shows_while_the_window_follows_the_content(self):
         """Den blinkade till varje gång innehållet blev högre, och raderna hoppade i sidled."""
         self.draw("egenskap_yta", INSIDE)

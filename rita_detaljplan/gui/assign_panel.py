@@ -53,6 +53,7 @@ from .variable_form import VariableForm
 TABS = {cat.USE_LAYER: "Användning", "egenskap_yta": "Egenskaper", "egenskap_linje": "Linje", "egenskap_punkt": "Punkt",
         HELPER_LAYER: "Hjälplinje", HELPER_AREA: "Hjälpyta", HELPER_POINT: "Hjälppunkt"}
 NEXT_HINT = "Klicka på nästa yta i kartan, så byter fönstret till den."
+ROUNDING = 2  # så många pixlar kan systemet ändra en höjd när skärmen är skalad, t.ex. 150 %
 MAX_USED_BUTTONS = 12  # fler bestämmelser som redan finns i planen nås med knappen Fler
 
 
@@ -937,6 +938,7 @@ class AssignWindow(DialogWindow):
         self._placed = False
         self._fitting = self._dragged = self._dragging = False
         self._least = 0  # höjden som användaren har dragit ut fönstret till
+        self._asked = QSize()  # storleken som fit bad om senast
         self._fit_timer = QTimer(self)
         self._fit_timer.setSingleShot(True)
         self._fit_timer.timeout.connect(self.fit)
@@ -982,6 +984,9 @@ class AssignWindow(DialogWindow):
                 width = self.width() if self._placed else normal
                 if (width, height) == (self.width(), self.height()):
                     break
+                asked, self._asked = self._asked, QSize(width, height)
+                if asked == self._asked and width == self.width() and abs(height - self.height()) <= ROUNDING:
+                    break  # skalningen har avrundat höjden: samma fråga igen får fönstret att skaka
                 self.resize(width, height)
         finally:
             self._fitting = False

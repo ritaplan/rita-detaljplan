@@ -10,6 +10,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - När fönstret växte, till exempel när man valde en bestämmelse, blinkade en rullist till i högerkanten och fälten blev
     smalare en kort stund. Ibland blev den kvar fast allt redan syntes.
   - Nu visas den bara när skärmen är för låg för innehållet.
+  - Med skärmen skalad, till exempel till 150 %, kunde fönstret också skaka en pixel upp och ned. Det gör det inte längre.
 
 ## [0.2.17] – byggnadsarean gäller på varje del av kvarteret
 
