@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from plan_case import INSIDE, LEFT, PLAN, RIGHT, pump  # noqa: E402
+from plan_case import INSIDE, LEFT, PLAN, RIGHT, pick, pump  # noqa: E402
 from test_toolbar import GuiCase  # noqa: E402
 
 from qgis.core import QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsPointXY, QgsVectorLayer  # noqa: E402
@@ -29,8 +29,9 @@ from qgis.PyQt.QtGui import QImage, QPainter, QPdfWriter  # noqa: E402
 from qgis.PyQt.QtNetwork import QLocalSocket  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QAbstractSlider, QToolButton  # noqa: E402
+from rita_detaljplan.core import catalog as cat  # noqa: E402
 from rita_detaljplan.core import chatgpt_app, claude_app  # noqa: E402
-from rita_detaljplan.core.ai_tools import TOOLS, PlanTools, ToolError  # noqa: E402
+from rita_detaljplan.core.ai_tools import INSTRUCTIONS, TOOLS, PlanTools, ToolError  # noqa: E402
 from rita_detaljplan.core.mcp_bundle import build, fingerprint, plugin_version  # noqa: E402
 from rita_detaljplan.core.mcp_server import ToolServer, _client  # noqa: E402
 from rita_detaljplan.gui import theme  # noqa: E402
@@ -135,6 +136,23 @@ class ToolTests(AiCase):
         with self.assertRaises(ToolError):
             self.run_tool("tilldela", yta=f"egenskap_yta:{prop.id()}", bestammelse=height.id, varden=["hög"])
         self.assertEqual(self.controller.rows_of("egenskap_yta", prop.id()), [])
+
+    def test_a_provision_for_the_whole_use_goes_on_every_buildable_part(self):
+        self.assertIn("Rita aldrig en egenskapsyta över hela kvarteret", INSTRUCTIONS)
+        self.catalog = cat.Catalog.load(ROOT / "rita_detaljplan" / "data" / "planbestammelsekatalog.json")
+        self.draw("detaljplan", PLAN)
+        area = self.draw("anvandning_yta", LEFT)
+        use = f"anvandning_yta:{area.id()}"
+        self.run_tool("tilldela", yta=use, bestammelse=pick(self.catalog, layer="anvandning_yta", contains="Bostäder",
+                                                            form="Kvartersmark").id)
+        strip = self.run_tool("rita", sort="egenskap", koordinater=[[0, 45], [50, 45], [50, 55], [0, 55]])
+        self.run_tool("tilldela", yta=self.reference(strip),
+                      bestammelse=pick(self.catalog, layer="egenskap_yta", symbol="Marken får inte förses", variables=False).id)
+        whole = pick(self.catalog, layer="egenskap_yta", contains="Största byggnadsarea är [utnyttjandegrad:decimaltal] % av "
+                                                                  "fastighetsarean inom användningsområdet")
+        self.assertIn("2 delar", self.run_tool("tilldela", yta=use, bestammelse=whole.id, varden=["25"]))
+        self.assertEqual(sorted((f["beteckning"] or "", round(f.geometry().area())) for f in self.features("egenskap_yta")),
+                         [("", 500), ("e1", 2250), ("e1", 2250)])
 
     def test_the_overview_tells_what_is_marked_and_what_is_missing(self):
         self.draw("detaljplan", PLAN)

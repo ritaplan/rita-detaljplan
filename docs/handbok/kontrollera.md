@@ -48,6 +48,13 @@ Kontrollen körs också automatiskt när du avslutar redigeringen. Resultatet vi
 
 <!-- BILD: kontrollera-planen.png | Panelen Kontrollera planen med rutorna NGP-kontroll och Topologikontroll -->
 
+### Dela upp på delarna
+
+En bestämmelse som gäller hela användningsområdet, till exempel största byggnadsarea, ska ligga på varje del av kvarteret där
+det går att bygga. Ligger den i stället som en yta under prickmark eller andra egenskapsytor, som i planer från äldre versioner,
+visas en varning. **Dela upp på delarna** lägger den på delarna. Se
+[Egenskap för hela användningsområdet](bestammelser.md#egenskap-för-hela-användningsområdet).
+
 ### Byt till rätt variant
 
 Många bestämmelser finns i Boverkets katalog för flera användningsformer, med exakt samma formulering. *Byggnad får inte

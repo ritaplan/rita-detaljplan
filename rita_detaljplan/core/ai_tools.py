@@ -46,6 +46,10 @@ deras brytpunkter exakt när användaren hänvisar till dem.
 - Hämta varje bestämmelse med sok_bestammelse. Hitta aldrig på en bestämmelse, ett id eller ett värde. Saknas ett mått \
 eller en avvägning som användaren måste göra: fråga i stället för att gissa.
 - Tilldela användningen innan du söker bestämmelser till en egenskapsyta på den, så att träffarna passar.
+- En bestämmelse som gäller inom hela användningsområdet, till exempel största byggnadsarea (e₁), ska ligga på varje del av kvarteret \
+där det går att bygga, också på korsmark men inte på prickmark eller ringmark. Tilldela den till användningsytan, så lägger tillägget den \
+på delarna. Rita aldrig en egenskapsyta över hela kvarteret för den. Säger kontrollera att en del saknar den: tilldela den till \
+användningsytan igen, så får bara de delar som saknar den ett tillägg.
 - Ändra det som redan finns i stället för att rita om det: andra_form lägger till eller drar bort en bit av en yta (också \
 planområdet), sla_ihop slår ihop ytor och dela delar en yta. Bestämmelserna följer med.
 - Utöka planområdet så här: andra_form på planområdet med lagg_till, sedan andra_form på användningen intill eller \
@@ -932,10 +936,17 @@ class PlanTools(WindowTools, LayoutTools, PdfTools, FitTools):
         details = ()
         if item is not None:
             values, details = item.values, (None, item.formulation, item.own_label)
+        parts = 1
         if table in HELPER_TABLES:  # hjälpobjektet blir en yta, linje eller punkt i planen
             made = self.controller.assign_helper(table, feature.id(), entry, values, *details)
             table, fid = made.table, made.fid
             added = self.controller.rows_of(table, fid)[0]
+        elif table == cat.USE_LAYER and entry.whole_use:  # läggs på varje byggbar del av användningsområdet
+            had = self._row_count()
+            added, table = self.controller.add_to_whole_use(feature.id(), entry, values, *details), "egenskap_yta"
+            fid = next(f.id() for f in self.controller.layer(table).getFeatures()
+                       if f["objektidentitet"] == added["yta"])
+            parts = self._row_count() - had
         else:
             fid = feature.id()
             added = self.controller.add_bestammelse(table, fid, entry, values, *details)
@@ -946,9 +957,14 @@ class PlanTools(WindowTools, LayoutTools, PdfTools, FitTools):
             label, text = _clean(row.get("beteckning")), rows.display_text_with_units(row).rstrip(".")
             name = f"{label} ({text})" if label else f"\"{text}\""
             return self._result(table, fid, f"Tilldelade {name} på {TITLES[table].lower()}"
-                                ).replace("Ritad:", "Tilldelad:", 1)
+                                ).replace("Ritad:", "Tilldelad:", 1) + (
+                f"\nBestämmelsen lades på {parts} delar av användningsområdet." if parts > 1 else "")
 
         return finish
+
+    def _row_count(self) -> int:
+        """Antalet bestämmelser på alla egenskapsytor."""
+        return sum(len(self.controller.rows_of("egenskap_yta", f.id())) for f in self.controller.layer("egenskap_yta").getFeatures())
 
     def _ta_bort(self, yta: str) -> Callable[[], str]:
         self._editing()

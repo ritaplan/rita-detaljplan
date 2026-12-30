@@ -22,7 +22,7 @@ from . import bestammelse as bm
 from . import catalog as cat
 from . import codelists as cl
 from . import documents as documents_module
-from . import kommuner, rules, schemakontroll, topology, vertical
+from . import kommuner, rules, schemakontroll, topology, vertical, whole_use
 from .assignments import read_rows
 from .project import find_layer, is_digitising
 from .requirements import REQUIRED_PLAN_FIELDS
@@ -43,6 +43,7 @@ OLD_PLAN_MAY_LACK = ("diarienummerKommun", "genomforandetidStartar")
 SCHEMA_FILE = "detaljplan-4.1.json"  # Lantmäteriets schema för leveransen, i data/schemas
 SCHEMA_CODE = "JSON-schema"
 EMPTY_AREA_KIND = "tom"  # ``Issue.kind``: ytan har ingen utbredning (area 0) och kan tas bort
+WHOLE_USE_KIND = "hela"  # ``Issue.kind``: en egenskap för hela användningsområdet som ska delas upp (se ``core.whole_use``)
 WRONG_FORM_KIND = "form"  # ``Issue.kind``: en egenskapsbestämmelse för fel användningsform (se ``core.variants``)
 TABLE_TITLES = {"detaljplan": "Planområde", "anvandning_yta": "Användningsområde", "egenskap_yta": "Egenskapsområde",
                 "egenskap_linje": "Egenskapslinje", "egenskap_punkt": "Egenskapspunkt", "bestammelse": "Bestämmelse",
@@ -63,7 +64,7 @@ class Issue:
     # användning): visas då i stället för att markera hela ``fid``. Räknas inte med i jämförelse/hash (två annars
     # likadana fel med skilda geometriobjekt, t.ex. från två separata anrop, ska ändå räknas som samma fel).
     geometry: Optional[QgsGeometry] = field(default=None, compare=False)
-    kind: str = ""  # sorten, när felet går att åtgärda med en knapp: EMPTY_AREA_KIND eller WRONG_FORM_KIND, annars tom
+    kind: str = ""  # sorten, när felet går att åtgärda med en knapp: EMPTY_AREA_KIND, WHOLE_USE_KIND eller WRONG_FORM_KIND, annars tom
 
     @property
     def where(self) -> str:
@@ -508,17 +509,21 @@ def check_hierarchy(data: PlanData) -> list[Issue]:
             issues.append(Issue(ERROR, "", f"Bestämmelsen gäller {', '.join(sorted(f.lower() for f in wrong))} men "
                                 f"användningen under är {', '.join(sorted(f.lower() for f in under))}.",
                                 prop.table, prop.fid, kind=WRONG_FORM_KIND))
-    for prop in data.of("egenskap_yta"):  # egenskap som gäller hela användningsområdet ska ha användningsytans form
-        if prop.geometry.isEmpty() or not any(cat.is_whole_use_text(r.get("bestammelseformulering"))
-                                              for r in rows_by_area.get((prop.table, prop.identity), [])):
-            continue
-        best = max(uses, key=lambda u: u.geometry.intersection(prop.geometry).area(), default=None)
-        if best is None or best.geometry.intersection(prop.geometry).area() < 0.5 * prop.geometry.area():
-            continue
-        if best.geometry.symDifference(prop.geometry).area() > MIN_AREA:
-            issues.append(Issue(WARNING, "", "Egenskapen gäller hela användningsområdet men egenskapsytan har inte "
-                                "användningsytans form. Ta bort egenskapsytan och lägg bestämmelsen på "
-                                "användningsområdet igen.", prop.table, prop.fid))
+    items = {a.fid: whole_use.Item(a.fid, a.geometry, rows_by_area.get((a.table, a.identity), []),
+                                   bool(a.attrs.get("sekundar"))) for a in data.of("egenskap_yta") if not a.geometry.isEmpty()}
+    if any(item.carries for item in items.values()):  # egenskaper som gäller hela användningsområdet
+        for item, _ in whole_use.undivided(items.values()):
+            issues.append(Issue(WARNING, "", "Bestämmelsen gäller hela användningsområdet men ytan ligger under prickmark eller "
+                                "andra egenskapsytor. Beteckningen syns då bara i en del av kvarteret. Dela upp ytan, så får "
+                                "varje del där det går att bygga bestämmelsen.", "egenskap_yta", item.fid, kind=WHOLE_USE_KIND))
+        for use in uses:
+            missing = whole_use.missing_parts(use.geometry, items.values())
+            if missing:
+                size = f"{sum(part.area() for part in missing):,.0f}".replace(",", " ")
+                issues.append(Issue(WARNING, "", "En bestämmelse gäller hela användningsområdet men saknas i "
+                                    f"{'en del' if len(missing) == 1 else f'{len(missing)} delar'} där det går att bygga "
+                                    f"({size} m²). Lägg bestämmelsen på användningsområdet igen, så får "
+                                    f"{'den delen' if len(missing) == 1 else 'delarna'} den också.", use.table, use.fid))
     return issues
 
 
