@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -146,6 +147,38 @@ class ToolTests(FitCase):
         answer = self.run_tool("passa_in_karta", punkter=self.points((6, 5), (-4, 7), (7, -3), (3, 6), (-5, 4)), lager=[layer.id()])
         self.assertIn("Många gränser har ändrats", answer)
         self.assertLess(self.miss(), 0.5)
+
+    def test_a_scan_with_the_wrong_resolution_is_measured_as_the_paper_map(self):
+        smaller = mock.patch.object(pdf_page, "SCAN_DPI", 72)  # sidan blir 106 cm i stället för 25
+        smaller.start()
+        self.addCleanup(smaller.stop)
+        answer = self.run_tool("passa_in_karta", punkter=self.points(*SLOPPY), lager=[self.layer.id()])
+        self.assertIn("fel upplösning", answer)
+        self.assertRegex(answer, r"Skala på sidan 1:(100\d|99\d)")
+        self.assertIn("Finjusterad mot Gränser", answer)
+        self.assertLess(self.miss(), 0.15)
+        placed = next(la for la in self.project.mapLayers().values() if la.customProperty(PLACED))
+        self.assertAlmostEqual(placed.extent().width(), 263, delta=3)
+        self.assertIn("Finjusterad", self.run_tool("passa_in_karta", lager=[self.layer.id()]))
+        self.assertLess(self.miss(), 0.15)
+
+    def test_borders_outside_the_points_do_not_stop_the_fit(self):
+        lines, chance = parcels(), np.random.default_rng(3)
+        for _ in range(4000):
+            x, y = chance.uniform(-65, 185), chance.uniform(-45, 125)
+            if not (-20 < x < 131 and -20 < y < 100):
+                lines.append([(EAST + x, NORTH + y), (EAST + x + chance.uniform(-6, 6), NORTH + y + chance.uniform(-6, 6))])
+        self.run_tool("passa_in_karta", punkter=self.points((9, 5), (-8, 9), (7, -9), (9, 6), (-5, 9)), lager=[self.lines(lines).id()])
+        self.assertTrue(next(iter(self.tools.fits.values()))["refined"])
+        self.assertLess(self.miss(), 0.3)
+
+    def test_a_fit_that_shrinks_the_map_is_refused(self):
+        def shrunk(sheet, start):
+            return start * 0.5, False, 0.95, np.ones(len(sheet.design), bool)
+        with mock.patch.object(pdf_fit, "_unchanged", shrunk):
+            answer = self.run_tool("passa_in_karta", punkter=self.points(), lager=[self.layer.id()])
+        self.assertIn("helt annan skala", answer)
+        self.assertLess(self.miss(), 0.05)
 
     def test_a_point_that_is_wrong_is_named(self):
         points = self.points()

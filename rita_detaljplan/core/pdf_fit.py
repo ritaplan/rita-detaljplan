@@ -33,6 +33,11 @@ SHORT = 4  # ställen: kortare linjer hittar streck av en slump
 CLEAR = 0.9  # så stor andel är säkert rätt
 SEEN = 0.35  # så mörkt ska strecket vara, 0 till 1
 ALONG = (-7.0, -3.5, 0.0, 3.5, 7.0)  # bildpunkter längs linjen
+MAX_SCALE = 0.05  # så mycket får skalan ändras av finjusteringen
+NEAR = 0.15  # så långt utanför passpunkterna jämförs gränserna, som andel av deras utbredning
+NEAR_SHARE = 0.5  # så stor andel av linjerna där ska återfinnas, för linjerna är få
+NEAR_SAMPLES = 300  # och så många ställen behövs, annars kan läget bli fel längre bort
+MAX_PAPER = 100.0  # cm: längre sidor än så kan ha sparats med fel upplösning
 KEPT = 6  # lägen som jämförs
 SHRINK = 0.003  # papper och kopior krymper olika mycket åt olika håll, oftast mindre än så
 MIN_AFFINE = 5  # så många passpunkter behövs innan papperets krympning räknas med
@@ -138,6 +143,18 @@ def suspect(sheet, ground) -> Optional[int]:
 
 
 # -- finjusteringen ------------------------------------------------------------------------------
+def enlargement(scale: float, longest: float) -> float:
+    """Hur många gånger för stor sidan är. Skannade kartor sparas ibland med fel upplösning: en karta på 60 cm blir då 170 cm.
+    Det syns på att skalan enligt passpunkterna är udda men blir vanlig med den rätta upplösningen. ``longest`` är sidans längd i cm."""
+    if longest <= MAX_PAPER or _common(scale):
+        return 1.0
+    return next((dots / 72 for dots in (200, 300, 400, 150) if _common(scale * dots / 72)), 1.0)
+
+
+def _common(scale: float) -> bool:
+    return any(abs(scale / usual - 1) < 0.03 for usual in (400, 500, 1000, 2000, 4000, 5000))
+
+
 def _blur(image: np.ndarray, radius: int) -> np.ndarray:
     """Medelvärdet i en ruta runt varje bildpunkt."""
     if radius < 1:
@@ -222,12 +239,32 @@ def _kept(seen: np.ndarray, line: np.ndarray, area: np.ndarray) -> np.ndarray:
 def refine(fit: Fit, grey: np.ndarray, dot: float, lines, search: float = SEARCH) -> Fit:
     """Flyttar inpassningen så att ``lines`` (meter) hamnar på strecken i bilden. ``grey`` är sidan i gråskala, ``dot`` cm per
     bildpunkt. Ett fel om linjerna inte känns igen: då är det passpunkterna eller lagret som är fel."""
+    try:
+        return _refine(fit, grey, dot, lines, search)
+    except FitError:
+        try:
+            result = _refine(fit, grey, dot, lines, search, near=True)
+        except FitError:
+            result = None
+        if result is None or result.share < NEAR_SHARE:
+            raise
+        return result
+
+
+def _refine(fit: Fit, grey: np.ndarray, dot: float, lines, search: float, near: bool = False) -> Fit:
     metres = fit.scale / 100  # per cm på kartan
     points, way, line = _samples(lines, STEP * metres)
     here = fit.to_sheet(points) / dot
     inside = (here > 0).all(axis=1) & (here[:, 0] < grey.shape[1]) & (here[:, 1] < grey.shape[0])
+    if near:
+        # Runt om planen finns ofta teckenförklaring och tomt papper, där inga gränser syns
+        if fit.sheet is None or len(fit.sheet) < 4:
+            raise FitError("För få passpunkter.")
+        low, high = fit.sheet.min(axis=0) / dot, fit.sheet.max(axis=0) / dot
+        margin = NEAR * (high - low).max()
+        inside &= (here > low - margin).all(axis=1) & (here < high + margin).all(axis=1)
     points, way, here, line = points[inside], way[inside], here[inside], line[inside]
-    if len(points) < MIN_SAMPLES:
+    if len(points) < (NEAR_SAMPLES if near else MIN_SAMPLES):
         raise FitError("För lite av lagrets linjer ligger på kartan. Kontrollera passpunkterna och lagret.")
     if len(points) > MAX_SAMPLES:
         chosen = np.linspace(0, len(points) - 1, MAX_SAMPLES).astype(int)
@@ -250,13 +287,16 @@ def refine(fit: Fit, grey: np.ndarray, dot: float, lines, search: float = SEARCH
     if np.isfinite(_doubt(fit)):  # passpunkterna håller kartan på plats där gränserna har ändrats
         held = np.column_stack([(fit.ground - centre) / span, np.ones(len(fit.ground))]), fit.sheet / dot - corner, _doubt(fit) / dot
     sheet = _Sheet(marks, soft, design, way, line, area, here - corner, reach, CLOSE / dot, held)
+    partly = False
     try:
         matrix, affine, share, right = _unchanged(sheet, start)
-        partly = False
     except FitError:
         matrix, affine, share, right = _partly_changed(sheet, start)
         partly = True
 
+    size = np.sqrt(abs(np.linalg.det(matrix[:, :2])) / abs(np.linalg.det(start[:, :2])))
+    if abs(size - 1) > MAX_SCALE:  # alla linjer får plats på ett enda streck om kartan krymps nog
+        raise FitError("Kartan fick en helt annan skala än med passpunkterna. Kontrollera dem.")
     back = np.linalg.inv(matrix[:, :2]) * span  # bildpunkter -> meter
     result = Fit(np.column_stack([back / dot, centre - back @ (matrix[:, 2] + corner)]), affine, share=share, partly=partly)
     offsets = np.arange(-1.5 * CLOSE / dot, 1.5 * CLOSE / dot + 0.25, 0.5)
@@ -297,7 +337,7 @@ def _candidates(sheet: _Sheet, start: np.ndarray, partly: bool) -> list[tuple]:
             found.append((float(seen.mean()), affine, matrix, place, seen))
         found.sort(key=lambda item: -item[0])
         start = found[0][2]
-        if found[0][0] > CLEAR or found[0][0] < before + 0.02:
+        if not partly and found[0][0] < 0.7 * MOST or found[0][0] > CLEAR or found[0][0] < before + 0.02:
             break
     return found
 

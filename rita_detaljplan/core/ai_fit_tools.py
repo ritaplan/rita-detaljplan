@@ -100,6 +100,11 @@ class FitTools:
             if punkter:
                 sheet, ground = self._pairs(punkter, epsg, crs, wide, high)
                 fit = pdf_fit.from_points(sheet, ground)
+                large = pdf_fit.enlargement(fit.scale, max(wide, high))
+                if large > 1:  # räkna i kartans verkliga centimeter
+                    wide, high = wide / large, high / large
+                    sheet = [(x / large, y / large) for x, y in sheet]
+                    fit = pdf_fit.from_points(sheet, ground)
                 self._near(fit, crs, wide, high)
                 lines += self._point_lines(punkter, fit, pdf_fit.suspect(sheet, ground))
             elif known is None or known["crs"] != crs:
@@ -107,15 +112,15 @@ class FitTools:
             elif not layers:
                 raise ToolError("Ange punkter, lager eller båda.")
             else:
-                fit = known["fit"]
+                fit, large, (wide, high) = known["fit"], known["large"], known["size"]
             refined = False
             if layers:
                 reference = self._reference(layers, fit, crs, wide, high)
                 try:
                     if not reference:
                         raise pdf_fit.FitError("Lagret har inga linjer där kartan ligger.")
-                    grey, dot = pdf_page.grey(path, page, pdf_fit.DOT)
-                    better = pdf_fit.refine(fit, grey, dot, reference)
+                    grey, dot = pdf_page.grey(path, page, pdf_fit.DOT * large)
+                    better = pdf_fit.refine(fit, grey, dot / large, reference)
                     corners = [(wide * x, high * y) for x in (0.2, 0.8) for y in (0.2, 0.8)]
                     moved = max(math.dist(a, b) for a, b in zip(fit.to_map(corners), better.to_map(corners)))
                     fit, refined = better, True
@@ -129,8 +134,8 @@ class FitTools:
                     lines.append(f"FINJUSTERINGEN GICK INTE: {exc} Kartan ligger kvar efter passpunkterna. Kontrollera dem i förstorade delar, "
                                  "eller välj ett annat lager.")
             state = {"fit": fit, "crs": crs, "layers": [layer.id() for layer in layers] or (known or {}).get("layers", []), "refined": refined,
-                     "size": (wide, high)}
-            name = self._show_placed(path, page, fit, crs)
+                     "size": (wide, high), "large": large}
+            name = self._show_placed(path, page, fit, crs, large)
         except (pdf_fit.FitError, pdf_page.PdfError) as exc:
             raise ToolError(str(exc)) from exc
         finally:
@@ -140,6 +145,8 @@ class FitTools:
         turned = f"{abs(fit.turned):.1f} grader {'moturs' if fit.turned < 0 else 'medurs'}".replace(".", ",")
         lines.insert(0, f"Kartan är inpassad och ligger som {name} under planen. Skala på sidan 1:{fit.scale:.0f}, norr är vriden {turned} "
                         "från sidans överkant. Stämmer inte skalan med den som står på kartan är sidan förminskad, eller så är en passpunkt fel.")
+        if large > 1:
+            lines.append("Filen är sparad med fel upplösning, så sidan är större än papperskartan. Det är inräknat i skalan.")
         if not refined:
             lines.append("Finjustera med lager om projektet har fastighetsgränser." if not layers else "")
         lines.append("Kontrollera nu med visa_pdf och linjer \"ja\", i minst två förstorade delar långt från varandra, innan du ritar.")
@@ -257,7 +264,7 @@ class FitTools:
                     yield (start.x(), start.y()), (end.x(), end.y())
 
     # -- bakgrunden ------------------------------------------------------------------------------
-    def _show_placed(self, path: str, page: int, fit, crs) -> str:
+    def _show_placed(self, path: str, page: int, fit, crs, large: float) -> str:
         """Lägger kartan underst i lagerlistan. Den förra inpassningen av samma sida tas bort."""
         project = self.controller.project
         key = f"{Path(path).name}|{page}"
@@ -274,8 +281,10 @@ class FitTools:
         target, number = folder / f"{stem}.tif", 2
         while target.exists():
             target, number = folder / f"{stem}_{number}.tif", number + 1
+        matrix = fit.matrix.copy()
+        matrix[:, :2] /= large  # sidans centimeter
         try:
-            pdf_page.save_placed(path, page, RASTER_DOT, fit.matrix, crs.toWkt(), str(target))
+            pdf_page.save_placed(path, page, RASTER_DOT * large, matrix, crs.toWkt(), str(target))
         except RuntimeError as exc:
             raise ToolError(f"Kartan gick inte att spara i {folder}: {exc}") from exc
         layer = QgsRasterLayer(str(target), target.stem)
