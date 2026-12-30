@@ -3,7 +3,7 @@
 Varje användnings- och egenskapsyta ska ha minst en planbestämmelse. Bestämmelserna väljs ur Boverkets
 planbestämmelsekatalog, och beteckningarna (B, e1, f2 …) sätts automatiskt.
 
-<!-- FILM: tilldela-bestammelser | Tilldela, ändra och kopiera bestämmelser, ca 4 min -->
+[![Film: Tilldela, ändra och kopiera bestämmelser (3 min)](https://ritaplan.xyz/film/detaljplan/tilldela-bestammelser.jpg)](https://ritaplan.xyz/film/detaljplan/tilldela-bestammelser.mp4)
 
 ## Tilldela en bestämmelse
 
