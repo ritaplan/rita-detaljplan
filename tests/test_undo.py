@@ -79,6 +79,21 @@ class UndoTests(GuiCase):
         self.settle()
         self.assertEqual(self.state(), before)
 
+    def test_dividing_a_property_at_the_use_boundary_is_one_step(self):
+        self.draw(PLAN_LAYER, PLAN)
+        for wkt in (LEFT, RIGHT):
+            self.assign("anvandning_yta", self.draw("anvandning_yta", wkt), form="Kvartersmark")
+        before = self.state()
+        self.draw("egenskap_yta", "MultiPolygon(((20 10, 90 10, 90 20, 20 20, 20 10)))")
+        self.assertEqual(len(self.features("egenskap_yta")), 2)
+        after = self.state()
+        self.assertTrue(self.undo.undo())
+        self.settle()
+        self.assertEqual(self.state(), before)
+        self.assertTrue(self.undo.redo())
+        self.settle()
+        self.assertEqual(self.state(), after, "samma två delar, och ingen ny delning")
+
     def test_deleting_a_use_and_undoing_brings_back_what_belonged_to_it(self):
         use, _ = self.plan()
         before = self.state()

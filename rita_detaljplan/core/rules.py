@@ -319,6 +319,47 @@ def constrain_property_to_form(geometry: QgsGeometry, use_layer: QgsVectorLayer,
     return result
 
 
+def parts_by_use(geometry: QgsGeometry, use_layer: QgsVectorLayer, forms: Iterable[str] = (),
+                 rows: list[dict] = ()) -> list[tuple[int, QgsGeometry]]:
+    """Delarna av en egenskapsyta, en per användningsyta den ligger på (användningens id och delen, störst först), eller en
+    tom lista när den inte ska delas. En egenskapsgräns gäller fram till användningsgränsen (Boverkets allmänna råd
+    BFS 2020:6, 3.4), så en egenskapsyta ska inte fortsätta över den.
+
+    ``forms`` är egenskapens användningsformer, om den har någon bestämmelse: användningar med andra former räknas inte.
+    Saknar någon av användningarna form ännu delas ytan inte, eftersom den delen kan komma att klippas bort när användningen
+    får sin bestämmelse. Samma sak gäller en egenskap utan bestämmelse på användningar med olika former. Ligger hela ytan på en användning delas den inte, även om en annan användning finns ovanpå (på en
+    annan höjd). Det som bara når in under ``TOLERANCE`` på en granne räknas inte som en del."""
+    if geometry is None or geometry.isEmpty() or geometry_kind(geometry) != "yta":
+        return []
+    wanted, by_area = set(forms) & set(KNOWN_FORMS), rows_by_area(rows)
+    uses, shared = [], None
+    for use in _nearby_uses(use_layer, geometry):
+        overlap = _only(geometry.intersection(use.geometry()), Qgis.GeometryType.Polygon)
+        if overlap.isEmpty() or overlap.area() <= MIN_OVERLAP:
+            continue
+        own = use_forms(use, by_area)
+        if not own:
+            return []
+        if not wanted or own & wanted:
+            uses.append((-overlap.area(), use.id(), use.geometry()))
+            shared = own if shared is None else shared & own
+    if len(uses) < 2 or not (wanted or shared):
+        return []
+    uses.sort(key=lambda use: use[:2])
+    if uncovered(geometry, uses[0][2]).isEmpty():
+        return []
+    rest, parts = geometry, []
+    for _, fid, area in uses:
+        inside = _only(rest.intersection(area), Qgis.GeometryType.Polygon)
+        rest = _only(rest.difference(area), Qgis.GeometryType.Polygon)
+        if not inside.isEmpty() and inside.area() > MIN_OVERLAP and not inside.buffer(-TOLERANCE / 2, 2).isEmpty():
+            inside.removeDuplicateNodes(0.001)  # avrundningen i en sned plan kan ge två hörn på samma ställe
+            parts.append((fid, inside))
+        if rest.isEmpty():
+            break
+    return parts if len(parts) > 1 else []
+
+
 def remainder(area: QgsGeometry | None, covered: QgsGeometry | None) -> QgsGeometry:
     """Den del av ``area`` som ännu inte täcks av ``covered`` (som yta; tom om inget återstår att fylla)."""
     if area is None or area.isEmpty():

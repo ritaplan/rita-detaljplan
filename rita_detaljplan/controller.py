@@ -18,7 +18,8 @@ from functools import partial
 from pathlib import Path
 from typing import Callable, Optional
 
-from qgis.core import (NULL, Qgis, QgsExpressionContext, QgsExpressionContextUtils, QgsGeometry, QgsPointXY, QgsProject,
+from qgis.core import (NULL, Qgis, QgsExpressionContext, QgsExpressionContextUtils, QgsGeometry,
+                       QgsGeometryParameters, QgsPointXY, QgsProject,
                        QgsProviderRegistry, QgsRectangle, QgsVectorLayer, QgsVectorLayerUtils)
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
@@ -1236,6 +1237,8 @@ class PlanController(QObject):
                 self._handle_property(layer, feature)
                 if table == "egenskap_yta" and self.secondary_mode and layer.getFeature(fid).isValid():
                     self._modify(lambda: apply_attributes(layer, [fid], {"sekundar": 1}))
+                if table == "egenskap_yta" and layer.getFeature(fid).isValid():
+                    self._divide_at_uses(fid, select=True)
                 if table == "egenskap_yta" and not split:  # en delad yta behåller sin texts läge
                     self._place_property_text(fid)
             if split and table in SPLIT_BELOW and layer.getFeature(fid).isValid():
@@ -1506,7 +1509,104 @@ class PlanController(QObject):
                         self._recheck_property(layer, fid, feature.geometry())
                 except (RuntimeError, KeyError):
                     continue
+        if self._split_parts:  # en yta har just delats: ``_split_below`` delar det som ligger på den, och säger till
+            layers = []
+        for layer, fids in layers:  # när alla ytor har sin nya form: egenskaperna delas där användningsgränserna nu går
+            try:
+                if layer is not None and layer.isValid():
+                    self._divide_after_change(table_of(layer), fids)
+            except (RuntimeError, KeyError):
+                continue
         self._changed()
+
+    def _divide_after_change(self, table: str, fids: list[int]) -> None:
+        if table == "egenskap_yta":
+            for fid in fids:
+                self._divide_at_uses(fid, absorb=True)
+        elif table == cat.USE_LAYER:
+            for fid in fids:
+                self._divide_on_use(fid, absorb=True)
+
+    def _divide_on_use(self, use_fid: int, absorb: bool = False) -> None:
+        """Delar egenskapsytorna som ligger på användningsytan och fortsätter över dess gräns."""
+        layer = self.layer("egenskap_yta")
+        use = self.layer(cat.USE_LAYER).getFeature(use_fid)
+        if layer is None or not layer.isEditable() or not use.isValid() or use.geometry().isEmpty():
+            return
+        for fid in [f.id() for f in layer.getFeatures(use.geometry().boundingBox())]:
+            feature = layer.getFeature(fid)
+            if (feature.isValid() and whole_use.overlaps(feature.geometry(), use.geometry())
+                    and not rules.uncovered(feature.geometry(), use.geometry()).isEmpty()):
+                self._divide_at_uses(fid, absorb=absorb)
+
+    def _divide_at_uses(self, fid: int, select: bool = False, absorb: bool = False) -> list[int]:
+        """Delar en egenskapsyta som ligger på flera användningsområden vid användningsgränsen (se ``rules.parts_by_use``).
+        Delarna får samma bestämmelser. ``select``: markera delarna, så att nästa bestämmelse kan läggas på alla på en gång.
+        ``absorb``: en användningsgräns har flyttats, och det som hamnat på grannen går upp i egenskapsytan som redan finns
+        där om den har samma bestämmelser, så att det inte blir en smal yta intill den. Returnerar de nya ytornas id."""
+        layer, use_layer = self.layer("egenskap_yta"), self.layer(cat.USE_LAYER)
+        feature = layer.getFeature(fid) if layer is not None and use_layer is not None else None
+        if feature is None or not feature.isValid():
+            return []
+        own = self.rows_of("egenskap_yta", fid)
+        forms = {row["anvandningsform"] for row in own if row.get("anvandningsform")}
+        parts = rules.parts_by_use(feature.geometry(), use_layer, forms, self._use_rows())
+        if not parts:
+            return []
+        if absorb:
+            left = [(use_fid, part) for use_fid, part in parts
+                    if not self._absorbed(fid, use_layer.getFeature(use_fid).geometry(), part)]
+            if not left:  # allt ligger nu i ytorna intill
+                self._modify(lambda: layer.deleteFeature(fid))
+                self._modify(lambda: assignments.remove_orphans(self.project))
+                return []
+            parts = left
+        kept = QgsGeometry(parts[0][1])
+        kept.convertToMultiType()
+        text = QgsGeometry.fromPointXY(self._text_point(feature, feature.geometry()))
+        self._modify(lambda: layer.changeGeometry(fid, kept))
+        if _clean(feature["label_x"]) is not None and feature.geometry().contains(text) and not kept.contains(text):
+            self._modify(lambda: apply_attributes(layer, [fid], {"label_x": None, "label_y": None}))
+            self._place_property_text(fid)  # texten stod på en del som nu hör till en annan yta
+        new = [self._new_part(fid, part) for _, part in parts[1:]]
+        if not new:
+            return []
+        if select:
+            if fid not in layer.selectedFeatureIds():
+                self.clear_selection()
+            layer.selectByIds([fid, *new], Qgis.SelectBehavior.AddToSelection)
+        self._warn("Egenskapsområdet delades vid användningsgränsen, så att varje användningsområde har sitt eget. "
+                   + ("Delarna har samma bestämmelser." if own else
+                      "Delarna är markerade, så att de kan få samma bestämmelse på en gång." if select else ""))
+        return new
+
+    def _absorbed(self, fid: int, use: QgsGeometry, part: QgsGeometry) -> bool:
+        """Lägger ``part`` (av egenskapsytan ``fid``) till en egenskapsyta på användningen ``use`` som den gränsar till och som
+        har samma bestämmelser. Returnerar om det gick."""
+        layer = self.layer("egenskap_yta")
+
+        def signature(area) -> tuple:
+            found = self.rows_of("egenskap_yta", area.id())
+            return bool(_clean(area["sekundar"])), {(rows.identity(r), vertical.valid_extent_of(r)) for r in found}
+
+        wanted, grid = signature(layer.getFeature(fid)), QgsGeometryParameters()
+        grid.setGridSize(0.0001)
+        box = part.boundingBox()
+        box.grow(rules.TOLERANCE)
+        for other in list(layer.getFeatures(box)):
+            geometry = other.geometry()
+            if other.id() == fid or geometry.intersection(use).area() < 0.5 * geometry.area():
+                continue
+            if signature(other) != wanted:
+                continue
+            # kanterna mot varandra skiljer sig på sista decimalen i en sned plan: rutnätet får dem att sammanfalla
+            whole = rules.only_kind(geometry.combine(part, grid), Qgis.GeometryType.Polygon)
+            if whole.isEmpty() or len(whole.asGeometryCollection()) > len(geometry.asGeometryCollection()):
+                continue  # de möts bara i en punkt, eller inte alls
+            self._modify(lambda: layer.changeGeometry(other.id(), whole))
+            self._tidy(layer, other.id())
+            return True
+        return False
 
     def _warn_if_split_into_parts(self, table: str, geometry: QgsGeometry) -> None:
         """QGIS "Dela geometridelar" delar en ytas geometri i flera delar utan att skapa en ny yta: samma identitet,
@@ -1812,6 +1912,8 @@ class PlanController(QObject):
         self._modify(lambda: assignments.copy_rows(self.project, "egenskap_yta", source["objektidentitet"],
                                                    new["objektidentitet"]))
         self._modify(lambda: assignments.refresh_area(self.project, "egenskap_yta", fid))
+        if _clean(source["sekundar"]):
+            self._modify(lambda: apply_attributes(layer, [fid], {"sekundar": 1}))
         self._place_property_text(fid)
         return fid
 
@@ -1982,8 +2084,9 @@ class PlanController(QObject):
         beteckningen på plankartan när katalogens beteckning har en variabel ("[beteckning:text]#")."""
         row = self._add_row(table, fid, entry, values, motiv, formulation, label)
         if table == "egenskap_yta":
-            self._divide_under(fid)
-        self._after_assignment(table)
+            for part in (fid, *self._divide_at_uses(fid, select=True)):
+                self._divide_under(part)
+        self._after_assignment(table, fid)
         self._warn_same_height(table, row)
         return row
 
@@ -1998,7 +2101,8 @@ class PlanController(QObject):
         report = self._modify(lambda: assignments.copy_provisions(self.project, table, source_fid, target_fid))
         if report.copied:
             if table == "egenskap_yta":
-                self._divide_under(target_fid)
+                for part in (target_fid, *self._divide_at_uses(target_fid)):
+                    self._divide_under(part)
             self._after_assignment(table)
         return report
 
@@ -2006,6 +2110,7 @@ class PlanController(QObject):
                            motiv: Optional[str] = None, formulation: Optional[str] = None,
                            label: Optional[str] = None) -> dict:
         current = next((r for r in assignments.read_rows(self.project) if r["_fid"] == row_fid), None)
+        feature = None
         if current is not None:
             layer = self.layer(current["tabell"])
             feature = next((f for f in layer.getFeatures() if f["objektidentitet"] == current["yta"]), None) \
@@ -2013,7 +2118,7 @@ class PlanController(QObject):
             if feature is not None:
                 self._fit_to_form(current["tabell"], feature.id(), entry)
         row = self._modify(lambda: assignments.update(self.project, row_fid, entry, values, motiv, formulation, label))
-        self._after_assignment(row["tabell"])
+        self._after_assignment(row["tabell"], feature.id() if feature is not None else None)
         self._warn_same_height(row["tabell"], row)
         return row
 
@@ -2101,9 +2206,11 @@ class PlanController(QObject):
             self._warn(f"{TITLES[table]} beskars mot användningsgränsen: en del låg på en användning med annan "
                        "användningsform än bestämmelsens.")
 
-    def _after_assignment(self, table: str):
+    def _after_assignment(self, table: str, fid: Optional[int] = None):
         if table == cat.USE_LAYER:
             conflicts = self.form_conflicts()
+            if fid is not None:
+                self._divide_on_use(fid)
             if conflicts:
                 self._warn(f"{conflicts} egenskaper ligger nu på en användning med annan användningsform.")
         self._changed()
