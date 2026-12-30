@@ -140,6 +140,7 @@ class Session:
             saved = {}
         self.approved = set(saved.get("godkanda") or [])
         self.skipped = set(saved.get("hoppas") or [])
+        self.analysis.skipped = self.skipped  # samma mängd: filen och kontrollen följer valet direkt
         self.manual_motives = dict(saved.get("motiv") or {})
         self.manual_lage = dict(saved.get("lage") or {})
         self._apply_motives()

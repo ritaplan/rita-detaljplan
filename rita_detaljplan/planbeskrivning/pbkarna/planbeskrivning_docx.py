@@ -347,6 +347,11 @@ class Analys:
     front: int = 0  # avsnitt med text före första rubriken (försättsblad m.m.), som inte taggas
     # rubriker utanför motivtemat med stycken som pekar ut en bestämmelse: nyckel -> antal stycken (kandidater för motiv)
     candidates: dict = field(default_factory=dict)
+    skipped: set = field(default_factory=set)  # path_key för avsnitt som användaren valt att inte tagga
+
+    def tagged(self, section: "Avsnitt") -> bool:
+        """Om avsnittet får en tagg i filen: det har tema och grupp, och användaren har inte valt bort det."""
+        return section.taggas and path_key(section.path) not in self.skipped
 
     def refresh(self) -> None:
         """Räknar om indelningen efter att ``overrides`` ändrats."""
@@ -719,7 +724,7 @@ def _items(analysis: Analys) -> list[tuple[pb.Omfattning, int, int, TagRad]]:
     by_key = {p.key: p for p in analysis.provisions}
     found = []
     for section in analysis.sections:
-        if section.taggas:
+        if analysis.tagged(section):
             i = section.indelning
             chosen = [by_key[k] for k in section.lage_keys if k in by_key and by_key[k].refs]
             if chosen:
@@ -884,8 +889,9 @@ def tag_docx(analysis: Analys, destination: str | Path, plan_identity: str, soft
         _add_override(parts, f"/{props_name}", CT_PROPS)
 
     _write_zip(Path(analysis.source), destination, parts)
-    sections = sum(1 for item, _, _, _ in items if item.lage == pb.PLANOMRADE)
-    untagged = [" › ".join(s.path) for s in analysis.sections if not s.taggas and s.has_content
+    # ett avsnitt kan också gälla vissa bestämmelser: det är temat, inte läget, som skiljer motiven från avsnitten
+    sections = sum(1 for item, _, _, _ in items if item.tema != pb.MOTIV_TEMA)
+    untagged = [" › ".join(s.path) for s in analysis.sections if not analysis.tagged(s) and s.has_content
                 and s.indelning.tema != pb.MOTIV_TEMA]
     return Resultat(sections, len(items) - sections, sum(1 for m in analysis.motives if not _matched(analysis, m)),
                     untagged, header.objektversion, len(new_comments))

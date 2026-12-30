@@ -53,7 +53,7 @@ def check(analysis: dx.Analys) -> list[Fynd]:
     """Alla fynd, med de allvarligaste först."""
     found: list[Fynd] = []
     sections = analysis.sections
-    tagged = [s for s in sections if s.taggas]
+    tagged = [s for s in sections if analysis.tagged(s)]
     if not sections:
         return [Fynd(FEL, "Dokumentet har inga rubriker (Rubrik 1, 2, 3): ingenting kan taggas.", "", "3 kap. 2 §")]
 

@@ -270,6 +270,12 @@ class FilesPage(QWidget):
             self.recent.setText("Öppna senaste: " + " + ".join(Path(p).name for p in (docx, plankarta) if p))
 
 
+def _fit_popup(combo: QComboBox) -> None:
+    """Listan som fälls ut blir så bred som sin längsta rad, även om rutan är smalare."""
+    view = combo.view()
+    view.setMinimumWidth(view.sizeHintForColumn(0) + 32 if combo.count() else 0)
+
+
 # -- steg 2 ---------------------------------------------------------------------------------------------
 class SectionCard(Card):
     def __init__(self, page: "TagPage", index: int, section: dx.Avsnitt):
@@ -397,6 +403,9 @@ class TagPage(QWidget):
         self.tema, self.grupp, self.undergrupp = QComboBox(), QComboBox(), QComboBox()
         for combo, title in ((self.tema, "Tema"), (self.grupp, "Grupp"), (self.undergrupp, "Undergrupp")):
             combo.setAccessibleName(title)
+            # långa namn får inte göra panelen bredare än den syns; listan visar dem i sin helhet
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(12)
         for combo in (self.grupp, self.undergrupp):
             combo.setEditable(True)
             combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
@@ -596,11 +605,13 @@ class TagPage(QWidget):
     def _fill_groups(self, tema) -> None:
         self.grupp.clear()
         self.grupp.addItems(pb.grupper(tema))
+        _fit_popup(self.grupp)
 
     def _fill_subgroups(self, tema, grupp) -> None:
         self.undergrupp.clear()
         self.undergrupp.addItem("")
         self.undergrupp.addItems(pb.undergrupper(tema, grupp))
+        _fit_popup(self.undergrupp)
 
     # -- ändra -----------------------------------------------------------------------------------------
     def _tema_chosen(self, _index: int) -> None:

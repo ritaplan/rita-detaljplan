@@ -100,6 +100,24 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.motive(again, "k").key, k1.key)
         self.assertIsNone(self.motive(again, "B").key)
 
+    def test_a_section_that_is_not_to_be_tagged_gets_no_tag_in_the_file(self):
+        s = self.session
+        section = next(x for x in s.tagged_sections() if x.path[-1] == "Syfte")
+        before = s.write_copy(self.folder / "forst.docx")
+        s.skip(section)
+        self.assertEqual(s.write_copy(self.folder / "utan.docx").avsnitt, before.avsnitt - 1)
+        self.assertNotIn("<grupp>syfte</grupp>", s.xml_preview())
+        self.assertIn("Detaljplanens syfte saknas.", [f.text for f in s.findings()])
+        s.skip(section, False)
+        self.assertEqual(s.write_copy(self.folder / "med.docx").avsnitt, before.avsnitt)
+
+    def test_a_section_linked_to_a_provision_is_still_counted_as_a_section(self):
+        s = self.session
+        before = s.write_copy(self.folder / "forst.docx")
+        s.set_lage(next(x for x in s.tagged_sections() if x.taggas and not x.lage_keys), [self.motive(s, "B").key])
+        after = s.write_copy(self.folder / "sedan.docx")
+        self.assertEqual((after.avsnitt, after.motiv), (before.avsnitt, before.motiv))
+
     def test_the_copies_and_the_exchange_file_are_written(self):
         s = self.session
         s.skip(self.section(s, "MEDVERKANDE"))
