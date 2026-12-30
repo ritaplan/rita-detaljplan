@@ -9,6 +9,8 @@ Klicka på **Leverans och export** (pilen uppåt). Dialogen har tre val:
 Överst i en blå ruta visas hur många fel och varningar planen har, med knappen **Kontrollera planen…**. Den stänger
 dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kontrollera.md)).
 
+[![Film: Leverera planen till en fil och till NGP (2 min)](https://ritaplan.xyz/film/detaljplan/leverera.jpg)](https://ritaplan.xyz/film/detaljplan/leverera.mp4)
+
 <!-- BILD: leverans-och-export.png | Dialogen Leverans och export med de tre valen -->
 
 > **Avsluta och spara redigeringen** innan du levererar.
@@ -35,8 +37,6 @@ Vid exporten
 
 > **Kräver producentbehörighet** hos Lantmäteriet. Leveransen är byggd efter Lantmäteriets specifikation men har
 > **inte provats mot Lantmäteriets riktiga miljö**. Se [Kända begränsningar](../kanda-begransningar.md).
-
-<!-- FILM: leverera-ngp | Ställ in leveransen och leverera till NGP:s verifieringsmiljö, ca 3 min -->
 
 ### Ställ in leveransen första gången
 
