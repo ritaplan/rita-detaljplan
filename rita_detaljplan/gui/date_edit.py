@@ -5,6 +5,7 @@ from __future__ import annotations
 
 
 from qgis.PyQt.QtCore import QDate, Qt
+from qgis.PyQt.QtGui import QTextCharFormat
 from qgis.PyQt.QtWidgets import QCalendarWidget, QLineEdit, QMenu, QWidgetAction
 
 from .icons import icon
@@ -31,13 +32,21 @@ class DateLineEdit(QLineEdit):
         calendar = QCalendarWidget()
         calendar.setGridVisible(True)
         calendar.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
+        header = QTextCharFormat()  # utan egen färg kan raden med veckodagar bli svart
+        header.setBackground(calendar.palette().window())
+        header.setForeground(calendar.palette().windowText())
+        calendar.setHeaderTextFormat(header)
         calendar.setSelectedDate(self.start_date())
         calendar.clicked.connect(self.choose)
         return calendar
 
     def open_calendar(self) -> None:
-        """Visar kalendern under rutan (ett litet fönster som stängs när man väljer ett datum)."""
-        self.menu = QMenu(self)
+        """Visar kalendern under rutan (ett litet fönster som stängs när man väljer ett datum). Menyn har ingen förälder: annars
+        ärver den rutans gula färg och dialogens stil."""
+        self.menu = QMenu()
+        self.menu.winId()  # skapar fönstret, så att det kan höra till dialogen
+        if self.window().windowHandle() is not None:
+            self.menu.windowHandle().setTransientParent(self.window().windowHandle())
         action = QWidgetAction(self.menu)
         action.setDefaultWidget(self.make_calendar())
         self.menu.addAction(action)
