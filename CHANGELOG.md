@@ -2,6 +2,23 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.17] – beteckningen upprepas i delade kvarter
+
+### Nytt
+
+- **En bestämmelse för hela användningsområdet syns i varje del där det går att bygga**
+  - Det gäller största och minsta byggnads- och bruttoarea "inom användningsområdet", till exempel *e₁*. Delar prickmark eller
+    andra egenskapsgränser kvarteret stod beteckningen förut bara i en av delarna, så att de andra såg oreglerade ut.
+  - Har delen en egen beteckning skrivs de ihop: *e₁ h₁* i båda delarna.
+  - Prickmark och ringmark (bara byggnadsverk under mark) får ingen upprepad beteckning. Korsmark får den, eftersom
+    komplementbyggnader räknas in i byggnadsarean.
+  - Är kvarteret inte uppdelat står beteckningen en gång, som förut.
+  - Texterna följer med när du ritar, delar, slår ihop, ändrar eller tar bort ytor, och när du ångrar.
+  - Bara visningen ändras: bestämmelsen är fortfarande en yta och en post, leveransen är densamma och teckenförklaringen har en
+    rad. Den exporterade plankartan ser ut som kartan.
+  - Flyttar du en upprepad beteckning ligger de andra kvar. Den går inte att ställa i prickmark.
+  - Planer som redan finns får texterna när du öppnar dem.
+
 ## [0.2.16] – AI:n passar in plankartor på rätt plats
 
 ### Nytt

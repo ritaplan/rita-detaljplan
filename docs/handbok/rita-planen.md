@@ -248,6 +248,13 @@ del**:
 - Textrutans bredd och vinkeln gäller texterna på alla delar.
 - En linje i flera delar har också en text på varje del, men flyttar du den samlas texten på det nya läget.
 
+En beteckning som [upprepas i ett delat kvarter](bestammelser.md#egenskap-för-hela-användningsområdet) flyttas på samma sätt:
+
+- Står den ensam i sin del gäller flytten den delen, och de andra ligger kvar. Bara en i taget kan ha ett eget läge:
+  flyttar du en till går den första tillbaka till sin automatiska plats.
+- Står den ihop med delens egen beteckning (*e₁ h₁*) flyttas de tillsammans.
+- Den går att ställa utanför kvarteret, med en ledlinje in i delen, men inte i prickmark eller i en del som redan har den.
+
 **Dölj texter** (A med ett rött streck) stänger tillfälligt av beteckningarna på kartan när de är i vägen.
 Klicka igen för att visa dem.
 

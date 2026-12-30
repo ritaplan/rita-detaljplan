@@ -16,7 +16,7 @@ from qgis.core import Qgis, QgsGeometry, QgsPointXY
 from qgis.PyQt.QtWidgets import QApplication
 
 from ..controller import HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, LABEL_TABLES, PLAN_LAYER, TITLES, PlanController
-from . import assignments, corrections, old_plans, rows, rules, validation
+from . import assignments, corrections, old_plans, repeated_labels, rows, rules, validation
 from . import bestammelse as bm
 from . import catalog as cat
 from . import codelists as cl
@@ -492,8 +492,17 @@ class PlanTools(WindowTools, LayoutTools, PdfTools, FitTools):
     def _text_place(self, table: str, feature) -> str:
         if table not in self.controller.ROTATABLE_LABELS:
             return "texten följer linjen"
-        point = self._text_center(feature)
-        return f"text vid {point.x():.2f} {point.y():.2f}, vriden {float(_clean(feature['label_rot']) or 0):g} grader"
+        turned = f"vriden {float(_clean(feature['label_rot']) or 0):g} grader"
+        repeated = repeated_labels.shown(self.controller.layer(table), _clean(feature["objektidentitet"])) \
+            if table == "egenskap_yta" else None
+        if repeated is not None and repeated["t"] == "":
+            return "texten står ihop med beteckningarna i varje byggbar del av kvarteret"
+        if repeated is not None and "w" in repeated:
+            places = "; ".join(f"{p.x():.2f} {p.y():.2f}" for p in self.controller.text_points(table, feature))
+            return f"texten upprepas i kvarterets byggbara delar, vid {places}, {turned}"
+        point = self.controller.text_points(table, feature)[0] if repeated is not None and "p" in repeated \
+            else self._text_center(feature)
+        return f"text vid {point.x():.2f} {point.y():.2f}, {turned}"
 
     def own_change(self, layer_ids) -> str:
         """Vad användaren själv ändrade, efter lagren som ändrades."""
@@ -848,7 +857,9 @@ class PlanTools(WindowTools, LayoutTools, PdfTools, FitTools):
             self.controller.reset_label(table, feature.id())
             done.append("Återställde")
         if move:
-            self.controller.move_label(table, feature.id(), QgsPointXY(float(x), float(y)))
+            if self.controller.move_label(table, feature.id(), QgsPointXY(float(x), float(y))) is None:
+                raise ToolError("Texten kan inte stå där: beteckningen gäller hela användningsområdet och upprepas i varje "
+                                "byggbar del. Välj en punkt i en sådan del eller utanför kvarteret.")
             done.append("Flyttade")
         if turn:
             self.controller.rotate_label(table, feature.id(), float(grader), self._text_center(feature))

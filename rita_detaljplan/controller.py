@@ -22,8 +22,8 @@ from qgis.core import (NULL, Qgis, QgsExpressionContext, QgsExpressionContextUti
                        QgsProviderRegistry, QgsRectangle, QgsVectorLayer, QgsVectorLayerUtils)
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
-from .core import (assignments, export_ngp, geopackage, model, requirements, rows, rules, settings, symbology,
-                   topology, validation, variants, vertical)
+from .core import (assignments, export_ngp, geopackage, model, repeated_labels, requirements, rows, rules, settings,
+                   symbology, topology, validation, variants, vertical)
 from .core import catalog as cat
 from .core import bestammelse as bm
 from .core import import_ngp as import_ngp_module
@@ -318,7 +318,17 @@ class PlanController(QObject):
 
     def _emit_changed(self):
         self._notify_pending = False
+        self._refresh_repeated_texts()
         self.changed.emit()
+
+    def _refresh_repeated_texts(self) -> None:
+        """Beteckningar som upprepas i ett delat kvarter följer planen: de räknas om när något har ändrats."""
+        if self._detached:
+            return
+        try:
+            repeated_labels.refresh(self.project)
+        except (RuntimeError, KeyError):  # t.ex. lagret togs bort under tiden
+            pass
 
     def _checkpoint_soon(self):
         """Efter sparade ändringar: skriver in GeoPackage-filens WAL-fil i själva filen, så att en kopia av bara
@@ -1087,13 +1097,17 @@ class PlanController(QObject):
     @staticmethod
     def _text_point(feature, part: QgsGeometry) -> QgsPointXY:
         """Var ytans text står på delen ``part``: samma regel som etiketten (``symbology._TEXT_POINT``)."""
-        x, y = _clean(feature["label_x"]), _clean(feature["label_y"])
-        if x is not None and y is not None:
-            own = QgsGeometry.fromPointXY(QgsPointXY(float(x), float(y)))
-            if part.distance(own) <= feature.geometry().distance(own) + 0.001:
-                return own.asPoint()
-        centroid = part.centroid()
-        return (centroid if part.intersects(centroid) else part.pointOnSurface()).asPoint()
+        return repeated_labels.text_point(feature, part)
+
+    def text_points(self, table: str, feature) -> list[QgsPointXY]:
+        """Var ytans texter står: en per del, eller i varje del av ett delat kvarter (se ``core.repeated_labels``)."""
+        entry = repeated_labels.shown(self.layer(table), _clean(feature["objektidentitet"])) \
+            if table == "egenskap_yta" else None
+        if entry is not None and entry["t"] == "":
+            return []  # står ihop med delarnas egna beteckningar
+        if entry is not None and "p" in entry:
+            return QgsGeometry.fromWkt(entry["p"]).asMultiPoint()
+        return [self._text_point(feature, part) for part in feature.geometry().asGeometryCollection()]
 
     def _place_property_text(self, fid: int) -> None:
         """En ny egenskapsytas text får inte hamna ovanpå användningens text. Det gör den annars när egenskapsytan har
@@ -1112,8 +1126,7 @@ class PlanController(QObject):
         use_h, prop_h = symbology.USE_TEXT_MM * per_mm, symbology.PROPERTY_TEXT_MM * per_mm
         gap = self.PROPERTY_TEXT_GAP_MM * per_mm
         reach = 2.5 * use_h  # så långt åt sidan som texterna kan krocka (användningens beteckning är en–tre bokstäver)
-        others = [self._text_point(f, part) for f in layer.getFeatures() if f.id() != fid
-                  for part in f.geometry().asGeometryCollection()]
+        others = [point for f in layer.getFeatures() if f.id() != fid for point in self.text_points("egenskap_yta", f)]
         for part in feature.geometry().asGeometryCollection():
             own = self._text_point(feature, part)
             probe = QgsGeometry.fromPointXY(own)
@@ -1602,12 +1615,22 @@ class PlanController(QObject):
         if layer is not None:
             layer.selectByIds([candidate.fid], Qgis.SelectBehavior.AddToSelection if add else Qgis.SelectBehavior.SetSelection)
 
+    def _may_stand_at(self, table: str, feature, point: QgsPointXY) -> bool:
+        """Om texten får ställas vid ``point``; säger annars varför. Gäller bara en beteckning som upprepas i ett delat
+        kvarter: i prickmark, eller där den redan står ihop med delens egen beteckning, skulle den vara vilseledande."""
+        if table != "egenskap_yta" or repeated_labels.accepts(self.project, _clean(feature["objektidentitet"]), point):
+            return True
+        self._warn("Beteckningen gäller hela användningsområdet och upprepas i varje del där det går att bygga. Ställ "
+                   "texten i en av de delarna eller utanför kvarteret, inte i prickmark eller i en del som redan har den.")
+        return False
+
     def move_label(self, table: str, fid: int, point: QgsPointXY) -> Optional[QgsPointXY]:
         """Flyttar ytans text till ``point``. Texten får gärna hamna utanför ytan: symbologin ritar då automatiskt en
-        tunn ledlinje till ytan (se ``core.symbology``). Returnerar läget som sattes, eller None om ytan saknas."""
+        tunn ledlinje till ytan (se ``core.symbology``). Returnerar läget som sattes, eller None om ytan saknas eller
+        texten inte får stå där (se ``_may_stand_at``)."""
         layer = self.layer(table)
         feature = layer.getFeature(fid) if layer is not None and table in LABEL_TABLES else None
-        if feature is None or not feature.isValid():
+        if feature is None or not feature.isValid() or not self._may_stand_at(table, feature, point):
             return None
         self._modify(lambda: apply_attributes(layer, [fid], {"label_x": point.x(), "label_y": point.y()}))
         self._changed()
@@ -1625,6 +1648,8 @@ class PlanController(QObject):
         if feature is None or not feature.isValid():
             return None
         center = rect.center()
+        if not self._may_stand_at(table, feature, center):
+            return None
         width = max(rect.width(), self.MIN_LABEL_WIDTH)
         self._modify(lambda: apply_attributes(layer, [fid], {"label_x": center.x(), "label_y": center.y(),
                                                              "label_w": width}))

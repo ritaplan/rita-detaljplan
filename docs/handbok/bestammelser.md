@@ -116,6 +116,17 @@ bruttoarea.
 Pluginet skapar då en egenskapsyta med samma form som användningsytan och lägger bestämmelsen på den. Ändrar du
 användningsytan efteråt får du en varning om att egenskapsytan inte längre har samma form.
 
+**Beteckningen upprepas i ett delat kvarter.** Delas användningsområdet av prickmark eller andra egenskapsgränser står
+beteckningen i varje del där det går att bygga, så att ingen del ser oreglerad ut. Har delen en egen beteckning skrivs de ihop,
+till exempel *e₁ h₁*.
+
+- Prickmark och ringmark (bara byggnadsverk under mark) får ingen upprepad beteckning. Korsmark får den, eftersom
+  komplementbyggnader räknas in i byggnadsarean.
+- En sekundär egenskapsgräns delar inte kvarteret, och inte heller en remsa som är smalare än en meter.
+- Är kvarteret inte uppdelat står beteckningen en gång.
+- Bara visningen ändras: bestämmelsen är en yta och en post, i leveransen och i teckenförklaringen.
+- Du kan flytta beteckningen med **Text**, se [Rita planen](rita-planen.md).
+
 ## Ändra, anpassa och ta bort
 
 I fönstret finns knappar för de bestämmelser som ytan redan har. De som används mer sällan ligger under **Mer**:
