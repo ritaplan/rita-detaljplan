@@ -3,7 +3,7 @@
 **Skapa arkivpaket** samlar planen och dess handlingar i en mapp som är förberedd för långtidsbevarande. Paketet har
 bevarandemetadata enligt Boverkets dataelementkatalog (maj 2026, PREMIS 3.0) och kontrollsummor för alla filer.
 
-<!-- FILM: arkivpaket | Skapa och kontrollera ett arkivpaket, ca 2 min -->
+[![Film: Skapa och kontrollera ett arkivpaket (2 min)](https://ritaplan.xyz/film/detaljplan/arkivpaket.jpg)](https://ritaplan.xyz/film/detaljplan/arkivpaket.mp4)
 
 ## Skapa ett arkivpaket
 
