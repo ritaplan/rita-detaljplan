@@ -10,6 +10,12 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - När rutan var gul, som *Datum påbörjat* innan det är ifyllt, blev också kalendern gul. Raden med veckodagar kunde bli svart.
   - Nu har kalendern sina vanliga färger, och den sista veckan i månaden syns hel.
 
+### Ändrat
+
+- **Handboken har två nya filmer**
+  - En visar hur man tilldelar, ändrar och kopierar bestämmelser.
+  - En visar hur man fyller i planens uppgifter, handlingar och motiv.
+
 ## [0.2.19] – egenskapsområden delas vid användningsgränsen
 
 ### Ändrat
