@@ -26,16 +26,16 @@ Handboken går igenom arbetet steg för steg, i den ordning du normalt gör det.
 
 ## Arbetsgången i korthet
 
-1. **Ny detaljplan** – välj kommun, koordinatsystem och var planen ska lagras.
-2. **Rita planområdet** med pennan och fyll i *Planens uppgifter*.
-3. **Rita användningsområden** som täcker hela planområdet.
-4. **Rita egenskapsområden** och egenskapslinjer.
-5. **Tilldela bestämmelser** till alla ytor.
+1. <img src="../rita_detaljplan/icons/new.svg" width="18" alt="">&nbsp;**Ny detaljplan** – välj kommun, koordinatsystem och var planen ska lagras.
+2. <img src="../rita_detaljplan/icons/plan.svg" width="18" alt="">&nbsp;**Rita planområdet** med pennan och fyll i <img src="../rita_detaljplan/icons/info.svg" width="18" alt="">&nbsp;*Planens uppgifter*.
+3. <img src="../rita_detaljplan/icons/use.svg" width="18" alt="">&nbsp;**Rita användningsområden** som täcker hela planområdet.
+4. <img src="../rita_detaljplan/icons/property.svg" width="18" alt="">&nbsp;**Rita egenskapsområden** och <img src="../rita_detaljplan/icons/line.svg" width="18" alt="">&nbsp;egenskapslinjer.
+5. <img src="../rita_detaljplan/icons/assign.svg" width="18" alt="">&nbsp;**Tilldela bestämmelser** till alla ytor.
 6. **Skriv motiven** och fyll i beslut och handlingar.
-7. **Avsluta redigeringen** och **kontrollera planen**.
-8. **Leverera** till NGP eller spara som JSON-fil.
-9. **Skapa plankartan** med exempellayouten, eller teckenförklaringen i en egen layout.
-10. **Skapa ett arkivpaket** för arkivering.
+7. <img src="../rita_detaljplan/icons/stop.svg" width="18" alt="">&nbsp;**Avsluta redigeringen** och <img src="../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**kontrollera planen**.
+8. <img src="../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;**Leverera** till NGP eller spara som JSON-fil.
+9. <img src="../rita_detaljplan/icons/layout.svg" width="18" alt="">&nbsp;**Skapa plankartan** med exempellayouten, eller teckenförklaringen i en egen layout.
+10. <img src="../rita_detaljplan/icons/archive.svg" width="18" alt="">&nbsp;**Skapa ett arkivpaket** för arkivering.
 
 ## Visa planerna i en webbkarta
 
@@ -58,7 +58,7 @@ en integration för kartklienten:
 - [Ändringslogg](../CHANGELOG.md)
 - [Rapportera fel eller önskemål](https://github.com/ritaplan/rita-detaljplan/issues)
 
-Under **Rita Detaljplan → Om Rita Detaljplan…** ser du vilken version du har, och där finns länkar hit och till
+Under **Rita Detaljplan → <img src="../rita_detaljplan/icons/about.svg" width="18" alt="">&nbsp;Om Rita Detaljplan…** ser du vilken version du har, och där finns länkar hit och till
 [ritaplan.xyz](https://ritaplan.xyz).
 
 ## För den tekniskt intresserade

@@ -7,7 +7,7 @@ planbestämmelsekatalog, och beteckningarna (B, e1, f2 …) sätts automatiskt.
 
 ## Tilldela en bestämmelse
 
-1. Klicka på **Tilldela bestämmelser** (lappen med muspekare) i verktygsfältet.
+1. Klicka på <img src="../../rita_detaljplan/icons/assign.svg" width="18" alt="">&nbsp;**Tilldela bestämmelser** (lappen med muspekare) i verktygsfältet.
 2. Klicka på en yta i kartan, så öppnas ett fönster. Ligger flera ytor på varandra, till exempel en egenskap över en användning, väljer du
    med flikarna överst i fönstret. Den valda ytan markeras i kartan.
 3. Välj en bestämmelse i den sökbara listan.
@@ -44,7 +44,7 @@ En plan som kommer från en leverans gjord med en äldre katalog kan ha bestämm
 eller administrativa bestämmelser (till exempel *Genomförandetiden är 5 år*). De behålls som de är: den gamla
 katalogreferensen och filens egen text, utan att pluginet gissar vilken bestämmelse i dagens katalog de motsvarar.
 De kan inte ändras med bestämmelseväljaren: tar du bort en och väljer en ny är det en ny bestämmelse. Motivet ändrar du som
-vanligt under *Planens uppgifter*. Se [Importera en leverans](leverera.md#importera-en-leverans).
+vanligt under <img src="../../rita_detaljplan/icons/info.svg" width="18" alt="">&nbsp;*Planens uppgifter*. Se [Importera en leverans](leverera.md#importera-en-leverans).
 
 Du behöver aldrig skriva UUID eller andra tekniska fält.
 
@@ -82,8 +82,8 @@ Den får samma text, värden och beteckning som på den andra ytan.
 
 ## Samma bestämmelse på flera ytor
 
-1. Markera flera ytor av samma typ med **Markera** (Ctrl-klick eller dra en rektangel).
-2. Klicka på en av dem med **Planbestämmelser**.
+1. Markera flera ytor av samma typ med <img src="../../rita_detaljplan/icons/select.svg" width="18" alt="">&nbsp;**Markera** (Ctrl-klick eller dra en rektangel).
+2. Klicka på en av dem med <img src="../../rita_detaljplan/icons/assign.svg" width="18" alt="">&nbsp;**Planbestämmelser**.
 3. Kryssa i **Lägg även på de andra markerade ytorna**.
 4. Välj bestämmelse och klicka på **Lägg till**.
 
@@ -92,7 +92,7 @@ varför.
 
 ## Kopiera bestämmelser mellan ytor
 
-Verktyget **Kopiera bestämmelser** (två överlappande ytor, bredvid *Planbestämmelser*) kopierar **alla**
+Verktyget <img src="../../rita_detaljplan/icons/copy.svg" width="18" alt="">&nbsp;**Kopiera bestämmelser** (två överlappande ytor, bredvid <img src="../../rita_detaljplan/icons/assign.svg" width="18" alt="">&nbsp;*Planbestämmelser*) kopierar **alla**
 egenskapsbestämmelser från en yta till en annan.
 
 1. Klicka på verktyget.
@@ -124,9 +124,9 @@ exempel *e₁ h₁*. En egenskapsgräns gäller nämligen fram till nästa egens
 - Ligger en egenskapsyta på flera användningsområden delas den vid användningsgränsen.
 - Ritar du prickmark eller en ny egenskapsyta efteråt delas bestämmelsen upp när ytan får sin bestämmelse. En yta som också har
   egna bestämmelser (*e₁ h₁*) delas inte: klipp den själv.
-- Tar du bort prickmark, eller gör användningsområdet större, kan en del bli utan. Då säger *Kontrollera planen* till. Lägg
+- Tar du bort prickmark, eller gör användningsområdet större, kan en del bli utan. Då säger <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;*Kontrollera planen* till. Lägg
   bestämmelsen på användningsområdet igen med samma värden, så får bara den delen den.
-- En plan från en äldre version kan ha en yta över hela kvarteret. *Kontrollera planen* visar den, och **Dela upp på delarna**
+- En plan från en äldre version kan ha en yta över hela kvarteret. <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;*Kontrollera planen* visar den, och **Dela upp på delarna**
   rättar den.
 
 ## Ändra, anpassa och ta bort
@@ -193,7 +193,7 @@ Pluginet har en inbyggd kopia av hela Boverkets katalog, med alla 3 707 bestämm
 nu), så det fungerar även utan internet. Vilka som visas när du tilldelar bestämmelser styrs av planens
 [katalogversion](kom-igang.md#katalogversion).
 
-Välj **Rita Detaljplan → Uppdatera planbestämmelsekatalogen…** för att hämta den senaste versionen från Boverket.
+Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/refresh.svg" width="18" alt="">&nbsp;Uppdatera planbestämmelsekatalogen…** för att hämta den senaste versionen från Boverket.
 Hämtningen görs i bakgrunden och går via QGIS egna nätverksinställningar (proxy med mera).
 
 Katalogen kommer från [Boverkets öppna data](https://www.boverket.se/sv/om-boverket/oppna-data/planbestammelser/).

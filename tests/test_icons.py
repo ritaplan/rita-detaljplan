@@ -36,6 +36,15 @@ class IconTests(unittest.TestCase):
             self.assertIsNotNone(name, line)
             self.assertTrue((ICONS / name.group(1)).is_file(), line)
 
+    def test_the_icons_in_the_handbook_exist(self):
+        import re
+        pages = [ROOT / "docs" / "anvandning.md", *sorted((ROOT / "docs" / "handbok").glob("*.md"))]
+        found = [(page, src) for page in pages
+                 for src in re.findall(r'<img src="([^"]+/icons/[^"]+)"', page.read_text(encoding="utf-8"))]
+        self.assertTrue(found)
+        for page, src in found:
+            self.assertTrue((page.parent / src).resolve().is_file(), f"{page.name}: {src} finns inte")
+
     @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
     def test_nothing_is_cut_off_at_the_edge_of_an_icon(self):
         """Den vita kanten är bredare än teckningen och kan annars hamna utanför bilden, som den gjorde för hjälplinjen."""
