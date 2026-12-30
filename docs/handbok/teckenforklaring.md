@@ -4,7 +4,7 @@ Pluginet skapar planens **teckenförklaring** i QGIS layoutläge. Vill du ha en 
 finns också **exempellayouter** i A1–A4, liggande och stående, med karta, teckenförklaring, norrpil, skalstock och
 titelruta.
 
-<!-- FILM: teckenforklaring | Skapa teckenförklaringen och exportera plankartan, ca 2 min -->
+[![Film: Gör plankartan med teckenförklaring och exportera den som PDF (2 min)](https://ritaplan.xyz/film/detaljplan/teckenforklaring.jpg)](https://ritaplan.xyz/film/detaljplan/teckenforklaring.mp4)
 
 ## Exempellayout för plankartan
 
@@ -19,7 +19,8 @@ titelruta.
    - en **titelruta** med skede (till exempel *SAMRÅDSHANDLING*), planens namn, kommun, ritad av, datum och rader för
      antagande och laga kraft.
 4. Lägg till grundkartan i kartan och anpassa resten, till exempel kommunens logotyp, färger, typsnitt och vem som ritat
-   planen.
+   planen. Objekten i layouten är låsta så att de inte flyttas av misstag. Lås upp dem med **Element → Lås upp allt** innan
+   du ändrar.
 5. Spara layouten som mall med **Layout → Spara som mall…**, så kan du använda den för nästa plan.
 
 <!-- BILD: exempellayout.png | Exempellayouten: karta, teckenförklaring, norrpil, skalstock och titelruta på A2 -->

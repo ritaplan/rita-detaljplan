@@ -5,7 +5,7 @@ Knappen **Kontrollera planen** (skölden) öppnar en **panel i nederkant** av QG
 - **NGP-kontroll** granskar hela planen mot Lantmäteriets regler inför leverans.
 - **Topologikontroll** hittar små glapp och brytpunkter som nästan, men inte exakt, sammanfaller, och rättar dem.
 
-<!-- FILM: kontrollera | Kontrollera planen och rätta avvikelser, ca 3 min -->
+[![Film: Kontrollera planen och rätta avvikelser (2 min)](https://ritaplan.xyz/film/detaljplan/kontrollera.jpg)](https://ritaplan.xyz/film/detaljplan/kontrollera.mp4)
 
 Kartan syns ovanför panelen, som kan vara öppen **medan du redigerar**. Den läser också det du ritat men ännu inte sparat.
 Har planen ändrats sedan kontrollen står det på knappen **Kontrollera igen** i panelens titelrad. Klicka på den för att köra båda kontrollerna
