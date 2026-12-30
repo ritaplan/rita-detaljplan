@@ -2,11 +2,13 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## Ej utgivet
+## [0.2.16] – AI:n passar in plankartor på rätt plats
 
 ### Nytt
 
-- **AI:n passar in plankartor noggrannare**
+- **AI:n passar in plankartor på rätt plats, mot fastighetsgränserna**
+  - Skriv till exempel *"Passa in plankartan i QGIS mot fastighetsgränserna"* i Claude. Lägg först in fastighetsgränser och
+    fastighetsbeteckningar i projektet.
   - AI:n läser av några punkter på kartan, och Rita Detaljplan räknar ut skala och vridning. Du och AI:n får veta hur stort felet är i
     varje punkt, och vilken punkt som inte stämmer med de andra.
   - Finns fastighetsgränser i projektet letar pluginet upp samma gränser på kartan och finjusterar läget. Går det inte att avgöra

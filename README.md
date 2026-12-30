@@ -38,7 +38,7 @@ gärna fel under [Issues](https://github.com/ritaplan/rita-detaljplan/issues).
   öppen medan du ritar, och skölden på knappen visar om planen har fel.
 - **Ångrar hela åtgärden:** Ångra och Gör om tar med alla lager som en åtgärd ändrade.
 - **AI-assistent:** be Claude eller ChatGPT rita i planen. Du skriver i appen på datorn med ditt vanliga konto, och ytorna och
-  bestämmelserna läggs i planen. Bifoga en plankarta som pdf, så lämnar AI:n dess planbestämmelser i en lista som du granskar. AI:n kan också ändra ytor, flytta och vrida texter, läsa andra lager i QGIS och fylla i pluginets fönster. Det den läser
+  bestämmelserna läggs i planen. Bifoga en plankarta som pdf, så lämnar AI:n dess planbestämmelser i en lista som du granskar. Den kan också passa in kartan på rätt plats mot fastighetsgränserna. AI:n kan också ändra ytor, flytta och vrida texter, läsa andra lager i QGIS och fylla i pluginets fönster. Det den läser
   skickas till Anthropic eller OpenAI. Används bara om du öppnar den.
   Pluginet har en inbyggd lokal MCP-server: AI-appen når planen genom en kanal på den egna datorn, bara medan panelen är öppen.
 - **Levererar till NGP** via Uppdatering-API:et, eller sparar leveransen som JSON-fil.
