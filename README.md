@@ -69,12 +69,14 @@ Kräver **QGIS 4.0 eller senare** (testat med QGIS 4.4 på Windows 11 och Fedora
 4. Under **Installerade** ska *Rita Detaljplan* vara ikryssat. Verktygsfältet **Rita Detaljplan** och menyn
    **Rita Detaljplan** visas.
 
+I QGIS 4.4 heter menyn **Insticksmoduler** i stället för **Tillägg**. Stegen är desamma.
+
 **Eller som egen pluginkälla (då visas uppdateringar direkt i QGIS):**
 
-1. Välj **Tillägg → Hantera och installera tillägg… → Inställningar** och klicka **Lägg till…** under *Pluginkällor*.
+1. Välj **Tillägg → Hantera och installera tillägg… → Inställningar** och klicka **Lägg till…** under listan med källor.
 2. Ange valfritt namn och som URL
    `https://raw.githubusercontent.com/ritaplan/rita-detaljplan/main/plugins.xml`.
-3. Kryssa i **Visa experimentella tillägg** (pluginet är en tidig utvecklingsversion), gå till **Alla** och installera
+3. Kryssa i **Visa även experimentella tillägg** (pluginet är en tidig utvecklingsversion), gå till **Alla** och installera
    *Rita Detaljplan*.
 
 Uppdatera genom att installera en nyare zip på samma sätt (eller via pluginkällan). Ta bort ett äldre plugin som hette *Detaljplan NGP* (mappen

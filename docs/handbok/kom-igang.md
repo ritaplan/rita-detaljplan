@@ -2,7 +2,7 @@
 
 Här installerar du pluginet, skapar din första plan och lär känna verktygsfälten.
 
-<!-- FILM: kom-igang | Från installation till ett ritat planområde, ca 3 min -->
+[![Film: Kom igång, från installation till ett ritat planområde (2,5 min)](https://ritaplan.xyz/film/detaljplan/kom-igang.jpg)](https://ritaplan.xyz/film/detaljplan/kom-igang.mp4)
 
 ## Innan du börjar
 
@@ -13,6 +13,9 @@ Här installerar du pluginet, skapar din första plan och lär känna verktygsf�
 ## Installera pluginet
 
 Du kan installera på två sätt. Det andra sättet gör att nya versioner syns direkt i QGIS.
+
+> **Orden skiljer mellan versioner av QGIS.** I QGIS 4.4 heter menyn **Insticksmoduler** i stället för **Tillägg**, och tilläggen
+> kallas insticksmoduler också i fönstret. Stegen är desamma.
 
 ### Alternativ 1: från en zip-fil
 
@@ -25,11 +28,11 @@ Du kan installera på två sätt. Det andra sättet gör att nya versioner syns 
 ### Alternativ 2: som pluginkälla
 
 1. Välj **Tillägg → Hantera och installera tillägg… → Inställningar**.
-2. Klicka på **Lägg till…** under *Pluginkällor*.
+2. Klicka på **Lägg till…** längst ned, under listan med källor (*Centralkataloger med tillägg*, i QGIS 4.4 *Arkiv för insticksmoduler*).
 3. Ange ett valfritt namn och den här adressen:
    `https://raw.githubusercontent.com/ritaplan/rita-detaljplan/main/plugins.xml`
-4. Kryssa i **Visa experimentella tillägg**.
-5. Gå till **Alla** och installera *Rita Detaljplan*.
+4. Kryssa i **Visa även experimentella tillägg**.
+5. Gå till **Alla**, sök på *Rita Detaljplan* och klicka på **Installera experimentell tillägg**.
 
 <!-- BILD: installera-pluginkalla.png | Dialogen Hantera och installera tillägg, fliken Inställningar med pluginkällan tillagd -->
 
