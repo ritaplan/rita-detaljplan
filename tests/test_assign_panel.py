@@ -70,6 +70,18 @@ class AssignWindowTests(GuiCase):
         self.assertIs(self.canvas.mapTool(), self.toolbar.assign_tool)
         self.assertIs(self.window, window)
 
+    def test_a_property_divided_at_the_use_boundary_gets_its_provision_on_both_parts(self):
+        self.give(self.use_a)
+        self.give(self.use_b)
+        self.draw("egenskap_yta", "MultiPolygon(((20 10, 90 10, 90 20, 20 20, 20 10)))")
+        self.assertEqual(self.click(30, 15).table, "egenskap_yta")
+        self.assertFalse(self.panel.chk_all.isHidden())
+        self.assertTrue(self.panel.chk_all.isChecked())
+        entry = pick(self.catalog, layer="egenskap_yta", contains="byggnadsarea")
+        self.assertTrue(self.panel._add_to_targets(entry, filled(entry), None, None, None))
+        found = [len(self.controller.rows_of("egenskap_yta", f.id())) for f in self.features("egenskap_yta")]
+        self.assertEqual(found, [1, 1])
+
     def test_the_tab_one_has_chosen_also_applies_to_the_next_area(self):
         self.draw("egenskap_yta", INSIDE)
         self.assertEqual(self.click(20, 20).table, "egenskap_yta", "det minsta området först")

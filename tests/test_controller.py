@@ -625,14 +625,130 @@ class AssignTests(ControllerCase):
         self.assertAlmostEqual(self.layers["egenskap_yta"].getFeature(prop.id()).geometry().area(), 900.0)
         self.assertEqual(self.warnings, [])
 
-    def test_a_property_over_uses_of_the_same_form_is_kept_whole_when_it_gets_its_provision(self):
+    # -- egenskapsytor delas vid användningsgränsen (Boverkets allmänna råd BFS 2020:6, 3.4) --------------------
+    STRIP = "MultiPolygon(((20 10, 90 10, 90 20, 20 20, 20 10)))"  # 300 m² på vänster, 400 m² på höger
+
+    def two_blocks(self, stripe=True):
+        """Två kvarter med samma användningsform bredvid varandra, och en remsa (prickmark) över båda."""
         self.draw("detaljplan", PLAN)
-        street = pick(self.catalog, layer="anvandning_yta", form="Allmän plats", variables=False)
-        for wkt in (LEFT, RIGHT):
-            self.assign("anvandning_yta", self.draw("anvandning_yta", wkt), street)
-        prop = self.draw("egenskap_yta", "MultiPolygon(((30 10, 70 10, 70 40, 30 40, 30 10)))")
-        self.assign("egenskap_yta", prop, pick(self.catalog, layer="egenskap_yta", form="Allmän plats", variables=False))
-        self.assertAlmostEqual(self.layers["egenskap_yta"].getFeature(prop.id()).geometry().area(), 1200.0)
+        left, right = self.draw("anvandning_yta", LEFT), self.draw("anvandning_yta", RIGHT)
+        for use in (left, right):
+            self.assign("anvandning_yta", use, pick(self.catalog, "DP_KM_J2"))
+        entry = pick(self.catalog, layer="egenskap_yta", contains="byggnadsarea")
+        prop = self.draw("egenskap_yta", self.STRIP) if stripe else None
+        return left, right, entry, prop
+
+    def areas(self, table="egenskap_yta"):
+        return sorted(round(f.geometry().area()) for f in self.features(table))
+
+    def rows_per_area(self):
+        return [len(self.controller.rows_of("egenskap_yta", f.id())) for f in self.features("egenskap_yta")]
+
+    def test_a_property_drawn_over_two_uses_is_divided_at_the_use_boundary(self):
+        left, right, *_ = self.two_blocks()
+        self.assertEqual(self.areas(), [300, 400])
+        for f in self.features("egenskap_yta"):
+            self.assertTrue(any(u.geometry().buffer(0.01, 4).contains(f.geometry()) for u in (left, right)))
+        self.assertTrue(any("delades vid användningsgränsen" in w for w in self.warnings), self.warnings)
+        layer = self.layers["egenskap_yta"]
+        self.assertEqual(set(layer.selectedFeatureIds()), {f.id() for f in self.features("egenskap_yta")})
+        self.assertEqual(len({f["objektidentitet"] for f in self.features("egenskap_yta")}), 2)
+
+    def test_a_property_waits_for_the_forms_of_the_uses_and_keeps_its_provisions_when_divided(self):
+        self.draw("detaljplan", PLAN)
+        left, right = self.draw("anvandning_yta", LEFT), self.draw("anvandning_yta", RIGHT)
+        prop = self.draw("egenskap_yta", self.STRIP)
+        self.assertEqual(self.areas(), [700])
+        self.assign("anvandning_yta", left, pick(self.catalog, "DP_KM_J2"))
+        self.assign("egenskap_yta", prop, pick(self.catalog, layer="egenskap_yta", contains="byggnadsarea"))
+        self.assertEqual(self.areas(), [700], "den andra användningen kan bli allmän plats")
+        self.assign("anvandning_yta", right, pick(self.catalog, "DP_KM_J2"))
+        self.assertEqual(self.areas(), [300, 400])
+        self.assertEqual(self.rows_per_area(), [1, 1])
+
+    def test_a_secondary_property_is_divided_and_both_parts_stay_secondary(self):
+        self.two_blocks(stripe=False)
+        self.controller.secondary_mode = True
+        self.draw("egenskap_yta", self.STRIP)
+        self.assertEqual(self.areas(), [300, 400])
+        self.assertEqual([f["sekundar"] for f in self.features("egenskap_yta")], [1, 1])
+
+    def test_a_property_just_touching_the_neighbour_is_not_divided(self):
+        self.two_blocks(stripe=False)
+        self.draw("egenskap_yta", "MultiPolygon(((20 10, 50.05 10, 50.05 20, 20 20, 20 10)))")
+        self.assertEqual(len(self.features("egenskap_yta")), 1)
+        self.assertEqual(self.warnings, [])
+
+    def test_a_property_edited_across_the_use_boundary_is_divided_with_its_provisions(self):
+        left, right, entry, _ = self.two_blocks(stripe=False)
+        prop = self.draw("egenskap_yta", INSIDE)
+        self.assign("egenskap_yta", prop, entry)
+        self.layers["egenskap_yta"].changeGeometry(prop.id(), QgsGeometry.fromWkt(self.STRIP))
+        pump()
+        self.assertEqual(self.areas(), [300, 400])
+        self.assertEqual(self.rows_per_area(), [1, 1])
+
+    def move_boundary(self, left, right, x):
+        layer = self.layers["anvandning_yta"]
+        layer.changeGeometry(left.id(), QgsGeometry.fromWkt(f"MultiPolygon(((0 0, {x} 0, {x} 100, 0 100, 0 0)))"))
+        layer.changeGeometry(right.id(), QgsGeometry.fromWkt(f"MultiPolygon((({x} 0, 100 0, 100 100, {x} 100, {x} 0)))"))
+        pump()
+
+    def test_moving_the_use_boundary_moves_the_division_between_properties_with_the_same_provision(self):
+        left, right, entry, _ = self.two_blocks()
+        for f in self.features("egenskap_yta"):
+            self.assign("egenskap_yta", f, entry)
+        self.move_boundary(left, right, 40)
+        self.assertEqual(self.areas(), [200, 500])
+        self.move_boundary(left, right, 70)
+        self.assertEqual(self.areas(), [200, 500])
+        self.assertEqual(self.rows_per_area(), [1, 1])
+
+    def test_corners_dragged_along_with_the_boundary_leave_no_wedge(self):
+        """QGIS drar med hörnen som ligger på användningens hörn (topologisk redigering), men inte de andra. Planen är
+        sned och ligger långt från origo, så att kanterna skiljer sig på sista decimalen."""
+        def tilted(*corners):
+            turned = [(390110 + x * 0.97437 + y * 0.22495, 6485080 - x * 0.22495 + y * 0.97437) for x, y in corners]
+            return "MultiPolygon(((" + ", ".join(f"{x:.3f} {y:.3f}" for x, y in (*turned, turned[0])) + ")))"
+
+        def rectangle(x0, y0, x1, y1):
+            return tilted((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+
+        self.draw("detaljplan", rectangle(0, 0, 150, 46))
+        for box in ((0, 0, 95, 46), (95, 0, 150, 46)):
+            self.assign("anvandning_yta", self.draw("anvandning_yta", rectangle(*box)), pick(self.catalog, "DP_KM_J2"))
+        self.draw("egenskap_yta", rectangle(0, 40, 150, 46))
+        self.assertEqual(self.areas(), [330, 570])
+        for f in self.features("egenskap_yta"):
+            self.assign("egenskap_yta", f, pick(self.catalog, layer="egenskap_yta", contains="byggnadsarea"))
+        corners = [QgsGeometry.fromWkt(rectangle(95, 0, 95, 46)).vertexAt(i) for i in (0, 2)]
+        for dx in (-15, 30):
+            step = (dx * 0.97437, -dx * 0.22495)
+            for table in ("anvandning_yta", "egenskap_yta"):
+                layer = self.layers[table]
+                for f in list(layer.getFeatures()):
+                    geometry = QgsGeometry(f.geometry())
+                    for i, v in enumerate(list(geometry.vertices())):
+                        if any(v.distance(c) < 0.01 for c in corners):
+                            geometry.moveVertex(v.x() + step[0], v.y() + step[1], i)
+                    layer.changeGeometry(f.id(), geometry)
+            pump()
+            for corner in corners:
+                corner.setX(corner.x() + step[0])
+                corner.setY(corner.y() + step[1])
+            self.assertEqual(len(self.features("egenskap_yta")), 2,
+                             [f.geometry().asWkt(3) for f in self.features("egenskap_yta")])
+            self.assertAlmostEqual(sum(f.geometry().area() for f in self.features("egenskap_yta")), 900, delta=1)
+            for f in self.features("egenskap_yta"):
+                self.assertEqual([e.what() for e in f.geometry().validateGeometry()], [], "inga dubbla hörn")
+
+    def test_moving_the_use_boundary_makes_a_new_area_when_the_neighbour_has_none(self):
+        left, right, entry, _ = self.two_blocks(stripe=False)
+        prop = self.draw("egenskap_yta", "MultiPolygon(((20 10, 50 10, 50 20, 20 20, 20 10)))")
+        self.assign("egenskap_yta", prop, entry)
+        self.move_boundary(left, right, 40)
+        self.assertEqual(self.areas(), [100, 200])
+        self.assertEqual(self.rows_per_area(), [1, 1])
 
     def test_a_property_with_a_provision_is_clipped_when_it_is_edited_across_the_use_boundary(self):
         left, right, public, _ = self.street_and_block()

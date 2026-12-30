@@ -2,6 +2,22 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.19] – egenskapsområden delas vid användningsgränsen
+
+### Ändrat
+
+- **Ett egenskapsområde som ritas över flera användningsområden delas vid användningsgränsen**
+  - Förut klipptes det bara när användningsformen skilde, till exempel mellan gata och kvartersmark. Låg det över två
+    kvarter, till exempel bostäder och skola, fortsatte samma yta över gränsen.
+  - Enligt Boverkets allmänna råd gäller en egenskapsgräns fram till användningsgränsen (BFS 2020:6, 3.4). Nu får varje
+    användningsområde sitt eget egenskapsområde.
+  - Delarna markeras, så att de kan få samma bestämmelse på en gång. Har ytan redan bestämmelser får alla delar dem.
+  - Flyttas användningsgränsen följer delningen med, om områdena på båda sidor har samma bestämmelser.
+  - Planer som redan är ritade ändras inte när de öppnas. Ytan delas när den, användningen under den eller deras
+    bestämmelser ändras.
+- **Handboken har en ny film om att rita planen**
+  - Den visar planområde, användningsområden, egenskapsområden och hur man flyttar en gräns i efterhand.
+
 ## [0.2.18] – rullisten hoppar inte i Tilldela bestämmelser
 
 ### Rättat

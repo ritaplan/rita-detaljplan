@@ -3,7 +3,7 @@
 Planen ritas i en bestämd ordning: först planområdet, sedan användningsområden och sist egenskapsområden. Pluginet
 håller ordning på hierarkin åt dig medan du ritar.
 
-<!-- FILM: rita-planen | Rita planområde, användningsområden och egenskapsområden, ca 8 min -->
+[![Film: Rita planområde, användningsområden och egenskapsområden (3 min)](https://ritaplan.xyz/film/detaljplan/rita-planen.jpg)](https://ritaplan.xyz/film/detaljplan/rita-planen.mp4)
 
 ## Börja och avsluta redigeringen
 
@@ -52,8 +52,18 @@ Planområdet är planens yttre gräns.
 
 - Kräver ett användningsområde. Det som hamnar utanför användningen klipps bort.
 - Egenskapsområden **får** överlappa varandra.
-- Ett egenskapsområde kan ligga över flera användningsområden, men bara om de har samma **användningsform** som
-  egenskapens bestämmelse: kvartersmark, allmän plats eller vattenområde.
+- Ett egenskapsområde slutar vid användningsgränsen. Ritar du det över flera användningsområden delas det där, så att
+  varje användningsområde får sitt eget (Boverkets allmänna råd BFS 2020:6, 3.4: en egenskapsgräns gäller fram till
+  användningsgränsen).
+
+När ett egenskapsområde delas:
+
+- Delarna markeras i kartan. Klickar du på en av dem med **Planbestämmelser** läggs bestämmelsen på alla, så länge rutan
+  *Lägg även på den andra markerade ytan* är ikryssad.
+- Har området redan bestämmelser får alla delar dem.
+- Delningen görs först när användningarna har fått sina bestämmelser, eftersom pluginet innan dess inte vet om en del i
+  stället ska klippas bort (se nedan).
+- Flyttar du användningsgränsen följer delningen med, om områdena på båda sidor har samma bestämmelser.
 
 Pluginet klipper egenskapsområdet så att det hamnar rätt:
 

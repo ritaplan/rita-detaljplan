@@ -50,6 +50,8 @@ eller en avvägning som användaren måste göra: fråga i stället för att gis
 där det går att bygga, också på korsmark men inte på prickmark eller ringmark. Tilldela den till användningsytan, så lägger tillägget den \
 på delarna. Rita aldrig en egenskapsyta över hela kvarteret för den. Säger kontrollera att en del saknar den: tilldela den till \
 användningsytan igen, så får bara de delar som saknar den ett tillägg.
+- En egenskapsyta slutar vid användningsgränsen. Ritas den över flera användningsområden delar tillägget den där: läs planen \
+efteråt och tilldela bestämmelsen till varje del.
 - Ändra det som redan finns i stället för att rita om det: andra_form lägger till eller drar bort en bit av en yta (också \
 planområdet), sla_ihop slår ihop ytor och dela delar en yta. Bestämmelserna följer med.
 - Utöka planområdet så här: andra_form på planområdet med lagg_till, sedan andra_form på användningen intill eller \

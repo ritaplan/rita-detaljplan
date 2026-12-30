@@ -301,10 +301,22 @@ class ExportTests(ExportCase):
         problems = CHECKER.problems(self.export())
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_property_over_two_uses_regulates_both(self):
-        across = self.draw("egenskap_yta", "MultiPolygon(((40 10, 60 10, 60 40, 40 40, 40 10)))")
+    ACROSS = "MultiPolygon(((40 10, 60 10, 60 40, 40 40, 40 10)))"
+
+    def test_a_property_drawn_over_two_uses_is_delivered_as_one_per_use(self):
+        across = self.draw("egenskap_yta", self.ACROSS)
         entry = pick(self.catalog, layer="egenskap_yta", form="Kvartersmark")
         self.controller.add_bestammelse("egenskap_yta", across.id(), entry, filled(entry))
+        uses = {p["objektidentitet"] for p in self.provisions() if p["feature:typ"] == "användningsbestämmelse"}
+        regulated = [p["reglerarAnvandningsbestammelse"] for p in self.provisions()
+                     if p["feature:typ"] == "egenskapsbestämmelse" and p.get("reglerarAnvandningsbestammelse")]
+        self.assertTrue(all(len(r) == 1 for r in regulated), regulated)
+        self.assertEqual({r[0] for r in regulated}, uses)
+
+    def test_a_property_over_two_uses_in_an_older_plan_regulates_both(self):
+        fid = self.controller._modify(lambda: self.controller._add_area("egenskap_yta", QgsGeometry.fromWkt(self.ACROSS)))
+        entry = pick(self.catalog, layer="egenskap_yta", form="Kvartersmark")
+        self.controller._add_row("egenskap_yta", fid, entry, filled(entry), None, None, None)
         row = next(p for p in self.provisions() if p["planbestammelsekatalogreferens"] == entry.id
                    and len(p.get("reglerarAnvandningsbestammelse", [])) == 2)
         uses = [p["objektidentitet"] for p in self.provisions() if p["feature:typ"] == "användningsbestämmelse"]
