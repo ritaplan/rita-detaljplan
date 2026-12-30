@@ -566,6 +566,8 @@ class PlanToolBar(QToolBar):
         self.act_info.setToolTip(INFO_TIP if plan_ready else _unless_plan(has_plan, draw_first))
         self.act_validate.setEnabled(plan_ready)  # alltid tillgänglig när planområdet är ritat, också medan man redigerar
         self.shield.follow(self._plan_key())
+        if self.check_panel is not None and self.shield.result is None:
+            self.check_panel.mark_stale()
         self.act_validate.setToolTip(f"{CHECK_TIP} {self.shield.tip}" if plan_ready else _unless_plan(has_plan, draw_first))
         self.act_hide_labels.setEnabled(has_plan)
         self._apply_label_visibility()

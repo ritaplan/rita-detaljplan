@@ -2,6 +2,14 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.23] – sparande räknas inte som en ändring
+
+### Rättat
+
+- **Kontrollera planen säger inte längre att planen har ändrats när den bara har sparats**
+  - Med panelen öppen kontrolleras planen när den sparas, men knappen sa ändå "Kontrollera igen (planen har ändrats)".
+  - Knappen säger inte heller till när redigeringen bara startas. Den följer nu skölden på Kontrollera planen i verktygsfältet.
+
 ## [0.2.22] – Ta bort plan fungerar igen
 
 ### Rättat

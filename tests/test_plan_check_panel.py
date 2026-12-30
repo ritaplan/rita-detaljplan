@@ -160,10 +160,19 @@ class PlanCheckPanelTests(GuiCase):
             pump(.2)
         self.assertEqual(validate.call_count, 1)
         self.assertGreater(self.toolbar.shield.result[0], 0, "sparandet räknas inte som en ny ändring")
+        self.assertEqual(self.panel.btn_again.text(), AGAIN_TEXT, "knappen säger samma sak som skölden")
+        self.controller.start_editing()
+        pump(.2)
+        self.assertEqual(self.panel.btn_again.text(), AGAIN_TEXT, "att börja redigera ändrar inte planen")
+        self.draw("anvandning_yta", LEFT)
+        pump(.2)
+        self.assertEqual(self.panel.btn_again.text(), STALE_TEXT, "nästa ändring syns")
 
     def test_a_hidden_panel_does_not_nag_about_changes(self):
         self.panel.hide()
-        self.controller.changed.emit()
+        self.draw("anvandning_yta", LEFT)
+        pump(.2)
+        self.assertIsNone(self.toolbar.shield.result)
         self.assertEqual(self.panel.btn_again.text(), AGAIN_TEXT)
 
     def test_a_fix_in_the_topology_box_is_seen_in_the_other_box(self):
