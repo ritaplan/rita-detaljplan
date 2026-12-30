@@ -6,6 +6,11 @@ Du använder ditt vanliga konto. Kopplingen använder MCP, ett öppet sätt för
 Öppna planen i QGIS och klicka på **AI-assistent** (stjärnorna) i verktygsfältet. En panel öppnas på kartan. Där väljer du vilken
 app du vill koppla ihop med. Det går att ha båda.
 
+[![Film: Rita en plan och digitalisera en gammal pdf med AI-assistenten (4 min)](https://ritaplan.xyz/film/detaljplan/ai-assistenten.jpg)](https://ritaplan.xyz/film/detaljplan/ai-assistenten.mp4)
+
+Chattfönstret i filmen är återskapat och svaren är skrivna i förväg. Det som händer i QGIS görs på riktigt med pluginets verktyg.
+Planen från 1964 är påhittad, och väntetiderna är bortklippta.
+
 ## Installera i Claude
 
 1. Installera Claude-appen från [claude.com/download](https://claude.com/download) och logga in.
