@@ -73,7 +73,7 @@ Tips:
 | [Rita planen](rita-planen.md) | hierarki, egenskapspunkt, importera-geometrier | |
 | [Bestämmelser](bestammelser.md) | tilldela-fonster | |
 | [Planens uppgifter](planens-uppgifter.md) | planens-uppgifter | |
-| [Kontrollera planen](kontrollera.md) | kontrollera-planen, topologikontroll | kontrollera |
+| [Kontrollera planen](kontrollera.md) | kontrollera-planen, topologikontroll | |
 | [Leverera planen](leverera.md) | leverans-och-export, ngp-installningar | leverera-ngp |
 | [Teckenförklaring och plankarta](teckenforklaring.md) | exempellayout, teckenforklaring-layout | teckenforklaring |
 | [Tagga planbeskrivning](tagga-planbeskrivning.md) | tagga-steg-2 | tagga-planbeskrivning |
