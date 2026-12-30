@@ -172,3 +172,7 @@ När AI:n läser planen skickas dess ytor, koordinater och bestämmelser till An
 hjälplagren. Ber du AI:n läsa ett annat lager i QGIS skickas lagrets objekt vid planen, med alla uppgifter. AI:n ser också namnen
 på projektets lager. När AI:n läser ett fönster skickas det som står i det, till exempel vem som har en plan utcheckad i
 databasen. Tänk på det om något av det är personuppgifter. Apparna når planen bara medan panelen är öppen. Stäng den när du är klar.
+
+## Nästa steg
+
+Fortsätt med [Leverera planen](leverera.md).
