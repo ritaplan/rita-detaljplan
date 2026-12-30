@@ -941,6 +941,7 @@ class AssignWindow(DialogWindow):
         self._fit_timer.setSingleShot(True)
         self._fit_timer.timeout.connect(self.fit)
         panel.inner.installEventFilter(self)
+        panel.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # se ``fit``
         self._buttons = QDialogButtonBox()
         self.btn_done = self._buttons.addButton("Klar", QDialogButtonBox.ButtonRole.RejectRole)
         self.btn_done.setAutoDefault(False)  # Retur i sökrutan ska inte stänga fönstret
@@ -973,6 +974,10 @@ class AssignWindow(DialogWindow):
                 content = inner.heightForWidth(scroll.width()) if inner.hasHeightForWidth() else inner.sizeHint().height()
                 content = max(content, inner.minimumSizeHint().height())
                 height = max(self.height() + content - scroll.viewport().height(), self._least)
+                # Bara när skärmen inte räcker. Annars hinner rullisten synas innan fönstret har blivit högre, och raderna
+                # hoppar i sidled.
+                scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if height > bottom - top
+                                                  else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
                 height = min(height, bottom - top)
                 width = self.width() if self._placed else normal
                 if (width, height) == (self.width(), self.height()):
