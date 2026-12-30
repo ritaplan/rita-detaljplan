@@ -667,6 +667,20 @@ class DatabaseManagerTests(PlanCase):
             dialog.delete_plans.click()
         return exported, deleted
 
+    def test_the_question_before_a_plan_is_removed_is_the_real_one(self):
+        """Den riktiga frågan byggs (bara ``exec`` är utbytt): den kraschade i 0.2.10–0.2.21."""
+        for answer, expected in (("Avbryt", None), ("Ta bort", True)):
+            dialog, _conn = self.manager()
+            self.select(dialog, "kv_norr")
+
+            def answered(box, answer=answer):
+                self.assertIn("kv_norr", box.text())
+                next(b for b in box.buttons() if b.text().replace("&", "") == answer).click()
+                return 0
+
+            with self.subTest(answer), mock.patch.object(manager.QMessageBox, "exec", answered):
+                self.assertIs(dialog._confirm_delete(dialog.selected_rows()), expected)
+
     def test_cancelling_the_confirmation_removes_nothing(self):
         dialog, _conn = self.manager()
         self.select(dialog, "kv_norr")

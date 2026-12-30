@@ -2,6 +2,13 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej släppt]
+
+### Rättat
+
+- **Ta bort plan… i databashanteraren fungerar igen**
+  - Knappen gav ett Pythonfel i stället för frågan om planen ska tas bort, så det gick inte att ta bort planer där.
+
 ## [0.2.21] – rättningar i Tagga planbeskrivning
 
 ### Rättat
