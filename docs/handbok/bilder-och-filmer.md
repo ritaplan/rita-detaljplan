@@ -44,7 +44,7 @@ webbplatsen:
 ```
 ritaplan.xyz/film/detaljplan/kom-igang.mp4     filmen (H.264, MP4)
 ritaplan.xyz/film/detaljplan/kom-igang.jpg     stillbild som visas innan filmen startar
-ritaplan.xyz/film/detaljplan/kom-igang.vtt     undertexter (frivilligt men rekommenderat)
+ritaplan.xyz/film/detaljplan/kom-igang.vtt     undertexter (bara om texten inte redan syns i filmen)
 ```
 
 Byt sedan ut kommentaren mot en bild som länkar till filmen:
@@ -69,15 +69,14 @@ Tips:
 
 | Sida | Bilder | Filmer |
 |---|---|---|
-| [Startsidan](../anvandning.md) | | oversikt |
-| [Kom igång](kom-igang.md) | installera-pluginkalla, ny-plan-dialog, verktygsfalt-oversikt, flytande-verktygsfalt | |
-| [Rita planen](rita-planen.md) | hierarki, egenskapspunkt, importera-geometrier | |
+| [Kom igång](kom-igang.md) | installera-pluginkalla, ny-plan-dialog, verktygsfalt-oversikt, flytande-verktygsfalt | kom-igang |
+| [Rita planen](rita-planen.md) | hierarki, egenskapspunkt, importera-geometrier | rita-planen |
 | [Bestämmelser](bestammelser.md) | tilldela-fonster | tilldela-bestammelser |
-| [Planens uppgifter](planens-uppgifter.md) | planens-uppgifter | |
+| [Planens uppgifter](planens-uppgifter.md) | planens-uppgifter | planens-uppgifter |
 | [Kontrollera planen](kontrollera.md) | kontrollera-planen, topologikontroll | kontrollera |
 | [Leverera planen](leverera.md) | leverans-och-export, ngp-installningar | leverera-ngp |
-| [Teckenförklaring och plankarta](teckenforklaring.md) | exempellayout, teckenforklaring-layout | |
-| [Tagga planbeskrivning](tagga-planbeskrivning.md) | tagga-steg-2 | |
+| [Teckenförklaring och plankarta](teckenforklaring.md) | exempellayout, teckenforklaring-layout | teckenforklaring |
+| [Tagga planbeskrivning](tagga-planbeskrivning.md) | tagga-steg-2 | tagga-planbeskrivning |
 | [Arkivpaket](arkivpaket.md) | arkivpaket-dialog | arkivpaket |
 | [Lagring](lagring.md) | | checka-ut-in |
 

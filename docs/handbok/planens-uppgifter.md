@@ -4,7 +4,7 @@ Dialogen **Planens uppgifter** (skrivplattan) samlar allt om planen som inte är
 status, genomförandetid, kvalitet, motiv, beslut och handlingar. Här finns också en checklista över vad som återstår
 före leverans.
 
-[![Film: Fyll i planens uppgifter, motiv och handlingar (3 min)](https://ritaplan.xyz/film/detaljplan/planens-uppgifter.jpg)](https://ritaplan.xyz/film/detaljplan/planens-uppgifter.mp4)
+<!-- FILM: planens-uppgifter | Fyll i planens uppgifter, motiv och handlingar, ca 3 min -->
 
 Du kan spara när som helst och fylla i resten senare. Saknade uppgifter stoppar aldrig sparandet.
 

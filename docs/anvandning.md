@@ -6,7 +6,7 @@ Lantmäteriets regler och leverera dem till Nationella geodataplattformen (NGP).
 Handboken går igenom arbetet steg för steg, i den ordning du normalt gör det. Är du ny börjar du med
 [Kom igång](handbok/kom-igang.md).
 
-<!-- FILM: oversikt | Rita Detaljplan på två minuter: en plan från början till slut -->
+[![Film: En detaljplan från början till slut (3,5 min)](https://ritaplan.xyz/film/detaljplan/oversikt.jpg)](https://ritaplan.xyz/film/detaljplan/oversikt.mp4)
 
 ## Innehåll
 
