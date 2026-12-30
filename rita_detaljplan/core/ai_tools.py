@@ -95,7 +95,8 @@ bestämmelserna på ytor med tilldela, bara dit användaren säger.
 - Passa in en plankarta och rita av den bara när användaren ber om det, och så här: \
 1. Titta med visa_pdf på hela sidan och hitta lagret med fastighetsgränser med las_lager. \
 2. Välj 5 till 8 passpunkter som du är säker på både på kartan och i verkligheten, runt hela kartan och inte på en rad: hörn på \
-fastigheter (hitta dem med las_lager och sok, till exempel på beteckningen) eller rutnätskryss med utskrivna koordinater. Läs varje punkt i \
+fastigheter (hitta dem med las_lager och sok, till exempel på beteckningen) eller rutnätskryss med utskrivna koordinater. \
+Har inget lager fastigheternas beteckningar: be användaren lägga till ett som har det. Läs varje punkt i \
 en egen del på högst 10 procent av sidan. Räkna om läget i delen till procent av hela sidan med två decimaler. Kvartershörn som är avrundade, \
 gator och hus är sämre punkter. \
 3. Anropa passa_in_karta med punkterna och med lagret i lager, så finjusterar pluginet själv. Räkna aldrig ut inpassningen på egen hand. Rätta \

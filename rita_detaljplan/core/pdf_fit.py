@@ -239,16 +239,23 @@ def _kept(seen: np.ndarray, line: np.ndarray, area: np.ndarray) -> np.ndarray:
 def refine(fit: Fit, grey: np.ndarray, dot: float, lines, search: float = SEARCH) -> Fit:
     """Flyttar inpassningen så att ``lines`` (meter) hamnar på strecken i bilden. ``grey`` är sidan i gråskala, ``dot`` cm per
     bildpunkt. Ett fel om linjerna inte känns igen: då är det passpunkterna eller lagret som är fel."""
+    result = failed = None
     try:
-        return _refine(fit, grey, dot, lines, search)
+        result = _refine(fit, grey, dot, lines, search)
+        if not result.partly:
+            return result
+    except FitError as exc:
+        failed = exc
+    # Kartan täcker ofta bara en del av arket. Runt om finns lagrets gränser men inga streck, och då ser gränserna ändrade ut
+    try:
+        near = _refine(fit, grey, dot, lines, search, near=True)
+        if near.share >= NEAR_SHARE and (result is None or _apart(result.to_sheet(fit.ground), near.to_sheet(fit.ground)) < 2 * CLOSE):
+            return near
     except FitError:
-        try:
-            result = _refine(fit, grey, dot, lines, search, near=True)
-        except FitError:
-            result = None
-        if result is None or result.share < NEAR_SHARE:
-            raise
-        return result
+        pass
+    if result is None:
+        raise failed
+    return result
 
 
 def _refine(fit: Fit, grey: np.ndarray, dot: float, lines, search: float, near: bool = False) -> Fit:

@@ -88,6 +88,8 @@ AI:n kan lägga en plankarta ur en pdf, eller en inskannad bild, på rätt plats
 
 1. Öppna eller skapa planen, klicka på **pennan** och ha panelen AI-assistent öppen.
 2. Lägg in fastighetsgränser i projektet om du kan, till exempel genom att dra in filen i QGIS. Det ger det bästa resultatet.
+   Ta med både gränslinjerna och lagret med fastigheternas beteckningar (hos Lantmäteriet *registerenhetsomradesyta*), så att AI:n kan
+   hitta rätt hörn.
 3. Skriv i chatten, till exempel *"Passa in plankartan i QGIS mot fastighetsgränserna"*, och ange pdf:ens sökväg eller välj den i
    filrutan som öppnas.
 4. AI:n läser av punkter som går att känna igen, till exempel hörn på fastigheter eller kryss med koordinater. Pluginet räknar ut

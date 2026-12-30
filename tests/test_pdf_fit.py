@@ -168,7 +168,8 @@ class ToolTests(FitCase):
             x, y = chance.uniform(-65, 185), chance.uniform(-45, 125)
             if not (-20 < x < 131 and -20 < y < 100):
                 lines.append([(EAST + x, NORTH + y), (EAST + x + chance.uniform(-6, 6), NORTH + y + chance.uniform(-6, 6))])
-        self.run_tool("passa_in_karta", punkter=self.points((9, 5), (-8, 9), (7, -9), (9, 6), (-5, 9)), lager=[self.lines(lines).id()])
+        answer = self.run_tool("passa_in_karta", punkter=self.points((9, 5), (-8, 9), (7, -9), (9, 6), (-5, 9)), lager=[self.lines(lines).id()])
+        self.assertNotIn("Många gränser har ändrats", answer)
         self.assertTrue(next(iter(self.tools.fits.values()))["refined"])
         self.assertLess(self.miss(), 0.3)
 
