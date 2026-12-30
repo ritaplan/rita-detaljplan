@@ -100,7 +100,8 @@ Bra att veta:
 
 - AI:n berättar hur stort felet är. Räkna med några decimeter i bästa fall på en karta i skala 1:1000. Ett streck på en sådan karta är
   ofta en halv meter brett.
-- Har gränserna ändrats sedan kartan ritades kan finjusteringen utebli. Då säger AI:n det, och kartan ligger efter de avlästa punkterna.
+- Har en del av gränserna ändrats sedan kartan ritades går pluginet efter dem som finns kvar. Läget är då osäkrare där gränserna är nya.
+  Finns för få kvar uteblir finjusteringen. Då säger AI:n det, och kartan ligger efter de avlästa punkterna.
 - Den inpassade kartan sparas som en tif-fil i samma mapp som QGIS-projektet. Är projektet inte sparat hamnar den bland datorns
   tillfälliga filer. Spara därför projektet först.
 - Läget för fastighetsgränserna är inte alltid exakt. Kontrollera kvaliteten på dem om planen kräver det.

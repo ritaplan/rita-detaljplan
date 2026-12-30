@@ -138,6 +138,15 @@ class ToolTests(FitCase):
         self.assertIn("FINJUSTERINGEN GICK INTE", answer)
         self.assertLess(self.miss(), 0.05)
 
+    def test_new_borders_in_a_part_of_the_map_are_left_out(self):
+        kept = [pair for pair in parcels() if max(x for x, _ in pair) <= EAST + 64]
+        new = [[(EAST + 70 + 13 * n + 4 * m, NORTH - 30 + 23 * m), (EAST + 79 + 13 * n + 4 * m, NORTH - 12 + 23 * m)] for n in range(6) for m in range(6)]
+        new += [[(EAST - 60 + 11 * n, NORTH + 95 + 6 * m), (EAST - 50 + 11 * n, NORTH + 99 + 6 * m)] for n in range(8) for m in range(3)]
+        layer = self.lines(kept + new)
+        answer = self.run_tool("passa_in_karta", punkter=self.points((6, 5), (-4, 7), (7, -3), (3, 6), (-5, 4)), lager=[layer.id()])
+        self.assertIn("Många gränser har ändrats", answer)
+        self.assertLess(self.miss(), 0.5)
+
     def test_a_point_that_is_wrong_is_named(self):
         points = self.points()
         points[1]["ost"] += 14
@@ -163,6 +172,10 @@ class ToolTests(FitCase):
         area = next(self.layers["detaljplan"].getFeatures()).geometry()
         for corner in CORNERS[:4]:
             self.assertLess(area.closestVertex(QgsPointXY(*corner))[4], 0.001 ** 2)
+
+    def test_the_whole_path_names_the_file(self):
+        self.run_tool("visa_pdf", fil=self.path)
+        self.assertIn("inpassad", self.run_tool("passa_in_karta", punkter=self.points(), fil=self.path))
 
     def test_the_lines_are_drawn_on_the_page(self):
         with self.assertRaises(ToolError):

@@ -10,7 +10,9 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - AI:n läser av några punkter på kartan, och Rita Detaljplan räknar ut skala och vridning. Du och AI:n får veta hur stort felet är i
     varje punkt, och vilken punkt som inte stämmer med de andra.
   - Finns fastighetsgränser i projektet letar pluginet upp samma gränser på kartan och finjusterar läget. Går det inte att avgöra
-    vilka streck som är gränserna säger pluginet till i stället för att gissa.
+    vilka streck som är gränserna säger pluginet till i stället för att gissa. Har en del av gränserna ändrats
+    sedan kartan ritades går pluginet efter dem som finns kvar, och säger att läget är osäkrare. Har en del av gränserna ändrats sedan kartan ritades går
+    pluginet efter dem som finns kvar.
   - Kartan läggs som bakgrund under planen, i en egen fil bredvid projektet.
   - AI:n kan se gränserna ovanpå kartan och kontrollera att de stämmer innan den ritar.
   - AI:n kan rita direkt efter kartan, och punkter som ligger intill en fastighetsgräns läggs exakt på den.

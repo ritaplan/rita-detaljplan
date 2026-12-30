@@ -17,10 +17,19 @@ STEP = 0.1  # cm på kartan mellan ställena som jämförs
 MAX_SAMPLES = 6000
 SEARCH = 0.6  # cm: så fel får passpunkterna vara när finjusteringen börjar
 CLOSE = 0.05  # cm: så nära ska strecket ligga för att räknas som samma linje
-MIN_SHARE = 0.5  # andel av linjerna som måste återfinnas på kartan
-MIN_GAIN = 0.08  # hur mycket fler linjer som ska stämma än i det näst bästa läget
+MIN_SHARE = 0.1  # andel av linjerna som måste återfinnas på kartan: dagens gränser kan vara till stor del nya
+MIN_GAIN = 0.03  # hur mycket fler linjer som ska stämma än i det näst bästa läget
+MIN_TIMES = 1.4  # och hur många gånger fler
+MOST = 0.5  # så stor andel av ställena har ett streck när gränserna är nästan oförändrade
+MOST_GAIN = 0.08  # då räcker det att så många fler stämmer än i det näst bästa läget
+MAX_LOST = 0.2  # och så stor andel av linjerna får ligga i trakter där kartan inte passar
+OVER_CHANCE = 2.0  # så många gånger fler linjer ska återfinnas än när kartan läggs på måfå
 MIN_SAMPLES = 60  # ställen, alltså minst 6 cm linje på kartan
-MAX_LOST = 0.2  # andel av linjerna som får ligga i trakter där kartan inte passar
+MAX_SHIFTED = 0.1  # andel av linjerna som får ligga i trakter där de passar bättre i ett annat läge
+WHOLE = 0.7  # så stor del av en linje ska ha ett streck för att linjen ska räknas som återfunnen
+AREAS = 6  # rutor åt varje håll
+LOCAL = 0.3  # så stor del av linjerna i en ruta ska återfinnas för att gränserna där ska räknas som oförändrade
+SHORT = 4  # ställen: kortare linjer hittar streck av en slump
 CLEAR = 0.9  # så stor andel är säkert rätt
 SEEN = 0.35  # så mörkt ska strecket vara, 0 till 1
 ALONG = (-7.0, -3.5, 0.0, 3.5, 7.0)  # bildpunkter längs linjen
@@ -40,7 +49,10 @@ class Fit:
     affine: bool = False
     errors: list[float] = field(default_factory=list)  # meter, per passpunkt
     typical: float = 0.0  # meter: väntat fel för en punkt som inte är passpunkt
+    sheet: Optional[np.ndarray] = None  # passpunkterna, i centimeter
+    ground: Optional[np.ndarray] = None  # och i meter
     share: float = 0.0  # andel av linjerna som återfanns vid finjusteringen, 0 utan finjustering
+    partly: bool = False  # en del av gränserna har ändrats sedan kartan ritades
 
     def to_map(self, points) -> np.ndarray:
         points = np.asarray(points, float).reshape(-1, 2)
@@ -103,7 +115,7 @@ def from_points(sheet, ground) -> Fit:
                 affine, typical = True, other
     else:
         typical = float("nan")
-    fit = Fit(_solve(sheet, ground, affine), affine, typical=typical)
+    fit = Fit(_solve(sheet, ground, affine), affine, typical=typical, sheet=sheet, ground=ground)
     fit.errors = [float(e) for e in np.hypot(*(fit.to_map(sheet) - ground).T)]
     return fit
 
@@ -146,8 +158,8 @@ def ink(grey: np.ndarray) -> np.ndarray:
     return np.clip((_blur(grey, 12) - grey - 8) / 60, 0, 1)
 
 
-def _samples(lines, step: float) -> tuple[np.ndarray, np.ndarray]:
-    """Ställen längs linjerna och linjens riktning där, i meter."""
+def _samples(lines, step: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Ställen längs linjerna, linjens riktning där och linjens nummer, i meter."""
     lines = [np.asarray(line, float).reshape(-1, 2) for line in lines]
     starts, ends = np.concatenate([line[:-1] for line in lines]), np.concatenate([line[1:] for line in lines])
     lengths = np.hypot(*(ends - starts).T)
@@ -158,7 +170,7 @@ def _samples(lines, step: float) -> tuple[np.ndarray, np.ndarray]:
     which = np.repeat(np.arange(len(lengths)), counts)
     along = (np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts) + 0.5) / counts[which]
     way = (ends - starts) / lengths[:, None]
-    return starts[which] + along[:, None] * (ends - starts)[which], way[which]
+    return starts[which] + along[:, None] * (ends - starts)[which], way[which], which
 
 
 def _look(image: np.ndarray, points: np.ndarray) -> np.ndarray:
@@ -183,24 +195,43 @@ def _strokes(marks: np.ndarray, places: np.ndarray, along: np.ndarray, offsets: 
     return total / len(ALONG)
 
 
-def _shares(marks: np.ndarray, places: np.ndarray, along: np.ndarray, reach: float) -> float:
-    """Andelen ställen som har ett streck åt rätt håll inom ``reach`` bildpunkter."""
-    return float((_strokes(marks, places, along, np.arange(-reach, reach + 0.5, 1.0)).max(axis=1) > SEEN).mean())
+def _seen(marks: np.ndarray, places: np.ndarray, along: np.ndarray, reach: float) -> np.ndarray:
+    """Ställena som har ett streck åt rätt håll inom ``reach`` bildpunkter."""
+    return _strokes(marks, places, along, np.arange(-reach, reach + 0.5, 1.0)).max(axis=1) > SEEN
+
+
+def _found(seen: np.ndarray, line: np.ndarray) -> np.ndarray:
+    """Ställena på linjer som syns nästan hela vägen. En ny gräns korsar strecken på en gammal karta här och där, men följer inget."""
+    total = np.bincount(line)
+    return ((np.bincount(line, weights=seen) >= WHOLE * total) & (total >= SHORT))[line]
+
+
+def _areas(unit: np.ndarray, parts: int = AREAS) -> np.ndarray:
+    """Numret på den ruta som varje ställe ligger i."""
+    low, high = unit.min(axis=0), unit.max(axis=0)
+    return np.minimum(((unit - low) / np.maximum(high - low, 1e-9) * parts).astype(int), parts - 1) @ np.array([parts, 1])
+
+
+def _kept(seen: np.ndarray, line: np.ndarray, area: np.ndarray) -> np.ndarray:
+    """Återfunna linjer i trakter där en god del av linjerna återfanns. En ensam linje mitt bland nya gränser är en slump."""
+    whole = _found(seen, line)
+    total = np.bincount(area)
+    return whole & ((np.bincount(area, weights=whole) >= LOCAL * total) & (total >= 20))[area]
 
 
 def refine(fit: Fit, grey: np.ndarray, dot: float, lines, search: float = SEARCH) -> Fit:
     """Flyttar inpassningen så att ``lines`` (meter) hamnar på strecken i bilden. ``grey`` är sidan i gråskala, ``dot`` cm per
     bildpunkt. Ett fel om linjerna inte känns igen: då är det passpunkterna eller lagret som är fel."""
     metres = fit.scale / 100  # per cm på kartan
-    points, way = _samples(lines, STEP * metres)
+    points, way, line = _samples(lines, STEP * metres)
     here = fit.to_sheet(points) / dot
     inside = (here > 0).all(axis=1) & (here[:, 0] < grey.shape[1]) & (here[:, 1] < grey.shape[0])
-    points, way, here = points[inside], way[inside], here[inside]
+    points, way, here, line = points[inside], way[inside], here[inside], line[inside]
     if len(points) < MIN_SAMPLES:
         raise FitError("För lite av lagrets linjer ligger på kartan. Kontrollera passpunkterna och lagret.")
     if len(points) > MAX_SAMPLES:
         chosen = np.linspace(0, len(points) - 1, MAX_SAMPLES).astype(int)
-        points, way, here = points[chosen], way[chosen], here[chosen]
+        points, way, here, line = points[chosen], way[chosen], here[chosen], line[chosen]
     reach = search / dot
     corner = np.maximum(here.min(axis=0) - 2 * reach, 0).astype(int)  # bara den delen av sidan behövs
     far = (here.max(axis=0) + 2 * reach).astype(int)
@@ -210,41 +241,116 @@ def refine(fit: Fit, grey: np.ndarray, dot: float, lines, search: float = SEARCH
     span = max(float(np.sqrt(np.mean(np.sum((points - centre) ** 2, axis=1)))), 1.0)
     unit = (points - centre) / span
     design = np.column_stack([unit, np.ones(len(unit))])
+    area = _areas(unit)
     inverse = np.linalg.inv(fit.matrix[:, :2]) / dot
     start = np.column_stack([inverse * span, inverse @ (centre - fit.matrix[:, 2]) - corner])  # enheter -> bildpunkter
 
+    soft = {blur: _blur(_blur(marks, blur), blur) for blur in (4, 2, 1)}
+    held = None
+    if np.isfinite(_doubt(fit)):  # passpunkterna håller kartan på plats där gränserna har ändrats
+        held = np.column_stack([(fit.ground - centre) / span, np.ones(len(fit.ground))]), fit.sheet / dot - corner, _doubt(fit) / dot
+    sheet = _Sheet(marks, soft, design, way, line, area, here - corner, reach, CLOSE / dot, held)
+    try:
+        matrix, affine, share, right = _unchanged(sheet, start)
+        partly = False
+    except FitError:
+        matrix, affine, share, right = _partly_changed(sheet, start)
+        partly = True
+
+    back = np.linalg.inv(matrix[:, :2]) * span  # bildpunkter -> meter
+    result = Fit(np.column_stack([back / dot, centre - back @ (matrix[:, 2] + corner)]), affine, share=share, partly=partly)
+    offsets = np.arange(-1.5 * CLOSE / dot, 1.5 * CLOSE / dot + 0.25, 0.5)
+    profile = _strokes(marks, design @ matrix.T, _along(way, matrix), offsets)
+    seen = right & (profile.max(axis=1) > SEEN)
+    result.typical = float(np.sqrt(np.mean(_middle(profile[seen], offsets) ** 2)) * dot * metres)
+    return result
+
+
+@dataclass
+class _Sheet:
+    """Kartan och linjerna, i bildpunkter."""
+    marks: np.ndarray
+    soft: dict[int, np.ndarray]
+    design: np.ndarray
+    way: np.ndarray
+    line: np.ndarray
+    area: np.ndarray
+    first: np.ndarray  # där linjerna ligger enligt passpunkterna
+    reach: float
+    close: float
+    held: Optional[tuple]
+
+
+def _candidates(sheet: _Sheet, start: np.ndarray, partly: bool) -> list[tuple]:
+    """Tänkbara lägen med andelen linjer som stämmer, det bästa först."""
     found: list[tuple] = []
+    area, held = (sheet.area, sheet.held) if partly else (None, None)
     for _ in range(3):  # låg passpunkterna långt fel räcker det inte att leta en gång
         before = found[0][0] if found else 0.0
-        for change in _rough(marks, design, start, reach):
-            matrix, affine = _exact(marks, design, way, _changed(start, change), CLOSE / dot)
-            place, along = design @ matrix.T, _along(way, matrix)
-            found.append((_shares(marks, place, along, CLOSE / dot), affine, matrix, place, along))
+        changes = _rough(sheet.soft, sheet.design, start, sheet.reach)
+        for change in [np.zeros(4), *changes] if partly else changes:
+            matrix, affine = _exact(sheet.marks, sheet.design, sheet.way, sheet.line, area, _changed(start, change), sheet.close, held)
+            place, along = sheet.design @ matrix.T, _along(sheet.way, matrix)
+            seen = _seen(sheet.marks, place, along, sheet.close)
+            if partly:
+                seen = _kept(seen, sheet.line, area)
+            found.append((float(seen.mean()), affine, matrix, place, seen))
         found.sort(key=lambda item: -item[0])
         start = found[0][2]
         if found[0][0] > CLEAR or found[0][0] < before + 0.02:
             break
-    share, affine, matrix, place, along = found[0]
-    apart = 2 * CLOSE / dot
-    others = [item[0] for item in found[1:] if np.sqrt(np.mean(np.sum((item[3] - place) ** 2, axis=1))) > apart]
-    rival = max(others, default=0.0)
-    if share < MIN_SHARE:
-        raise FitError(f"Linjerna i lagret känns inte igen på kartan: bara {share:.0%} av dem ligger på ett streck.")
-    if share - rival < MIN_GAIN:
-        raise FitError(f"Det går inte att avgöra vilka streck på kartan som är lagrets linjer: {share:.0%} stämmer i ett läge och {rival:.0%} i ett annat.")
+    return found
 
-    lost = _lost(design[:, :2], _strokes(marks, place, along, np.arange(-CLOSE / dot, CLOSE / dot + 0.5, 1.0)).max(axis=1) > SEEN)
-    if lost > MAX_LOST:
-        raise FitError(f"Kartan passar bara på en del av området: på {lost:.0%} av det stämmer inte linjerna.")
 
-    back = np.linalg.inv(matrix[:, :2]) * span  # bildpunkter -> meter
-    result = Fit(np.column_stack([back / dot, centre - back @ (matrix[:, 2] + corner)]), affine, share=share)
-    offsets = np.arange(-1.5 * CLOSE / dot, 1.5 * CLOSE / dot + 0.25, 0.5)
-    profile = _strokes(marks, place, along, offsets)
-    seen = profile.max(axis=1) > SEEN
-    miss = _middle(profile[seen], offsets)
-    result.typical = float(np.sqrt(np.mean(miss ** 2)) * dot * metres)
-    return result
+def _unchanged(sheet: _Sheet, start: np.ndarray) -> tuple[np.ndarray, bool, float, np.ndarray]:
+    """Inpassningen när de flesta gränserna ser ut som på kartan."""
+    found = _candidates(sheet, start, False)
+    share, affine, matrix, place, seen = found[0]
+    rival = max((item[0] for item in found[1:] if _apart(item[3], place) > 2 * sheet.close), default=0.0)
+    if share < MOST or share - rival < MOST_GAIN or _lost(sheet.design[:, :2], seen) > MAX_LOST:
+        raise FitError("Gränserna har ändrats.")  # då provas _partly_changed
+    return matrix, affine, share, seen
+
+
+def _partly_changed(sheet: _Sheet, start: np.ndarray) -> tuple[np.ndarray, bool, float, np.ndarray]:
+    """Inpassningen när en del av gränserna har ändrats sedan kartan ritades. Bara trakter där hela linjer följer strecken räknas."""
+    found = _candidates(sheet, start, True)
+    share, affine, matrix, place, right = found[0]
+    along = _along(sheet.way, matrix)
+    others = [item for item in found[1:] if _apart(item[3], place) > 2 * sheet.close]
+    rival = max((item[0] for item in others), default=0.0)
+    chance = np.mean([_kept(_seen(sheet.marks, place + np.array(shift) * sheet.reach, along, sheet.close), sheet.line, sheet.area).mean()
+                      for shift in ([0.5, 0.3], [-0.4, 0.6], [0.3, -0.7], [-0.6, -0.35], [0.9, 0.1], [-0.1, 0.95], [-0.85, 0.2], [0.15, -0.45])])
+    if share < max(MIN_SHARE, OVER_CHANCE * chance) or right.sum() < MIN_SAMPLES:
+        raise FitError(f"Linjerna i lagret känns inte igen på kartan: bara {share:.0%} av dem finns där.")
+    if not _clear(share, rival):
+        # Flera bra passpunkter säger ungefär var kartan ligger. Ett läge som inte stämmer med dem är då ingen verklig rival.
+        doubt = sheet.held[2] if sheet.held else np.inf
+
+        def trust(where: np.ndarray) -> float:
+            return float(np.exp(-0.5 * (_apart(where, sheet.first) / (2 * doubt)) ** 2))
+        weighed = max((item[0] * trust(item[3]) for item in others), default=0.0)
+        if doubt == np.inf or _apart(place, sheet.first) > 2.5 * doubt or not _clear(share * trust(place), weighed):
+            raise FitError(f"Det går inte att avgöra vilka streck på kartan som är lagrets linjer: {share:.0%} stämmer i ett läge och {rival:.0%} i ett annat.")
+    shifted = _shifted(sheet.marks, sheet.design[:, :2], place, along, sheet.line, right, sheet.close, sheet.reach)
+    if shifted > MAX_SHIFTED:
+        raise FitError(f"Kartan passar bara på en del av området: på {shifted:.0%} av det passar linjerna bättre i ett annat läge.")
+    return matrix, affine, share, right
+
+
+def _doubt(fit: Fit) -> float:
+    """Hur fel passpunkterna väntas vara, i centimeter på kartan. Oändligt om de är för få för att det ska gå att veta."""
+    if fit.ground is None or len(fit.ground) < 4:
+        return float("inf")
+    return max(fit.typical * (1 + 2 / (len(fit.ground) - 2)) / (fit.scale / 100), 0.06)
+
+
+def _apart(one: np.ndarray, other: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(np.sum((one - other) ** 2, axis=1))))
+
+
+def _clear(share: float, rival: float) -> bool:
+    return share - rival >= MIN_GAIN and share >= MIN_TIMES * rival
 
 
 def _lost(unit: np.ndarray, seen: np.ndarray) -> float:
@@ -253,6 +359,27 @@ def _lost(unit: np.ndarray, seen: np.ndarray) -> float:
     cell = np.minimum(((unit - low) / np.maximum(high - low, 1e-9) * 4).astype(int), 3) @ np.array([4, 1])
     total, good = np.bincount(cell, minlength=16), np.bincount(cell, weights=seen, minlength=16)
     return float(total[(total >= 25) & (good < 0.5 * total)].sum() / total.sum())
+
+
+def _shifted(marks: np.ndarray, unit: np.ndarray, place: np.ndarray, along: np.ndarray, line: np.ndarray, right: np.ndarray, close: float,
+             reach: float) -> float:
+    """Hur stor del av linjerna som ligger i trakter där de inte återfanns, men gör det om just den trakten flyttas. Då är kartan sned
+    eller fel skalad. Återfinns de inte alls har gränserna bara ändrats."""
+    cell = _areas(unit, 4)
+    lost = 0
+    steps = np.arange(-reach, reach + 0.1, 2 * close)
+    for number in np.unique(cell):
+        mine = np.flatnonzero(cell == number)
+        if len(mine) < 40 or right[mine].mean() > 0.4:
+            continue
+        lines = np.unique(line[mine])
+        if len(mine) > 400:  # det räcker med ett urval av linjerna
+            mine = mine[np.isin(line[mine], lines[::int(np.ceil(len(mine) / 400))])]
+        numbers = np.unique(line[mine], return_inverse=True)[1]
+        best = max(_found(_seen(marks, place[mine] + np.array([x, y]), along[mine], close), numbers).mean() for x in steps for y in steps)
+        if best > 0.5 and best > right[mine].mean() + 0.3:
+            lost += len(mine)
+    return lost / len(unit)
 
 
 def _along(way: np.ndarray, matrix: np.ndarray) -> np.ndarray:
@@ -267,7 +394,7 @@ def _changed(start: np.ndarray, change: np.ndarray) -> np.ndarray:
     return np.column_stack([linear, start[:, 2] + change[:2]])
 
 
-def _rough(marks: np.ndarray, design: np.ndarray, start: np.ndarray, reach: float) -> list[np.ndarray]:
+def _rough(soft: dict[int, np.ndarray], design: np.ndarray, start: np.ndarray, reach: float) -> list[np.ndarray]:
     """De bästa lägena när hela kartan flyttas, vrids och skalas. Bilden är först suddig, sedan allt skarpare. Flera lägen
     lämnas, så att det märks om grannlinjerna passar nästan lika bra."""
     few = design[np.linspace(0, len(design) - 1, min(len(design), 2500)).astype(int)]
@@ -275,9 +402,8 @@ def _rough(marks: np.ndarray, design: np.ndarray, start: np.ndarray, reach: floa
     def value(image: np.ndarray, change: np.ndarray, which: np.ndarray = few) -> float:
         return float(_look(image, which @ _changed(start, change).T).mean())
 
-    soft = _blur(_blur(marks, 4), 4)
     tries, step = np.arange(-reach, reach + 1, 8.0), 8.0
-    grid = [(value(soft, np.array([right, down, 0, turn]), few[::6]), right, down, turn)
+    grid = [(value(soft[4], np.array([right, down, 0, turn]), few[::6]), right, down, turn)
             for turn in np.arange(-reach / 2, reach / 2 + 1, 10.0) for right in tries for down in tries]
     grid.sort(reverse=True)
     starts: list[np.ndarray] = [np.zeros(4)]
@@ -287,17 +413,16 @@ def _rough(marks: np.ndarray, design: np.ndarray, start: np.ndarray, reach: floa
         if len(starts) > KEPT:
             break
     for blur in (4, 2, 1):
-        soft = _blur(_blur(marks, blur), blur)
         better = []
         for change in starts:
-            best, step = value(soft, change), blur * 1.5
+            best, step = value(soft[blur], change), blur * 1.5
             while step > 0.25 * blur:
                 moved = False
                 for axis in range(4):
                     for sign in (-1, 1):
                         attempt = change.copy()
                         attempt[axis] += sign * step
-                        this = value(soft, attempt)
+                        this = value(soft[blur], attempt)
                         if this > best:
                             best, change, moved = this, attempt, True
                 if not moved:
@@ -311,7 +436,8 @@ def _rough(marks: np.ndarray, design: np.ndarray, start: np.ndarray, reach: floa
     return starts
 
 
-def _exact(marks: np.ndarray, design: np.ndarray, way: np.ndarray, matrix: np.ndarray, close: float) -> tuple[np.ndarray, bool]:
+def _exact(marks: np.ndarray, design: np.ndarray, way: np.ndarray, line: np.ndarray, area: Optional[np.ndarray], matrix: np.ndarray,
+           close: float, held: Optional[tuple] = None) -> tuple[np.ndarray, bool]:
     """Mäter avståndet till strecket tvärs över varje linje och räknar ut läget som minskar dem, några gånger."""
     affine = False
     for turn in range(8):
@@ -326,19 +452,31 @@ def _exact(marks: np.ndarray, design: np.ndarray, way: np.ndarray, matrix: np.nd
         normal = np.column_stack([-along[seen, 1], along[seen, 0]])
         spread = max(1.4826 * float(np.median(np.abs(miss - np.median(miss)))), 0.5)
         root = np.sqrt(1 / (1 + (miss / (2 * spread)) ** 2))
+        sure = seen
+        if area is not None and turn >= 2:  # linjer som bara korsar strecken, och nya gränser, ska inte dra i kartan
+            kept = _kept(profile.max(axis=1) > SEEN / 2, line, area)
+            if kept.sum() >= MIN_SAMPLES:
+                sure = seen & kept
+                root = np.where(kept[seen], root, 0.0)
         full = np.column_stack([design[seen] * normal[:, :1], design[seen] * normal[:, 1:]])
         size, linear = np.sqrt(abs(np.linalg.det(matrix[:, :2]))), matrix[:, :2]
         moves = np.zeros((6, 6))  # flytt, skala, vridning, och papperets krympning åt två håll
         moves[0, 2] = moves[1, 5] = 1
         for n, shape in enumerate(([[1, 0], [0, 1]], [[0, -1], [1, 0]], [[1, 0], [0, -1]], [[0, 1], [1, 0]]), 2):
             moves[n] = np.column_stack([np.array(shape) @ linear / size, [0, 0]]).ravel()
-        affine = turn >= 3 and _all_ways(normal, design[seen, :2])
+        affine = turn >= 3 and _all_ways(normal[sure[seen]], design[sure, :2], design[:, :2])
         moves = moves if affine else moves[:4]
         system, target = full @ moves.T * root[:, None], miss * root
+        if held is not None:
+            pull = spread / held[2]
+            left = held[1] - held[0] @ matrix.T
+            zero = np.zeros_like(held[0])
+            system = np.vstack([system, pull * np.vstack([np.column_stack([held[0], zero]), np.column_stack([zero, held[0]])]) @ moves.T])
+            target = np.concatenate([target, pull * left[:, 0], pull * left[:, 1]])
         if affine:  # papper krymper någon promille: mer än så ska linjerna visa tydligt
             now = _shrink(matrix) * size
             hold = np.zeros((2, 6))
-            hold[0, 4] = hold[1, 5] = np.sqrt(len(miss)) * spread / (SHRINK * size) / 10
+            hold[0, 4] = hold[1, 5] = np.sqrt(sure.sum()) * spread / (SHRINK * size) / 10
             system, target = np.vstack([system, hold]), np.concatenate([target, -hold[[0, 1], [4, 5]] * now])
         matrix = matrix + (np.linalg.lstsq(system, target, rcond=1e-8)[0] @ moves).reshape(2, 3)
     return matrix, affine
@@ -356,8 +494,10 @@ def _shrink(matrix: np.ndarray) -> np.ndarray:
     return np.array([square[0, 0] - square[1, 1], 2 * square[0, 1]]) / (2 * np.trace(square) / 2)
 
 
-def _all_ways(normal: np.ndarray, unit: np.ndarray) -> bool:
+def _all_ways(normal: np.ndarray, unit: np.ndarray, whole: np.ndarray) -> bool:
     """Finns det linjer åt flera håll i hela området? Annars går papperets krympning inte att skilja från en flytt."""
     ways = np.linalg.eigvalsh(normal.T @ normal / len(normal))
     spread = np.linalg.svd(unit - unit.mean(axis=0), compute_uv=False)
+    if (np.ptp(unit, axis=0) < 0.4 * np.ptp(whole, axis=0)).any():
+        return False
     return ways[0] > 0.12 and spread[1] > 0.25 * spread[0] and len(unit) > 200

@@ -67,7 +67,7 @@ class FitTools:
         return self.__dict__.setdefault("_fits", {})
 
     def _sheet(self, fil: str, sida: float) -> tuple[str, int]:
-        path = self.pdf_files.get(fil, "") if fil else self.pdf_path
+        path = (self.pdf_files.get(fil) or (fil if fil in self.pdf_files.values() else "")) if fil else self.pdf_path
         if not path or not Path(path).is_file():
             raise ToolError("Visa kartan med visa_pdf först" + (f": {fil} är inte vald." if fil else "."))
         try:
@@ -119,8 +119,12 @@ class FitTools:
                     corners = [(wide * x, high * y) for x in (0.2, 0.8) for y in (0.2, 0.8)]
                     moved = max(math.dist(a, b) for a, b in zip(fit.to_map(corners), better.to_map(corners)))
                     fit, refined = better, True
-                    lines.append(f"Finjusterad mot {', '.join(layer.name() for layer in layers)}: {fit.share:.0%} av linjerna ligger på ett streck på "
-                                 f"kartan, med ett fel på ungefär {_metres(fit.typical)}. Kartan flyttades högst {_metres(moved)}.")
+                    names = ", ".join(layer.name() for layer in layers)
+                    lines.append(f"Finjusterad mot {names}: {fit.share:.0%} av linjerna ligger på ett streck på kartan, med ett fel på ungefär "
+                                 f"{_metres(fit.typical)}. Kartan flyttades högst {_metres(moved)}.")
+                    if fit.partly:
+                        lines.append("Många gränser har ändrats sedan kartan ritades. Läget bygger på dem som finns kvar och på passpunkterna, och är "
+                                     "osäkrare där gränserna är nya. Säg det till användaren, och kontrollera kartan även där.")
                 except pdf_fit.FitError as exc:
                     lines.append(f"FINJUSTERINGEN GICK INTE: {exc} Kartan ligger kvar efter passpunkterna. Kontrollera dem i förstorade delar, "
                                  "eller välj ett annat lager.")
