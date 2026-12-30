@@ -97,9 +97,6 @@ Några kolumner finns bara för att pluginet ska kunna rita och hålla ordning, 
   ändras. Symbologin och etiketterna läser dem.
 - `hojdUnderkant` och `hojdOverkant` levereras inte som fält utan som koordinater: en kropp (båda höjderna) eller en yta
   med höjdvärde (en höjd), se exporten nedan.
-- En beteckning som upprepas i ett delat kvarter lagras inte i planen. Texterna och deras lägen räknas fram när planen
-  ändras och ligger i projektet, i lagervariabeln `rita_upprepade_beteckningar` på egenskapsytornas lager, som etikettens
-  uttryck läser.
 - `label_x`, `label_y`, `label_w` och `label_rot` sparar en text som du flyttat, formats om eller roterat med textverktyget.
   Tomt betyder automatisk placering och vågrät text. `label_rot` är grader medurs runt textens mitt (0 till 360).
 

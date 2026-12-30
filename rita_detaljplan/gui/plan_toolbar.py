@@ -986,7 +986,8 @@ class PlanToolBar(QToolBar):
 
         rules = ValidationPanel(self.run_check, self._show_issue,
                                 find_swaps=lambda: self.controller.variant_swaps(self.catalog_provider()),
-                                apply_swaps=self.controller.apply_variant_swaps)
+                                apply_swaps=self.controller.apply_variant_swaps,
+                                divide=self.controller.divide_whole_uses)
         shapes = TopologyPanel(self.controller.topology_changes, editing(self.controller.apply_topology), self._show_item,
                                findings=self.controller.topology_findings, fill_use=editing(self.controller.fill_use),
                                remove_empty=editing(self.controller.remove_empty_areas), describe=self.controller.area_label,

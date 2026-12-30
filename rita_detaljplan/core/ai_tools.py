@@ -16,7 +16,7 @@ from qgis.core import Qgis, QgsGeometry, QgsPointXY
 from qgis.PyQt.QtWidgets import QApplication
 
 from ..controller import HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES, LABEL_TABLES, PLAN_LAYER, TITLES, PlanController
-from . import assignments, corrections, old_plans, repeated_labels, rows, rules, validation
+from . import assignments, corrections, old_plans, rows, rules, validation
 from . import bestammelse as bm
 from . import catalog as cat
 from . import codelists as cl
@@ -46,6 +46,10 @@ deras brytpunkter exakt när användaren hänvisar till dem.
 - Hämta varje bestämmelse med sok_bestammelse. Hitta aldrig på en bestämmelse, ett id eller ett värde. Saknas ett mått \
 eller en avvägning som användaren måste göra: fråga i stället för att gissa.
 - Tilldela användningen innan du söker bestämmelser till en egenskapsyta på den, så att träffarna passar.
+- En bestämmelse som gäller inom hela användningsområdet, till exempel största byggnadsarea (e₁), ska ligga på varje del av kvarteret \
+där det går att bygga, också på korsmark men inte på prickmark eller ringmark. Tilldela den till användningsytan, så lägger tillägget den \
+på delarna. Rita aldrig en egenskapsyta över hela kvarteret för den. Säger kontrollera att en del saknar den: tilldela den till \
+användningsytan igen, så får bara de delar som saknar den ett tillägg.
 - Ändra det som redan finns i stället för att rita om det: andra_form lägger till eller drar bort en bit av en yta (också \
 planområdet), sla_ihop slår ihop ytor och dela delar en yta. Bestämmelserna följer med.
 - Utöka planområdet så här: andra_form på planområdet med lagg_till, sedan andra_form på användningen intill eller \
@@ -492,17 +496,8 @@ class PlanTools(WindowTools, LayoutTools, PdfTools, FitTools):
     def _text_place(self, table: str, feature) -> str:
         if table not in self.controller.ROTATABLE_LABELS:
             return "texten följer linjen"
-        turned = f"vriden {float(_clean(feature['label_rot']) or 0):g} grader"
-        repeated = repeated_labels.shown(self.controller.layer(table), _clean(feature["objektidentitet"])) \
-            if table == "egenskap_yta" else None
-        if repeated is not None and repeated["t"] == "":
-            return "texten står ihop med beteckningarna i varje byggbar del av kvarteret"
-        if repeated is not None and "w" in repeated:
-            places = "; ".join(f"{p.x():.2f} {p.y():.2f}" for p in self.controller.text_points(table, feature))
-            return f"texten upprepas i kvarterets byggbara delar, vid {places}, {turned}"
-        point = self.controller.text_points(table, feature)[0] if repeated is not None and "p" in repeated \
-            else self._text_center(feature)
-        return f"text vid {point.x():.2f} {point.y():.2f}, {turned}"
+        point = self._text_center(feature)
+        return f"text vid {point.x():.2f} {point.y():.2f}, vriden {float(_clean(feature['label_rot']) or 0):g} grader"
 
     def own_change(self, layer_ids) -> str:
         """Vad användaren själv ändrade, efter lagren som ändrades."""
@@ -857,9 +852,7 @@ class PlanTools(WindowTools, LayoutTools, PdfTools, FitTools):
             self.controller.reset_label(table, feature.id())
             done.append("Återställde")
         if move:
-            if self.controller.move_label(table, feature.id(), QgsPointXY(float(x), float(y))) is None:
-                raise ToolError("Texten kan inte stå där: beteckningen gäller hela användningsområdet och upprepas i varje "
-                                "byggbar del. Välj en punkt i en sådan del eller utanför kvarteret.")
+            self.controller.move_label(table, feature.id(), QgsPointXY(float(x), float(y)))
             done.append("Flyttade")
         if turn:
             self.controller.rotate_label(table, feature.id(), float(grader), self._text_center(feature))
@@ -943,10 +936,17 @@ class PlanTools(WindowTools, LayoutTools, PdfTools, FitTools):
         details = ()
         if item is not None:
             values, details = item.values, (None, item.formulation, item.own_label)
+        parts = 1
         if table in HELPER_TABLES:  # hjälpobjektet blir en yta, linje eller punkt i planen
             made = self.controller.assign_helper(table, feature.id(), entry, values, *details)
             table, fid = made.table, made.fid
             added = self.controller.rows_of(table, fid)[0]
+        elif table == cat.USE_LAYER and entry.whole_use:  # läggs på varje byggbar del av användningsområdet
+            had = self._row_count()
+            added, table = self.controller.add_to_whole_use(feature.id(), entry, values, *details), "egenskap_yta"
+            fid = next(f.id() for f in self.controller.layer(table).getFeatures()
+                       if f["objektidentitet"] == added["yta"])
+            parts = self._row_count() - had
         else:
             fid = feature.id()
             added = self.controller.add_bestammelse(table, fid, entry, values, *details)
@@ -957,9 +957,14 @@ class PlanTools(WindowTools, LayoutTools, PdfTools, FitTools):
             label, text = _clean(row.get("beteckning")), rows.display_text_with_units(row).rstrip(".")
             name = f"{label} ({text})" if label else f"\"{text}\""
             return self._result(table, fid, f"Tilldelade {name} på {TITLES[table].lower()}"
-                                ).replace("Ritad:", "Tilldelad:", 1)
+                                ).replace("Ritad:", "Tilldelad:", 1) + (
+                f"\nBestämmelsen lades på {parts} delar av användningsområdet." if parts > 1 else "")
 
         return finish
+
+    def _row_count(self) -> int:
+        """Antalet bestämmelser på alla egenskapsytor."""
+        return sum(len(self.controller.rows_of("egenskap_yta", f.id())) for f in self.controller.layer("egenskap_yta").getFeatures())
 
     def _ta_bort(self, yta: str) -> Callable[[], str]:
         self._editing()

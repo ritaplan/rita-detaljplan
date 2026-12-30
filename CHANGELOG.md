@@ -2,22 +2,28 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [0.2.17] – beteckningen upprepas i delade kvarter
+## [0.2.17] – byggnadsarean gäller på varje del av kvarteret
+
+### Ändrat
+
+- **Bestämmelser "inom användningsområdet" läggs på varje del där det går att bygga**
+  - Det gäller största och minsta byggnads- och bruttoarea, till exempel *e₁*. Förut blev det en yta över hela kvarteret med en
+    enda beteckning, så att de andra delarna såg oreglerade ut när prickmark eller andra egenskapsgränser delade kvarteret.
+  - Nu får varje del bestämmelsen, tillsammans med sina egna: *e₁ h₁* i båda delarna. En egenskapsgräns gäller fram till nästa
+    egenskapsgräns enligt Boverkets allmänna råd, och kartan och leveransen säger nu samma sak.
+  - Prickmark och ringmark (bara byggnadsverk under mark) får inte bestämmelsen. Korsmark får den, eftersom komplementbyggnader
+    räknas in i byggnadsarean.
+  - Andelen räknas fortfarande på hela användningsområdet, och teckenförklaringen har en rad.
+  - AI-assistenten följer samma regel när den ritar och tilldelar.
+  - Är kvarteret inte uppdelat blir det en yta, som förut.
+- **Ny prickmark och nya egenskapsytor delar upp bestämmelsen:** ritar du dem efteråt flyttas *e₁* till delarna där det går att
+  bygga.
 
 ### Nytt
 
-- **En bestämmelse för hela användningsområdet syns i varje del där det går att bygga**
-  - Det gäller största och minsta byggnads- och bruttoarea "inom användningsområdet", till exempel *e₁*. Delar prickmark eller
-    andra egenskapsgränser kvarteret stod beteckningen förut bara i en av delarna, så att de andra såg oreglerade ut.
-  - Har delen en egen beteckning skrivs de ihop: *e₁ h₁* i båda delarna.
-  - Prickmark och ringmark (bara byggnadsverk under mark) får ingen upprepad beteckning. Korsmark får den, eftersom
-    komplementbyggnader räknas in i byggnadsarean.
-  - Är kvarteret inte uppdelat står beteckningen en gång, som förut.
-  - Texterna följer med när du ritar, delar, slår ihop, ändrar eller tar bort ytor, och när du ångrar.
-  - Bara visningen ändras: bestämmelsen är fortfarande en yta och en post, leveransen är densamma och teckenförklaringen har en
-    rad. Den exporterade plankartan ser ut som kartan.
-  - Flyttar du en upprepad beteckning ligger de andra kvar. Den går inte att ställa i prickmark.
-  - Planer som redan finns får texterna när du öppnar dem.
+- **Kontrollera planen säger till när en del saknar bestämmelsen**, och när en yta från en äldre version ligger kvar under
+  prickmark. **Dela upp på delarna** rättar den.
+- **AI:n kan lägga en sådan bestämmelse direkt på användningsområdet.**
 
 ## [0.2.16] – AI:n passar in plankartor på rätt plats
 

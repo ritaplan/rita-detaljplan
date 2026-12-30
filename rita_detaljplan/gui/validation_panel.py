@@ -9,7 +9,7 @@ from qgis.PyQt.QtWidgets import QPushButton
 
 from ..core import validation
 from ..core.assignments import AssignmentError
-from ..core.validation import ERROR, INFO, WARNING, WRONG_FORM_KIND, Issue
+from ..core.validation import ERROR, INFO, WARNING, WHOLE_USE_KIND, WRONG_FORM_KIND, Issue
 from ..core.variants import Swap
 from .check_panel import CheckPanel
 from .dialog_window import MessageBox as QMessageBox
@@ -29,11 +29,14 @@ class ValidationPanel(CheckPanel):
 
     def __init__(self, run: Callable[[], list[Issue]], show: Callable[[Issue], None], parent=None, *,
                  find_swaps: Optional[Callable[[], list[Swap]]] = None,
-                 apply_swaps: Optional[Callable[[list[Swap]], tuple[int, list[str]]]] = None):
+                 apply_swaps: Optional[Callable[[list[Swap]], tuple[int, list[str]]]] = None,
+                 divide: Optional[Callable[[Optional[list[int]]], int]] = None):
         """``find_swaps`` och ``apply_swaps``: bestämmelser för fel användningsform som har en exakt motsvarighet för rätt
-        form, och det som byter dem (se ``core.variants``). Utan dem visas inte knapparna."""
+        form, och det som byter dem (se ``core.variants``). Utan dem visas inte knapparna. ``divide``: delar
+        upp egenskapsytor som gäller hela användningsområdet på delarna där det går att bygga (se ``core.whole_use``)."""
         super().__init__(run, show, parent)
         self._find_swaps, self._apply_swaps = find_swaps, apply_swaps
+        self._divide = divide
         self.swaps: dict[tuple, list[Swap]] = {}  # (tabell, yta) -> byten som går att göra
         self.filters[ERROR].setToolTip("Fel stoppar leveransen till NGP.")
         self.filters[WARNING].setToolTip("Varningar ger en varning hos NGP eller bör ses över.")
@@ -43,6 +46,9 @@ class ValidationPanel(CheckPanel):
         self.btn_swap_all.clicked.connect(self.swap_all)
         self.column.insertWidget(2, self.btn_swap)
         self.column.insertWidget(3, self.btn_swap_all)
+        self.btn_divide = QPushButton("Dela upp på delarna")
+        self.btn_divide.clicked.connect(self.divide_selected)
+        self.column.insertWidget(4, self.btn_divide)
         self.reload()
 
     def reload(self) -> None:
@@ -71,11 +77,29 @@ class ValidationPanel(CheckPanel):
 
     def _update_buttons(self) -> None:
         super()._update_buttons()
+        issue = self.selected_issue()
+        self.btn_divide.setVisible(self._divide is not None and any(i.kind == WHOLE_USE_KIND for i in self.issues))
+        self.btn_divide.setEnabled(issue is not None and issue.kind == WHOLE_USE_KIND)
         count = sum(len(found) for found in self.swaps.values())
         self.btn_swap.setVisible(count > 0)
         self.btn_swap.setEnabled(bool(self._swaps_for(self.selected_issue())))
         self.btn_swap_all.setVisible(count > 1)
         self.btn_swap_all.setText(f"Byt alla ({count})…")
+
+    def divide_selected(self) -> None:
+        """Delar upp den valda egenskapsytan och kontrollerar planen igen."""
+        issue = self.selected_issue()
+        if issue is None or issue.kind != WHOLE_USE_KIND or self._divide is None:
+            return
+        self.busy = True
+        try:
+            self._divide([issue.fid])
+        except AssignmentError as exc:
+            self.result.setText(str(exc))
+            return
+        finally:
+            self.busy = False
+        self.reload()
 
     # -- byt till rätt variant --------------------------------------------------------------
     def _swaps_for(self, issue: Optional[Issue]) -> list[Swap]:

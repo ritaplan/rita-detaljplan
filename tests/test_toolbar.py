@@ -1376,7 +1376,7 @@ class AssignPanelTests(DialogCase):
         self.assertTrue(dialog.btn_add.isEnabled(), dialog.variables.problems())
         dialog.btn_add.click()
         self.assertEqual(dialog.problems.text(), "")
-        self.assertIn("egenskapsyta som täcker hela användningsområdet", dialog.notice.text())
+        self.assertIn("egenskapsytor i hela användningsområdet", dialog.notice.text())
         areas = list(self.layers["egenskap_yta"].getFeatures())
         self.assertEqual(len(areas), 1)
         self.assertLessEqual(areas[0].geometry().symDifference(self.use_a.geometry()).area(), 0.01)

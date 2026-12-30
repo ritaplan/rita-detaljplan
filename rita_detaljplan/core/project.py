@@ -353,7 +353,7 @@ def upgrade_symbology(project: QgsProject) -> bool:
              and not (symbology.has_outlines_last(layer.renderer()) and symbology.labels_in_millimeters(layer)
                       and not symbology.has_fragile_dashes(layer.renderer())
                       and symbology.has_fixed_label_position(layer, table) and symbology.has_slope_arrow(layer, table)
-                      and symbology.has_labels_per_part(layer, table) and symbology.has_repeated_texts(layer, table)
+                      and symbology.has_labels_per_part(layer, table)
                       and symbology.has_fid_independent_edges(layer, table))]
     for table in ("egenskap_yta", "egenskap_linje"):
         layer = find_layer(project, table)

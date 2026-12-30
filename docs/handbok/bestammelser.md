@@ -113,19 +113,21 @@ Har du valt en **användningsyta** finns rubriken *Egenskap för hela användnin
 egenskapsbestämmelser i katalogen som gäller "inom användningsområdet", det vill säga största och minsta byggnads- och
 bruttoarea.
 
-Pluginet skapar då en egenskapsyta med samma form som användningsytan och lägger bestämmelsen på den. Ändrar du
-användningsytan efteråt får du en varning om att egenskapsytan inte längre har samma form.
+Är användningsområdet inte uppdelat skapar pluginet en egenskapsyta med samma form. Delas det av prickmark eller andra
+egenskapsgränser läggs bestämmelsen på **varje del där det går att bygga**, tillsammans med delens egna bestämmelser, till
+exempel *e₁ h₁*. En egenskapsgräns gäller nämligen fram till nästa egenskapsgräns (Boverkets allmänna råd BFS 2020:6, 3.4).
 
-**Beteckningen upprepas i ett delat kvarter.** Delas användningsområdet av prickmark eller andra egenskapsgränser står
-beteckningen i varje del där det går att bygga, så att ingen del ser oreglerad ut. Har delen en egen beteckning skrivs de ihop,
-till exempel *e₁ h₁*.
-
-- Prickmark och ringmark (bara byggnadsverk under mark) får ingen upprepad beteckning. Korsmark får den, eftersom
-  komplementbyggnader räknas in i byggnadsarean.
+- Prickmark och ringmark (bara byggnadsverk under mark) får inte bestämmelsen. Korsmark får den, eftersom komplementbyggnader
+  räknas in i byggnadsarean.
+- Andelen räknas ändå på hela användningsområdet, även prickmarken: det är vad orden "inom användningsområdet" säger.
 - En sekundär egenskapsgräns delar inte kvarteret, och inte heller en remsa som är smalare än en meter.
-- Är kvarteret inte uppdelat står beteckningen en gång.
-- Bara visningen ändras: bestämmelsen är en yta och en post, i leveransen och i teckenförklaringen.
-- Du kan flytta beteckningen med **Text**, se [Rita planen](rita-planen.md).
+- Ligger en egenskapsyta på flera användningsområden delas den vid användningsgränsen.
+- Ritar du prickmark eller en ny egenskapsyta efteråt delas bestämmelsen upp när ytan får sin bestämmelse. En yta som också har
+  egna bestämmelser (*e₁ h₁*) delas inte: klipp den själv.
+- Tar du bort prickmark, eller gör användningsområdet större, kan en del bli utan. Då säger *Kontrollera planen* till. Lägg
+  bestämmelsen på användningsområdet igen med samma värden, så får bara den delen den.
+- En plan från en äldre version kan ha en yta över hela kvarteret. *Kontrollera planen* visar den, och **Dela upp på delarna**
+  rättar den.
 
 ## Ändra, anpassa och ta bort
 

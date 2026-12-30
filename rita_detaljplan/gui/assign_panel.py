@@ -538,7 +538,7 @@ class AssignPanel(QWidget):
                     converted.append((target, self.controller.assign_helper(
                         target.table, target.fid, entry, values, motiv, formulation, label)))
                 elif target.table == cat.USE_LAYER and entry.layer_name != cat.USE_LAYER:
-                    # en egenskap för hela användningsområdet: läggs på en egenskapsyta med användningsytans form
+                    # en egenskap för hela användningsområdet: läggs på varje byggbar del av användningsytan
                     self.controller.add_to_whole_use(target.fid, entry, values, motiv, formulation, label)
                     whole_use = True
                 else:
@@ -556,8 +556,9 @@ class AssignPanel(QWidget):
                 self.notice.setText(f"{'Hjälpobjektet blev' if len(converted) == 1 else 'Hjälpobjekten blev'} {where} "
                                     "och ligger nu bland planens objekt.")
             elif whole_use:
-                self.notice.setText("Egenskapen lades på en egenskapsyta som täcker hela användningsområdet. Den visas "
-                                    "bland egenskapsytorna, inte i listan över användningens bestämmelser.")
+                self.notice.setText("Egenskapen lades på egenskapsytor i hela användningsområdet, en för varje del där det går "
+                                    "att bygga. Den visas bland egenskapsytorna, inte i listan över användningens "
+                                    "bestämmelser.")
             elif len(targets) > 1:
                 self.notice.setText(f"Bestämmelsen lades på {done} ytor.")
             return True

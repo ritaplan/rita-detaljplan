@@ -831,17 +831,17 @@ class WholeUseTests(ControllerCase):
                                                            if not e.whole_use), [])
         self.assertEqual(self.features("egenskap_yta"), [])
 
-    def test_changing_the_use_afterwards_warns_that_the_area_no_longer_has_its_form(self):
+    def test_changing_the_use_afterwards_warns_that_a_part_lacks_the_provision(self):
         from rita_detaljplan.core import validation
         use = self.use()
         entry = self.whole[0]
         self.controller.add_to_whole_use(use.id(), entry, filled(entry, "30"))
-        self.assertEqual(self.controller.whole_use_mismatches(use.id()), [])
+        self.assertEqual(self.controller.whole_use_mismatches(use.id()), 0)
         self.assertEqual([i for i in validation.check_hierarchy(validation.collect(self.controller.project))
                           if "hela användningsområdet" in i.text], [])
         self.warnings.clear()
         self.layers["anvandning_yta"].changeGeometry(use.id(), QgsGeometry.fromWkt(
-            "MultiPolygon(((0 0, 40 0, 40 100, 0 100, 0 0)))"))
+            "MultiPolygon(((0 0, 60 0, 60 100, 0 100, 0 0)))"))
         pump()
         self.assertTrue(self.controller.whole_use_mismatches(use.id()))
         self.assertTrue(any("gäller hela området" in w for w in self.warnings), self.warnings)

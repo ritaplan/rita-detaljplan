@@ -121,7 +121,7 @@ class PlanCheckPanel(QWidget):
 
         self._top_row = QHBoxLayout()
         boxes = [CheckArea("NGP-kontroll", validation, [validation.btn_next, validation.btn_show, validation.btn_swap,
-                                                        validation.btn_swap_all]),
+                                                        validation.btn_swap_all, validation.btn_divide]),
                  CheckArea("Topologikontroll", topology, [topology.btn_apply, topology.btn_show, topology.btn_all,
                                                          topology.btn_none, topology.btn_fill, topology.btn_remove],
                            (topology.tolerance_label, topology.tolerance))]

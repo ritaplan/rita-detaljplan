@@ -22,8 +22,8 @@ from qgis.core import (NULL, Qgis, QgsExpressionContext, QgsExpressionContextUti
                        QgsProviderRegistry, QgsRectangle, QgsVectorLayer, QgsVectorLayerUtils)
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
-from .core import (assignments, export_ngp, geopackage, model, repeated_labels, requirements, rows, rules, settings,
-                   symbology, topology, validation, variants, vertical)
+from .core import (assignments, export_ngp, geopackage, model, requirements, rows, rules, settings, symbology,
+                   topology, validation, variants, vertical, whole_use)
 from .core import catalog as cat
 from .core import bestammelse as bm
 from .core import import_ngp as import_ngp_module
@@ -318,17 +318,7 @@ class PlanController(QObject):
 
     def _emit_changed(self):
         self._notify_pending = False
-        self._refresh_repeated_texts()
         self.changed.emit()
-
-    def _refresh_repeated_texts(self) -> None:
-        """Beteckningar som upprepas i ett delat kvarter följer planen: de räknas om när något har ändrats."""
-        if self._detached:
-            return
-        try:
-            repeated_labels.refresh(self.project)
-        except (RuntimeError, KeyError):  # t.ex. lagret togs bort under tiden
-            pass
 
     def _checkpoint_soon(self):
         """Efter sparade ändringar: skriver in GeoPackage-filens WAL-fil i själva filen, så att en kopia av bara
@@ -1097,17 +1087,13 @@ class PlanController(QObject):
     @staticmethod
     def _text_point(feature, part: QgsGeometry) -> QgsPointXY:
         """Var ytans text står på delen ``part``: samma regel som etiketten (``symbology._TEXT_POINT``)."""
-        return repeated_labels.text_point(feature, part)
-
-    def text_points(self, table: str, feature) -> list[QgsPointXY]:
-        """Var ytans texter står: en per del, eller i varje del av ett delat kvarter (se ``core.repeated_labels``)."""
-        entry = repeated_labels.shown(self.layer(table), _clean(feature["objektidentitet"])) \
-            if table == "egenskap_yta" else None
-        if entry is not None and entry["t"] == "":
-            return []  # står ihop med delarnas egna beteckningar
-        if entry is not None and "p" in entry:
-            return QgsGeometry.fromWkt(entry["p"]).asMultiPoint()
-        return [self._text_point(feature, part) for part in feature.geometry().asGeometryCollection()]
+        x, y = _clean(feature["label_x"]), _clean(feature["label_y"])
+        if x is not None and y is not None:
+            own = QgsGeometry.fromPointXY(QgsPointXY(float(x), float(y)))
+            if part.distance(own) <= feature.geometry().distance(own) + 0.001:
+                return own.asPoint()
+        centroid = part.centroid()
+        return (centroid if part.intersects(centroid) else part.pointOnSurface()).asPoint()
 
     def _place_property_text(self, fid: int) -> None:
         """En ny egenskapsytas text får inte hamna ovanpå användningens text. Det gör den annars när egenskapsytan har
@@ -1126,7 +1112,8 @@ class PlanController(QObject):
         use_h, prop_h = symbology.USE_TEXT_MM * per_mm, symbology.PROPERTY_TEXT_MM * per_mm
         gap = self.PROPERTY_TEXT_GAP_MM * per_mm
         reach = 2.5 * use_h  # så långt åt sidan som texterna kan krocka (användningens beteckning är en–tre bokstäver)
-        others = [point for f in layer.getFeatures() if f.id() != fid for point in self.text_points("egenskap_yta", f)]
+        others = [self._text_point(f, part) for f in layer.getFeatures() if f.id() != fid
+                  for part in f.geometry().asGeometryCollection()]
         for part in feature.geometry().asGeometryCollection():
             own = self._text_point(feature, part)
             probe = QgsGeometry.fromPointXY(own)
@@ -1554,9 +1541,8 @@ class PlanController(QObject):
                 self._warn(note)
         self._tidy(layer, fid)
         if self.whole_use_mismatches(fid):
-            self._warn("Användningsområdet har en egenskap som gäller hela området, men egenskapsytan har inte längre "
-                       "samma form som användningen. Ta bort egenskapsytan och lägg bestämmelsen på användningsområdet "
-                       "igen.")
+            self._warn("Användningsområdet har en egenskap som gäller hela området, men en del där det går att bygga saknar "
+                       "den nu. Lägg bestämmelsen på användningsområdet igen, så får den delen den också.")
 
     def _recheck_property(self, layer: QgsVectorLayer, fid: int, geometry: QgsGeometry):
         result = self._constrain_property(layer, fid, geometry)
@@ -1569,6 +1555,8 @@ class PlanController(QObject):
             for note in result.notes:
                 self._warn(note)
         self._tidy(layer, fid)
+        if table_of(layer) == "egenskap_yta":
+            self._divide_under(fid)
 
     # -- tilldela bestämmelser --------------------------------------------------------
     SELECTABLE = SELECTABLE
@@ -1615,22 +1603,12 @@ class PlanController(QObject):
         if layer is not None:
             layer.selectByIds([candidate.fid], Qgis.SelectBehavior.AddToSelection if add else Qgis.SelectBehavior.SetSelection)
 
-    def _may_stand_at(self, table: str, feature, point: QgsPointXY) -> bool:
-        """Om texten får ställas vid ``point``; säger annars varför. Gäller bara en beteckning som upprepas i ett delat
-        kvarter: i prickmark, eller där den redan står ihop med delens egen beteckning, skulle den vara vilseledande."""
-        if table != "egenskap_yta" or repeated_labels.accepts(self.project, _clean(feature["objektidentitet"]), point):
-            return True
-        self._warn("Beteckningen gäller hela användningsområdet och upprepas i varje del där det går att bygga. Ställ "
-                   "texten i en av de delarna eller utanför kvarteret, inte i prickmark eller i en del som redan har den.")
-        return False
-
     def move_label(self, table: str, fid: int, point: QgsPointXY) -> Optional[QgsPointXY]:
         """Flyttar ytans text till ``point``. Texten får gärna hamna utanför ytan: symbologin ritar då automatiskt en
-        tunn ledlinje till ytan (se ``core.symbology``). Returnerar läget som sattes, eller None om ytan saknas eller
-        texten inte får stå där (se ``_may_stand_at``)."""
+        tunn ledlinje till ytan (se ``core.symbology``). Returnerar läget som sattes, eller None om ytan saknas."""
         layer = self.layer(table)
         feature = layer.getFeature(fid) if layer is not None and table in LABEL_TABLES else None
-        if feature is None or not feature.isValid() or not self._may_stand_at(table, feature, point):
+        if feature is None or not feature.isValid():
             return None
         self._modify(lambda: apply_attributes(layer, [fid], {"label_x": point.x(), "label_y": point.y()}))
         self._changed()
@@ -1648,8 +1626,6 @@ class PlanController(QObject):
         if feature is None or not feature.isValid():
             return None
         center = rect.center()
-        if not self._may_stand_at(table, feature, center):
-            return None
         width = max(rect.width(), self.MIN_LABEL_WIDTH)
         self._modify(lambda: apply_attributes(layer, [fid], {"label_x": center.x(), "label_y": center.y(),
                                                              "label_w": width}))
@@ -1795,58 +1771,165 @@ class PlanController(QObject):
         """Egenskapsbestämmelser som gäller hela användningsområdet (och passar det) – kan väljas på en användningsyta."""
         return assignments.whole_use_entries(self.project, self.versioned(catalog), use_fid)
 
-    def _whole_use_area(self, geometry: QgsGeometry) -> Optional[int]:
-        """Egenskapsytan som redan har användningsytans form, om det finns en."""
+    # -- bestämmelser som gäller hela användningsområdet (se core.whole_use) ----------------
+    def _property_items(self) -> list[whole_use.Item]:
         layer = self.layer("egenskap_yta")
         if layer is None:
-            return None
-        for feature in layer.getFeatures(geometry.boundingBox()):
-            if feature.geometry().symDifference(geometry).area() <= rules.MIN_OVERLAP:
-                return feature.id()
-        return None
+            return []
+        by_area: dict = {}
+        for row in assignments.read_rows(self.project, "egenskap_yta"):
+            by_area.setdefault(row["yta"], []).append(row)
+        return [whole_use.Item(f.id(), QgsGeometry(f.geometry()), by_area.get(_clean(f["objektidentitet"]), []),
+                               bool(_clean(f["sekundar"])))
+                for f in layer.getFeatures() if not f.geometry().isEmpty()]
+
+    def _whole_rows_first(self, fid: int) -> None:
+        """Ytans bestämmelser som gäller hela användningsområdet står före delens egna i beteckningen (e1 h1)."""
+        own = self.rows_of("egenskap_yta", fid)
+        for position, row in enumerate(r for r in own if whole_use.is_whole(r)):
+            steps = position - next(i for i, r in enumerate(self.rows_of("egenskap_yta", fid)) if r["_fid"] == row["_fid"])
+            if steps:
+                self._modify(lambda row=row, steps=steps: assignments.move(self.project, row["_fid"], steps))
+
+    def _keep_inside_use(self, item: whole_use.Item, use: QgsGeometry) -> int:
+        """Ytan som ska få en bestämmelse för användningsområdet ``use``. Ligger den på flera användningsområden delas den
+        vid användningsgränsen, annars skulle bestämmelsen gälla även i de andra. Delarna behåller sina bestämmelser."""
+        layer = self.layer("egenskap_yta")
+        kind = Qgis.GeometryType.Polygon
+        outside = rules.uncovered(item.geometry, use)
+        if not whole_use.buildable_parts(outside):
+            return item.fid
+        inside = rules.only_kind(item.geometry.intersection(use), kind)
+        self._modify(lambda: layer.changeGeometry(item.fid, inside))
+        self._new_part(item.fid, outside)
+        return item.fid
+
+    def _new_part(self, source_fid: int, geometry: QgsGeometry) -> int:
+        """En ny egenskapsyta med samma bestämmelser som ``source_fid``."""
+        layer = self.layer("egenskap_yta")
+        fid = self._modify(lambda: self._add_area("egenskap_yta", geometry))
+        source, new = layer.getFeature(source_fid), layer.getFeature(fid)
+        self._modify(lambda: assignments.copy_rows(self.project, "egenskap_yta", source["objektidentitet"],
+                                                   new["objektidentitet"]))
+        self._modify(lambda: assignments.refresh_area(self.project, "egenskap_yta", fid))
+        self._place_property_text(fid)
+        return fid
 
     def add_to_whole_use(self, use_fid: int, entry: cat.CatalogEntry, values: list[bm.VariableValue],
                          motiv: Optional[str] = None, formulation: Optional[str] = None,
                          label: Optional[str] = None) -> dict:
-        """Lägger en egenskapsbestämmelse som gäller hela användningsområdet på användningsytan: en egenskapsyta med
-        användningsytans form skapas (finns det redan en med samma form används den, så att beteckningarna hamnar
-        tillsammans i en text). Kastar ``AssignmentError`` om bestämmelsen inte passar; ytan som skapades tas då bort."""
+        """Lägger en egenskapsbestämmelse som gäller hela användningsområdet på varje del av användningsytan där det går att
+        bygga: på egenskapsytorna som redan finns där, och på en ny yta för varje del som saknar en. Är användningsytan
+        inte uppdelad blir det en enda yta med dess form. Delar som redan har bestämmelsen hoppas över. Returnerar en av
+        raderna. Kastar ``AssignmentError`` om bestämmelsen inte passar; då ändras ingenting."""
         use_layer, layer = self.layer(cat.USE_LAYER), self.layer("egenskap_yta")
         use = use_layer.getFeature(use_fid) if use_layer is not None else None
         if use is None or not use.isValid() or layer is None:
             raise assignments.AssignmentError("Användningsområdet finns inte längre.")
         if not entry.whole_use:
             raise assignments.AssignmentError("Bestämmelsen gäller inte hela användningsområdet.")
-        fid = self._whole_use_area(use.geometry())
-        created = fid is None
-        if created:
-            fid = self._modify(lambda: self._add_area("egenskap_yta", use.geometry()))
+        geometry = QgsGeometry(use.geometry())
+        for item, _ in whole_use.undivided(self._property_items()):  # en plan från en äldre version
+            if whole_use.overlaps(item.geometry, geometry):
+                self.divide_whole_use(item.fid)
+        dividing = [i for i in self._property_items() if i.divides and whole_use.overlaps(i.geometry, geometry)]
+        found = whole_use.hosts(geometry, dividing)
+        free = whole_use.free_parts(geometry, dividing) if dividing else [geometry]
+        if not found and not free:
+            raise assignments.AssignmentError("Det går inte att bygga någonstans i användningsområdet (prickmark), så "
+                                              "bestämmelsen har ingen yta att gälla på.")
+        first, already = None, None
+        for part in free:
+            fid = self._modify(lambda part=part: self._add_area("egenskap_yta", part))
             self._place_property_text(fid)
-        try:
-            return self.add_bestammelse("egenskap_yta", fid, entry, values, motiv, formulation, label)
-        except assignments.AssignmentError:
-            if created:
-                self._modify(lambda: layer.deleteFeature(fid))
-            raise
-
-    def whole_use_mismatches(self, use_fid: int) -> list[int]:
-        """Egenskapsytor med en bestämmelse som gäller hela användningsområdet och som hör till användningsytan men inte
-        längre har dess form (användningsytan har ändrats efter att bestämmelsen lades på)."""
-        use_layer, layer = self.layer(cat.USE_LAYER), self.layer("egenskap_yta")
-        use = use_layer.getFeature(use_fid) if use_layer is not None else None
-        if use is None or not use.isValid() or layer is None:
-            return []
-        geometry, found = use.geometry(), []
-        for feature in layer.getFeatures(geometry.boundingBox()):
-            own = feature.geometry()
-            rows_ = assignments.read_rows(self.project, "egenskap_yta", _clean(feature["objektidentitet"]))
-            if not any(cat.is_whole_use_text(r.get("bestammelseformulering")) for r in rows_):
+            try:
+                row = self._add_row("egenskap_yta", fid, entry, values, motiv, formulation, label)
+            except assignments.AssignmentError:
+                self._modify(lambda fid=fid: layer.deleteFeature(fid))
+                raise
+            first = first or row
+        for item in found:
+            if not item.carries:
+                self._keep_inside_use(item, geometry)
+            try:
+                row = self._add_row("egenskap_yta", item.fid, entry, values, motiv, formulation, label)
+            except assignments.AssignmentError as exc:
+                if str(exc) != assignments.ALREADY_THERE:
+                    raise
+                already = exc
                 continue
-            if own.isEmpty() or own.intersection(geometry).area() < 0.5 * own.area():
-                continue  # hör till en annan användning
-            if own.symDifference(geometry).area() > rules.MIN_OVERLAP:
-                found.append(feature.id())
-        return found
+            self._whole_rows_first(item.fid)
+            first = first or row
+        if first is None:
+            raise already
+        self._after_assignment("egenskap_yta")
+        return first
+
+    def divide_whole_use(self, fid: int) -> bool:
+        """Delar upp en egenskapsyta som bara har bestämmelser för hela användningsområdet, där prickmark eller andra
+        egenskapsytor delar den: egenskapsytorna där det går att bygga får bestämmelserna, och resten blir en yta per del.
+        Returnerar om något ändrades."""
+        items = self._property_items()
+        item, over = next(((i, o) for i, o in whole_use.undivided(items) if i.fid == fid), (None, []))
+        if item is None:
+            return False
+        layer, use_layer = self.layer("egenskap_yta"), self.layer(cat.USE_LAYER)
+        found = whole_use.hosts(item.geometry, over)
+        parts = whole_use.free_parts(item.geometry, over)
+        if not found and not parts:
+            return False  # hela ytan är prickmark: bestämmelsen har ingen annan plats och får ligga kvar
+        use = max((f.geometry() for f in use_layer.getFeatures(item.geometry.boundingBox())),
+                  key=lambda g: g.intersection(item.geometry).area(), default=None)
+        for host in found:
+            if use is not None:
+                self._keep_inside_use(host, use)
+            self._modify(lambda host=host: assignments.copy_provisions(self.project, "egenskap_yta", fid, host.fid))
+            self._whole_rows_first(host.fid)
+        if not parts:
+            self._modify(lambda: layer.deleteFeature(fid))
+            self._modify(lambda: assignments.remove_orphans(self.project))
+        else:
+            feature = layer.getFeature(fid)
+            at = self._text_point(feature, item.geometry)
+            keep = next((p for p in parts if p.contains(QgsGeometry.fromPointXY(at))), None)  # delen där texten står
+            if keep is None:
+                keep = parts[0]
+                self._modify(lambda: apply_attributes(layer, [fid], {"label_x": None, "label_y": None}))
+            kept = QgsGeometry(keep)
+            kept.convertToMultiType()
+            self._modify(lambda: layer.changeGeometry(fid, kept))
+            self._place_property_text(fid)
+            for part in parts:
+                if part is not keep:
+                    self._new_part(fid, part)
+        self._changed()
+        return True
+
+    def divide_whole_uses(self, fids: Optional[list[int]] = None) -> int:
+        """Delar upp alla sådana ytor i planen, eller bara ``fids`` (knappen i Kontrollera planen). Returnerar antalet."""
+        if not self.editing and not self.start_editing():
+            raise assignments.AssignmentError("Planen går inte att redigera just nu.")
+        found = [i.fid for i, _ in whole_use.undivided(self._property_items())]
+        return sum(self.divide_whole_use(fid) for fid in found if fids is None or fid in fids)
+
+    def _divide_under(self, fid: int) -> None:
+        """När en egenskapsyta fått en bestämmelse eller ändrat form: delar upp ytorna för hela användningsområdet som den
+        ligger på, så att till exempel ny prickmark delar kvarteret."""
+        items = self._property_items()
+        if not any(i.carries for i in items):
+            return
+        under = [i.fid for i, over in whole_use.undivided(items) if any(o.fid == fid for o in over)]
+        if sum(self.divide_whole_use(other) for other in under):
+            self._warn("Kvarteret har en bestämmelse som gäller hela användningsområdet. Den ligger nu på varje del där det "
+                       "går att bygga.")
+
+    def whole_use_mismatches(self, use_fid: int) -> int:
+        """Antal byggbara delar av användningsytan som saknar en bestämmelse som gäller hela området."""
+        use_layer = self.layer(cat.USE_LAYER)
+        use = use_layer.getFeature(use_fid) if use_layer is not None else None
+        if use is None or not use.isValid():
+            return 0
+        return len(whole_use.missing_parts(use.geometry(), self._property_items()))
 
     def allowed_forms(self, table: str, fid: int):
         """Användningsformer som ytan får bestämmelser för (kvartersmark, allmän plats …), eller None om det inte är känt."""
@@ -1897,17 +1980,25 @@ class PlanController(QObject):
                         label: Optional[str] = None) -> dict:
         """Sätter en bestämmelse på en yta. Kastar ``AssignmentError`` (med förklaring) om den inte passar. ``label``:
         beteckningen på plankartan när katalogens beteckning har en variabel ("[beteckning:text]#")."""
-        self._fit_to_form(table, fid, entry)
-        row = self._modify(lambda: assignments.add(self.project, table, fid, entry, values, motiv, formulation, label))
+        row = self._add_row(table, fid, entry, values, motiv, formulation, label)
+        if table == "egenskap_yta":
+            self._divide_under(fid)
         self._after_assignment(table)
         self._warn_same_height(table, row)
         return row
+
+    def _add_row(self, table: str, fid: int, entry: cat.CatalogEntry, values: list[bm.VariableValue],
+                 motiv: Optional[str], formulation: Optional[str], label: Optional[str]) -> dict:
+        self._fit_to_form(table, fid, entry)
+        return self._modify(lambda: assignments.add(self.project, table, fid, entry, values, motiv, formulation, label))
 
     def copy_bestammelser(self, table: str, source_fid: int, target_fid: int) -> assignments.CopyReport:
         """Kopierar alla bestämmelser från en egenskapsyta (eller -linje) till en annan av samma sort, se
         ``assignments.copy_provisions``. Kastar ``AssignmentError`` (med förklaring) om det inte går."""
         report = self._modify(lambda: assignments.copy_provisions(self.project, table, source_fid, target_fid))
         if report.copied:
+            if table == "egenskap_yta":
+                self._divide_under(target_fid)
             self._after_assignment(table)
         return report
 

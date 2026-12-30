@@ -309,22 +309,10 @@ def _hatched(color: tuple[int, int, int], background: tuple[int, int, int] | Non
 SUBSCRIPT_DIGITS = "₀₁₂₃₄₅₆₇₈₉"
 # Siffror i beteckningar ritas nedsänkta (e₁, R₂). Lagrat värde (e1) ändras inte, bara visningen.
 # Ett ord med kolon är ett lutningsförhållande (1:20): det ritas som det står, utan nedsänkta siffror.
-def _subscripted(text: str) -> str:
-    return (f"array_to_string(array_foreach(string_to_array(coalesce({text}, ''), ' '), "
-            "if(@element LIKE '%:%', @element, replace(@element, "
-            f"array({', '.join(repr(d) for d in '0123456789')}), array({', '.join(repr(d) for d in SUBSCRIPT_DIGITS)})))), ' ')")
-
-
-_SUBSCRIPT_EXPRESSION = _subscripted('"beteckning"')
-
-# En egenskap som gäller hela användningsområdet har sin beteckning i varje del av ett delat kvarter. Vad som ska stå och var
-# räknas ut av ``core.repeated_labels`` och ligger som JSON i en lagervariabel, per ytas identitet. Saknas variabeln eller
-# ytan i den ger uttrycken NULL och ytan får sin vanliga text.
-REPEATED_VARIABLE = "rita_upprepade_beteckningar"
-
-
-def _repeated(key: str) -> str:
-    return f"map_get(map_get(from_json(@{REPEATED_VARIABLE}), \"objektidentitet\"), '{key}')"
+_SUBSCRIPT_EXPRESSION = (
+    "array_to_string(array_foreach(string_to_array(coalesce(\"beteckning\", ''), ' '), "
+    "if(@element LIKE '%:%', @element, replace(@element, "
+    f"array({', '.join(repr(d) for d in '0123456789')}), array({', '.join(repr(d) for d in SUBSCRIPT_DIGITS)})))), ' ')")
 
 
 # Egenskapspunkter för markens höjd visar höjden ("+31,8"): den får inte nedsänkta siffror som en beteckning (e₁)
@@ -356,15 +344,13 @@ def _in_each_part(expression: str) -> str:
             f"collect_geometries(array_foreach({_PARTS}, {expression})))")
 
 
-def _place_at_point(settings: QgsPalLayerSettings, repeated: bool = False) -> None:
+def _place_at_point(settings: QgsPalLayerSettings) -> None:
     """Ytans text står på en fast punkt: det läge användaren flyttat den till (``label_x``/``label_y``), annars ytans textpunkt
     (``_TEXT_POINT``). En yta i flera delar får en text på varje del. Punkten är etikettens egen geometri (en
     geometrigenerator), inte ett datadefinierat läge: QGIS struntar i ett datadefinierat läge som ligger utanför det synliga
     kartutsnittet och lägger då texten på ytans automatiska plats, så en text som flyttats för hand hoppade när man zoomade
-    in. Texten är centrerad på punkten. ``repeated``: en beteckning som upprepas i ett delat kvarter har egna punkter."""
+    in. Texten är centrerad på punkten."""
     settings.geometryGenerator = _in_each_part(_TEXT_POINT)
-    if repeated:
-        settings.geometryGenerator = f"coalesce(geom_from_wkt({_repeated('p')}), {settings.geometryGenerator})"
     settings.geometryGeneratorType = Qgis.GeometryType.Point
     settings.geometryGeneratorEnabled = True
 
@@ -397,8 +383,6 @@ def _wrap_by_width(settings: QgsPalLayerSettings, size: float, fit_area: bool = 
     ryms i den smalaste. ``size`` = textstorleken i kartans enheter. Bara ord bryts, aldrig bokstäver."""
     per_char = size * CHAR_WIDTH
     width = f"array_min(array_foreach({_PARTS}, bounds_width(@element)))"
-    if fit_area:  # en upprepad beteckning ska rymmas i den smalaste delen av kvarteret
-        width = f"coalesce({_repeated('w')}, {width})"
     otherwise = f"max(3, floor({width} * 0.9 / {per_char}))" if fit_area else "0"  # 0 = ingen radbrytning
     props = settings.dataDefinedProperties()
     props.setProperty(QgsPalLayerSettings.Property.AutoWrapLength, QgsProperty.fromExpression(
@@ -491,18 +475,12 @@ def _leader_geometry(inset: float, size: float, gap: float) -> str:
             f"min({exit_distance}, distance({text_at}, @a)))))) END")
 
 
-def leader_expression(per_mm: float, size_mm: float) -> str:
-    """Ledlinjens uttryck (se ``_leader_geometry``). ``per_mm`` = meter i kartan per mm på papper."""
-    return _leader_geometry(LEADER_INSET_MM * per_mm, size_mm * per_mm, LEADER_GAP_MM * per_mm)
-
-
-def _leader_layer(reference_scale: float, size_mm: float, repeated: bool = False):
-    """Tunn svart ledlinje (se ``_leader_geometry``), för en yta vars text flyttats utanför den. ``repeated``: en upprepad
-    beteckning har en färdig ledlinje, till delen av kvarteret i stället för till hela ytan."""
-    expression = leader_expression(reference_scale / 1000.0, size_mm)
-    if repeated:
-        expression = f"coalesce(geom_from_wkt({_repeated('l')}), {expression})"
-    generator = QgsGeometryGeneratorSymbolLayer.create({"geometryModifier": expression, "SymbolType": "Line"})
+def _leader_layer(reference_scale: float, size_mm: float):
+    """Tunn svart ledlinje (se ``_leader_geometry``), för en yta vars text flyttats utanför den."""
+    per_mm = reference_scale / 1000.0  # meter i kartan per mm på papper
+    generator = QgsGeometryGeneratorSymbolLayer.create({
+        "geometryModifier": _leader_geometry(LEADER_INSET_MM * per_mm, size_mm * per_mm, LEADER_GAP_MM * per_mm),
+        "SymbolType": "Line"})
     generator.setSubSymbol(QgsLineSymbol.createSimple({"color": "0,0,0", "width": "0.15", "width_unit": "MM",
                                                        "capstyle": "flat"}))
     return generator
@@ -541,7 +519,7 @@ def _labeling(reference_scale: float = 1000, *, bold: bool = True, is_use: bool 
         if is_line:
             _move_by_fields(settings)
         else:
-            _place_at_point(settings, repeated=not is_use)
+            _place_at_point(settings)
             _rotate_by_field(settings)
     if is_point:
         # texten intill punkten (helst snett ovanför till höger), som höjder på en plankarta
@@ -559,7 +537,6 @@ def _labeling(reference_scale: float = 1000, *, bold: bool = True, is_use: bool 
         settings.obstacleSettings().setIsObstacle(False)
         return QgsVectorLayerSimpleLabeling(settings)
     if not is_use:
-        settings.fieldName = _subscripted(f"coalesce({_repeated('t')}, \"beteckning\")")
         # Fast plats: mitt i den egna ytan (en punkt inne i hela ytan, inte i den del som syns), radbruten efter ytans bredd.
         # Med ``Horizontal`` letade QGIS en plats i den synliga delen av ytan, så texten hoppade när man panorerade eller
         # zoomade. Vill man ha den någon annanstans flyttar man den (``label_x``, ``label_y``).
@@ -633,14 +610,6 @@ def has_labels_per_part(layer: QgsVectorLayer, table: str) -> bool:
     if settings is None:
         return True
     return settings.labelPerPart if table == "egenskap_linje" else _PARTS in settings.geometryGenerator
-
-
-def has_repeated_texts(layer: QgsVectorLayer, table: str) -> bool:
-    """Om egenskapsytornas texter upprepas i delade kvarter (ett projekt som sparats av en äldre version skrev
-    beteckningen för en egenskap som gäller hela användningsområdet en gång; se ``core.repeated_labels``)."""
-    labeling = layer.labeling() if table == "egenskap_yta" else None
-    settings = labeling.settings() if labeling is not None and hasattr(labeling, "settings") else None
-    return settings is None or REPEATED_VARIABLE in settings.geometryGenerator
 
 
 def has_fragile_dashes(renderer) -> bool:
@@ -779,7 +748,7 @@ def style_property_area(layer: QgsVectorLayer, style: QgsStyle, layers: dict[str
         return [_generated_outline(style, "Egenskapsgräns", _for_kind(expression, False)),
                 _generated_outline(style, "Sekundär egenskapsgräns", _for_kind(expression, True)),
                 *(_generated_outline(style, name, _for_division(expression)) for name in OUTLINE_SYMBOLS),
-                _leader_layer(reference_scale, PROPERTY_TEXT_MM, repeated=True),
+                _leader_layer(reference_scale, PROPERTY_TEXT_MM),
                 _slope_arrow_layer(reference_scale, PROPERTY_TEXT_MM)]
 
     categories = []
