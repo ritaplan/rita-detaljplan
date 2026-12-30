@@ -28,6 +28,7 @@ if HAVE_QGIS:
     from rita_detaljplan.core import geopackage, model, storage
     from rita_detaljplan.core.project import create_postgis_plan_project, find_plan_group, load_plan
     from rita_detaljplan.gui.new_plan_dialog import NewPlanDialog, NewPlanValues
+    from rita_detaljplan.plugin import OpenResult, Outcome
     from rita_detaljplan.gui.database_manager_dialog import (COLUMN_FIELDS, LOCK_FREE, LOCK_TAKEN, ROW_ROLE, DatabaseManagerDialog,
                                                          lock_text, natural_key)
     from test_toolbar import GuiCase
@@ -1386,6 +1387,18 @@ class PluginTests(GuiCase):
         self.assertEqual(check_out.call_count, 2)
         check_out.assert_called_with(confirm=False)
         self.assertTrue(any("2 utcheckade" in c.args[1] for c in self.iface.messageBar().pushMessage.call_args_list))
+
+    def test_the_message_does_not_count_the_same_plans_twice(self):
+        def message(*outcomes):
+            with mock.patch.object(self.plugin, "_info") as info, mock.patch.object(self.plugin, "_warn"):
+                self.plugin._report_postgis([OpenResult(f"dp_{i}", o) for i, o in enumerate(outcomes)])
+            return info.call_args.args[0]
+        out, read, error = Outcome.CHECKED_OUT, Outcome.READ_ONLY, Outcome.ERROR
+        for outcomes, start in (((read, read), "Laddade 2 planer från databasen: 2 skrivskyddade. "),
+                                ((out, out), "Laddade 2 planer från databasen: 2 utcheckade. "),
+                                ((out, read, read), "Laddade 3 planer från databasen: 1 utcheckad och 2 skrivskyddade. "),
+                                ((read, error), "Laddade 1 plan från databasen: 1 skrivskyddad. ")):
+            self.assertTrue(message(*outcomes).startswith(start), message(*outcomes))
 
     def test_the_map_is_not_redrawn_while_several_plans_load(self):
         canvas = self.iface.mapCanvas()

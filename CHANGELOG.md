@@ -2,6 +2,14 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej släppt]
+
+### Rättat
+
+- **Meddelandet när du öppnar flera planer ur databasen räknar rätt**
+  - Öppnade du två planer skrivskyddat stod det *Laddade 2 planer från databasen och 2 skrivskyddade*, som om det vore fyra.
+  - Nu står det *Laddade 2 planer från databasen: 2 skrivskyddade*.
+
 ## [0.2.20] – kalendern i datumrutorna går att läsa
 
 ### Rättat
