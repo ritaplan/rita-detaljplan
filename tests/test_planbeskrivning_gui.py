@@ -211,6 +211,14 @@ class GuiTest(unittest.TestCase):
         result = w.session.write_copy(self.folder / "leverans.docx")
         self.assertEqual(result.omatchade_motiv, 0)
 
+    def test_long_group_names_do_not_make_the_panel_wider_than_its_place(self):
+        tag = self.window.tag
+        self.window.go(2)
+        for tema in ("Planeringsförutsättningar", "Konsekvenser"):
+            tag._fill_groups(tema)
+            self.assertLessEqual(tag.grupp.minimumSizeHint().width(), 280, tema)
+            self.assertGreaterEqual(tag.grupp.view().minimumWidth(), tag.grupp.view().sizeHintForColumn(0), tema)
+
     def test_a_finding_opens_the_right_place(self):
         w = self.window
         w.go(4)

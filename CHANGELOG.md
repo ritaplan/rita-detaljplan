@@ -2,13 +2,26 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej släppt]
+## [0.2.21] – rättningar i Tagga planbeskrivning
 
 ### Rättat
 
+- **Tagga planbeskrivning: ”Tagga inte” gäller nu också filen**
+  - Förut ändrades bara listan. Avsnittet fick ändå en tagg i leveranskopian och granskningskopian.
+  - Kontrollen säger nu också till om du väljer bort något som måste finnas, till exempel syftet.
+- **Tagga planbeskrivning: panelen till höger klipps inte längre av**
+  - Med temat *Konsekvenser* eller *Planeringsförutsättningar* hamnade en del av rutorna och knapparna utanför panelen.
+- **Tagga planbeskrivning: antalet avsnitt och motiv stämmer när filen har sparats**
+  - Ett avsnitt som gäller en viss bestämmelse räknades som ett motiv.
 - **Meddelandet när du öppnar flera planer ur databasen räknar rätt**
   - Öppnade du två planer skrivskyddat stod det *Laddade 2 planer från databasen och 2 skrivskyddade*, som om det vore fyra.
   - Nu står det *Laddade 2 planer från databasen: 2 skrivskyddade*.
+
+### Ändrat
+
+- **Handboken har fem nya filmer**
+  - De visar hur man kontrollerar planen, levererar den, gör teckenförklaring och plankarta, arbetar med lagring och databaser
+    och taggar planbeskrivningen.
 
 ## [0.2.20] – kalendern i datumrutorna går att läsa
 

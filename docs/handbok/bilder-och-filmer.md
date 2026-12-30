@@ -76,7 +76,7 @@ Tips:
 | [Kontrollera planen](kontrollera.md) | kontrollera-planen, topologikontroll | |
 | [Leverera planen](leverera.md) | leverans-och-export, ngp-installningar | |
 | [Teckenförklaring och plankarta](teckenforklaring.md) | exempellayout, teckenforklaring-layout | |
-| [Tagga planbeskrivning](tagga-planbeskrivning.md) | tagga-steg-2 | tagga-planbeskrivning |
+| [Tagga planbeskrivning](tagga-planbeskrivning.md) | tagga-steg-2 | |
 | [Arkivpaket](arkivpaket.md) | arkivpaket-dialog | |
 | [Lagring](lagring.md) | | |
 
