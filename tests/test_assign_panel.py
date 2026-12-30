@@ -13,6 +13,7 @@ from plan_case import HAVE_QGIS, INSIDE, filled, pick, pump  # noqa: E402
 try:
     from qgis.core import QgsPointXY, QgsSettings
     from qgis.gui import QgsMapToolPan
+    from qgis.PyQt.QtCore import QEvent, QObject
 
     from rita_detaljplan.gui import dialog_window
     from rita_detaljplan.gui.assign_panel import MAX_USED_BUTTONS, AssignPanel, AssignWindow
@@ -114,6 +115,47 @@ class AssignWindowTests(GuiCase):
         self.wait_for_fit()
         self.assertEqual(self.hidden_part(), 0)
 
+    def test_a_height_that_the_system_has_rounded_is_left_alone(self):
+        """Med skärmen skalad till 150 % bad fönstret om samma höjd om och om igen, och skakade en pixel upp och ned."""
+        self.click(20, 50)
+        self.wait_for_fit()
+        for number in range(8):
+            self.panel.rows_list.addItem(f"Rad {number}")
+        self.wait_for_fit()
+        rounded = self.window.height() - 1
+        self.window.resize(self.window.width(), rounded)
+        self.wait_for_fit()
+        self.assertEqual(self.window.height(), rounded)
+
+    def test_the_scroll_bar_never_shows_while_the_window_follows_the_content(self):
+        """Den blinkade till varje gång innehållet blev högre, och raderna hoppade i sidled."""
+        self.draw("egenskap_yta", INSIDE)
+        self.click(20, 20)
+        self.wait_for_fit()
+        self.give(self.use_b)  # raden Finns redan i planen gör fönstret högre
+        seen, bar, viewport = [], self.panel.scroll.verticalScrollBar(), self.panel.scroll.viewport()
+        widths = {viewport.width()}
+
+        class Watch(QObject):
+            def eventFilter(self, _bar, event):  # noqa: N802
+                if event.type() == QEvent.Type.Show:
+                    seen.append(True)
+                return False
+
+        watch = Watch()
+        bar.installEventFilter(watch)
+        self.addCleanup(bar.removeEventFilter, watch)
+        for index in list(self.panel._row_of_entry)[:40]:
+            self.panel.entry_combo.setCurrentIndex(index)
+            self.settle()
+            widths.add(viewport.width())
+            self.click(80, 50)
+            self.settle()
+            widths.add(viewport.width())
+            self.click(20, 20)
+            self.settle()
+        self.assertEqual((len(seen), len(widths), self.hidden_part()), (0, 1, 0))
+
     def test_a_height_the_user_has_dragged_is_kept_as_long_as_the_content_fits(self):
         self.click(20, 50)
         self.window.user_resizes()
@@ -151,6 +193,10 @@ class AssignWindowTests(GuiCase):
             self.panel.rows_list.addItem(f"Rad {number}")
         self.wait_for_fit()
         self.assertGreaterEqual(self.window.y(), messages, "inte heller när fönstret blir högre än skärmen")
+        self.assertTrue(self.panel.scroll.verticalScrollBar().isVisible(), "då går det att rulla")
+        self.panel.rows_list.clear()
+        self.wait_for_fit()
+        self.assertFalse(self.panel.scroll.verticalScrollBar().isVisible())
 
     def test_a_low_screen_gives_two_columns_instead_of_scrolling(self):
         self.draw("egenskap_yta", INSIDE)

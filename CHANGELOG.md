@@ -2,6 +2,23 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.18] – rullisten hoppar inte i Tilldela bestämmelser
+
+### Rättat
+
+- **Tilldela bestämmelser: rullisten hoppar inte längre**
+  - När fönstret växte, till exempel när man valde en bestämmelse, blinkade en rullist till i högerkanten och fälten blev
+    smalare en kort stund. Ibland blev den kvar fast allt redan syntes.
+  - Nu visas den bara när skärmen är för låg för innehållet.
+  - Med skärmen skalad, till exempel till 150 %, kunde fönstret också skaka en pixel upp och ned. Det gör det inte längre.
+
+### Ändrat
+
+- **Handboken har en ny introfilm**
+  - Den visar en plan från början till slut, med svensk text i bilden.
+  - De fem äldre filmerna är borttagna, eftersom de visade det gamla verktygsfältet och de gamla dialogerna. Nya kommer
+    efter hand.
+
 ## [0.2.17] – byggnadsarean gäller på varje del av kvarteret
 
 ### Ändrat
