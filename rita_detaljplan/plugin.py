@@ -565,10 +565,11 @@ class DetaljplanPlugin:
                            "(eller på pennan) för att redigera en lokal kopia.")
             return
         out = sum(1 for r in loaded if r.outcome is Outcome.CHECKED_OUT)
-        text = f"Laddade {len(loaded)} planer från databasen"
-        text += f", {out} utcheckade" if out else ""
-        text += f" och {len(loaded) - out} skrivskyddade." if len(loaded) > out else "."
-        self._info(text + " Den senast laddade planen är den aktiva.")
+        locked = len(loaded) - out
+        parts = [f"{number} {one if number == 1 else many}" for number, one, many in
+                 ((out, "utcheckad", "utcheckade"), (locked, "skrivskyddad", "skrivskyddade")) if number]
+        self._info(f"Laddade {len(loaded)} {'plan' if len(loaded) == 1 else 'planer'} från databasen: "
+                   f"{' och '.join(parts)}. Den senast laddade planen är den aktiva.")
         for result in loaded:
             if result.outcome is Outcome.LOCKED:
                 self._warn(f"{result.plan_id} är utcheckad av {result.locked_by} och därför skrivskyddad.")
