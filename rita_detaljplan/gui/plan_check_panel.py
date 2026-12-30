@@ -142,7 +142,6 @@ class PlanCheckPanel(QWidget):
                 box.header.layout().itemAt(place).widget().setMinimumHeight(height)
 
         topology.fixed.connect(validation.reload)  # en rättad gräns kan ha varit ett fel också i NGP-kontrollen
-        controller.changed.connect(self._mark_stale)
 
     def set_title_bar(self, dock: QDockWidget) -> None:
         self._title_bar = TitleBar(dock, self.btn_again)
@@ -176,8 +175,9 @@ class PlanCheckPanel(QWidget):
             self._switcher.layout().setContentsMargins(6, 4, 6, 0)
             self._top_row.insertWidget(0, self._switcher)
 
-    def _mark_stale(self) -> None:
-        """Planen har ändrats efter kontrollen, av något annat än panelens egna knappar."""
+    def mark_stale(self) -> None:
+        """Planen har ändrats efter kontrollen, av något annat än panelens egna knappar. Verktygsfältet säger till när skölden
+        blir grå, så att knappen och skölden säger samma sak: att börja redigera eller spara är inte att ändra planen."""
         if self.isVisible() and not (self.validation.busy or self.topology.busy):
             set_stale(self.btn_again, True)
             self.topology.clear_preview()  # ringarna visar var brytpunkterna låg före ändringen
