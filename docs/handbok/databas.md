@@ -3,6 +3,8 @@
 Den här sidan är för dig som ansvarar för databasen. Du gör stegen **en gång**. Därefter behöver planarkitekterna bara
 kunna läsa och skriva. Det gäller från version 0.1.92 av pluginet.
 
+[![Film: Sätt upp en databas för detaljplaner (2 min)](https://ritaplan.xyz/film/detaljplan/databas.jpg)](https://ritaplan.xyz/film/detaljplan/databas.mp4)
+
 ## Det här behövs
 
 - En PostgreSQL-databas med tillägget PostGIS.

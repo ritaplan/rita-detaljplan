@@ -2,12 +2,19 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet]
+## [0.2.22] – Ta bort plan fungerar igen
+
+### Rättat
+
+- **Ta bort plan… i databashanteraren fungerar igen**
+  - Knappen gav ett Pythonfel i stället för frågan om planen ska tas bort, så det gick inte att ta bort planer där.
 
 ### Ändrat
 
 - **Handboken visar verktygens ikoner**
   - Nämns ett verktyg, en knapp eller ett menyval som har en ikon i pluginet står ikonen före namnet.
+- **Ny film i handboken: Sätta upp en databas**
+  - Den visar hur den som ansvarar för databasen ansluter, slår på PostGIS, skapar tabellerna och ger rättigheter.
 
 ## [0.2.21] – rättningar i Tagga planbeskrivning
 

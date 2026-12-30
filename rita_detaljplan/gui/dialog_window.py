@@ -580,8 +580,8 @@ class MessageBox(_Styled, QMessageBox):
 
     RESIZABLE = CLOSABLE = False
 
-    def __init__(self, *args):
-        super().__init__(*args)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self._style_window()
 
     def _dress(self) -> None:
