@@ -1,5 +1,5 @@
-"""Dialogen "Leverans och export": kontrollera planen och välj att leverera den till NGP, spara den som JSON-fil eller
-samla den i ett arkivpaket.
+"""Dialogen "Leverans och export": kontrollera planen och välj att leverera den till NGP, spara den som JSON-fil,
+samla den i ett arkivpaket, spara planområdesgränsen för Lantmäteriet eller spara plankartan som DXF.
 
 Dialogen öppnas alltid, även om inställningarna för leverans till NGP inte är gjorda: då är uppladdning avstängd med en
 förklaring av vad som saknas (och en knapp till inställningarna), medan filalternativet fungerar ändå. Filen kan
@@ -27,7 +27,8 @@ from .plan_switcher import build_plan_switcher
 from .richtext import esc, plain
 from .window_driver import USER_ONLY
 
-UPLOAD, FILE, ARCHIVE = "upload", "file", "archive"
+UPLOAD, FILE, ARCHIVE, BOUNDARY, DXF = "upload", "file", "archive", "boundary", "dxf"
+OK_TEXT = {UPLOAD: "Leverera", FILE: "Spara fil…", ARCHIVE: "Skapa arkivpaket…", BOUNDARY: "Spara fil…", DXF: "Spara fil…"}
 GOOD, WARNING, ERROR = "good", "warning", "error"  # kontrollens resultat
 # tecken och färg för resultatet
 MARKS = {GOOD: ("✔", "good"), WARNING: ("▲", "warning"), ERROR: ("✘", "error")}
@@ -125,7 +126,7 @@ class NgpDialog(DialogWindow):
                  open_validation: Optional[Callable[[], None]] = None, *,
                  controller: Optional[PlanController] = None,
                  request_provider: Optional[Callable[[], NgpRequest]] = None,
-                 offer_archive: bool = False):
+                 offer_archive: bool = False, offer_boundary: bool = False, offer_dxf: bool = False):
         super().__init__(parent)
         self.setWindowTitle("Leverans och export")
         self.setWindowIcon(icon("deliver.svg"))
@@ -136,7 +137,6 @@ class NgpDialog(DialogWindow):
         self._open_settings = open_settings
         self._open_validation = open_validation
         self._request_provider = request_provider
-        self._offer_archive = offer_archive
         self._switcher = build_plan_switcher(controller, self._switch_plan, self) if controller is not None else None
 
         self.check_mark = QLabel()  # ✔ ▲ ✘: resultatet av kontrollen med en blick
@@ -151,6 +151,11 @@ class NgpDialog(DialogWindow):
         self.archive_info = _muted("Samlar planen och dess handlingar (plankartan och planbeskrivningen) i ett arkivpaket "
                                    "med bevarandemetadata för långtidsbevarande, enligt Boverkets specifikation. "
                                    "Inget levereras till NGP.")
+        self.boundary = QRadioButton("Spara planområdesgränsen")
+        self.boundary_info = _muted("Bara gränsen, som Shape eller DXF med namnet DETALJPLANEGRÄNS. Lantmäteriet vill ha den när "
+                                    "planen har fått laga kraft.")
+        self.dxf = QRadioButton("Spara plankartan som DXF")
+        self.dxf_info = _muted("För AutoCAD och andra CAD-program, med plankartans färger, linjer, mönster och beteckningar.")
         self.upload = QRadioButton("Leverera till NGP")
         self.file = QRadioButton("Spara som JSON-fil")
         self.upload_info = QLabel()
@@ -171,10 +176,12 @@ class NgpDialog(DialogWindow):
         self.mark_file.setToolTip("Planen räknas då som levererad med den här filen. Nästa gång du ändrar och levererar den "
                                   "blir den en ny version.\nLämna tomt om filen bara ska granskas.")
 
-        self.group = QButtonGroup(self)  # de tre alternativen ligger i olika kort: koppla ihop dem
+        self.group = QButtonGroup(self)  # alternativen ligger i olika kort: koppla ihop dem
         self.group.addButton(self.upload)
         self.group.addButton(self.file)
         self.group.addButton(self.archive)
+        self.group.addButton(self.boundary)
+        self.group.addButton(self.dxf)
 
         self.upload_card = upload_card = ChoiceCard(self.upload, "deliver.svg")
         upload_card.body.addWidget(self.upload_info)
@@ -190,6 +197,16 @@ class NgpDialog(DialogWindow):
         self.archive_box = ChoiceCard(self.archive, "archive.svg")
         self.archive_box.body.addWidget(self.archive_info)
         self.archive_box.setVisible(offer_archive)
+        self.boundary_card = ChoiceCard(self.boundary, "plan.svg")
+        self.boundary_card.body.addWidget(self.boundary_info)
+        self.boundary_card.setVisible(offer_boundary)
+        self.dxf_card = ChoiceCard(self.dxf, "export_dxf.svg")
+        self.dxf_card.body.addWidget(self.dxf_info)
+        self.dxf_card.setVisible(offer_dxf)
+        # valen som inte är en leverans: användarens val av dem ändras inte när dialogen läses om
+        self._extras = {button: choice for button, choice, offered in (
+            (self.archive, ARCHIVE, offer_archive), (self.boundary, BOUNDARY, offer_boundary), (self.dxf, DXF, offer_dxf))
+            if offered}
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Avbryt")
@@ -217,12 +234,13 @@ class NgpDialog(DialogWindow):
         layout.addWidget(upload_card)
         layout.addWidget(file_card)
         layout.addWidget(self.archive_box)
+        layout.addWidget(self.boundary_card)
+        layout.addWidget(self.dxf_card)
         layout.addStretch(1)  # extra höjd ger luft under korten, inte större kort
         layout.addWidget(self.buttons)
 
-        self.upload.toggled.connect(self._update)
-        self.file.toggled.connect(self._update)
-        self.archive.toggled.connect(self._update)
+        for button in self.group.buttons():
+            button.toggled.connect(self._update)
         self.understand.toggled.connect(self._update)
         self._first = True
         self._forced = False
@@ -270,7 +288,7 @@ class NgpDialog(DialogWindow):
                                  else "Leveransen görs via Lantmäteriets Uppdatering-API och kräver producentbehörighet.")
         self.understand.setVisible(config.is_production)
         if not can_upload:
-            if not self.archive.isChecked():  # användarens val av arkivpaket ändras inte
+            if self.group.checkedButton() not in self._extras:
                 self.file.setChecked(True)
                 self._forced = True  # filen valdes av programmet, inte av användaren
         elif self._first or self._forced:
@@ -280,21 +298,15 @@ class NgpDialog(DialogWindow):
         self._update()
 
     def choice(self) -> str:
-        if self.archive.isChecked() and self._offer_archive:
-            return ARCHIVE
+        chosen = self._extras.get(self.group.checkedButton())
+        if chosen is not None:
+            return chosen
         return UPLOAD if self.upload.isChecked() and self.upload.isEnabled() else FILE
 
     def _update(self, *_) -> None:
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        if self.choice() == UPLOAD:
-            ok.setText("Leverera")
-            ok.setEnabled(not self.config().is_production or self.understand.isChecked())
-        elif self.choice() == ARCHIVE:
-            ok.setText("Skapa arkivpaket…")
-            ok.setEnabled(True)
-        else:
-            ok.setText("Spara fil…")
-            ok.setEnabled(True)
+        ok.setText(OK_TEXT[self.choice()])
+        ok.setEnabled(self.choice() != UPLOAD or not self.config().is_production or self.understand.isChecked())
         self.understand.setEnabled(self.choice() == UPLOAD)
         self.mark_file.setEnabled(self.choice() == FILE)
         ok.setProperty(USER_ONLY, self.choice() == UPLOAD)  # AI-assistenten levererar aldrig

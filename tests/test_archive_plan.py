@@ -246,7 +246,7 @@ class NgpArchiveBoxTests(unittest.TestCase):
         from rita_detaljplan.gui.ngp_dialog import NgpDialog, NgpRequest
         holder = {"config": config or ngp.NgpConfig("ver", ngp.VER_BASE, ngp.VER_TOKEN, "cfg")}
         dialog = NgpDialog(NgpRequest("Kv Väktaren", "Eskilstuna", "0484", 0, 0, False), lambda: holder["config"],
-                           offer_archive=offer_archive)
+                           offer_archive=offer_archive, offer_boundary=True, offer_dxf=True)
         self.addCleanup(dialog.deleteLater)
         return dialog
 
@@ -301,6 +301,18 @@ class NgpArchiveBoxTests(unittest.TestCase):
         dialog.archive.setChecked(True)
         dialog.refresh()
         self.assertEqual(dialog.choice(), ARCHIVE, "användarens val ändras inte av en omläsning")
+
+    def test_the_boundary_and_the_map_are_choices_that_save_a_file_and_stay_chosen(self):
+        from rita_detaljplan.core import ngp_client as ngp
+        from rita_detaljplan.gui.ngp_dialog import BOUNDARY, DXF
+        dialog = self.dialog(config=ngp.NgpConfig("", "", "", ""))
+        ok = dialog.buttons.button(dialog.buttons.StandardButton.Ok)
+        for radio, card, choice in ((dialog.boundary, dialog.boundary_card, BOUNDARY), (dialog.dxf, dialog.dxf_card, DXF)):
+            self.assertFalse(card.isHidden())
+            radio.setChecked(True)
+            dialog.refresh()
+            self.assertEqual((dialog.choice(), ok.text(), ok.isEnabled()), (choice, "Spara fil…", True))
+            self.assertFalse(dialog.mark_file.isEnabled())
 
 
 @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")

@@ -90,7 +90,7 @@ Tips:
 | [Bestämmelser](bestammelser.md) | tilldela-fonster | |
 | [Planens uppgifter](planens-uppgifter.md) | planens-uppgifter | |
 | [Kontrollera planen](kontrollera.md) | kontrollera-planen, topologikontroll | |
-| [Leverera planen](leverera.md) | leverans-och-export, ngp-installningar | |
+| [Leverans och export](leverera.md) | leverans-och-export, ngp-installningar | |
 | [Teckenförklaring och plankarta](teckenforklaring.md) | exempellayout, teckenforklaring-layout | |
 | [Tagga planbeskrivning](tagga-planbeskrivning.md) | tagga-steg-2 | |
 | [Arkivpaket](arkivpaket.md) | arkivpaket-dialog | |

@@ -15,8 +15,8 @@ from qgis.PyQt.QtWidgets import QAction, QMenu
 from .controller import PlanController
 from .core import catalog as cat
 from .core.catalog_store import CatalogError, CatalogService
-from .core import (archive, checkout, example_sheet, example_sheet_layout, export_dxf, importer, legend_layout, mosaic,
-                   progress, storage)
+from .core import (archive, checkout, example_sheet, example_sheet_layout, export_boundary, export_dxf, importer,
+                   legend_layout, mosaic, progress, rules, storage)
 from .core import import_ngp as import_ngp_module
 from .core.recent_plans import RecentPlan, RecentPlans
 from .core.project import (activate_plan_group, collapse_plan_group, create_plan_project, create_postgis_plan_project,
@@ -88,7 +88,8 @@ class DetaljplanPlugin:
         self.toolbar = PlanToolBar(self.iface, self.controller, self._catalog, self.new_plan, self.open_plan,
                                    self.open_plan_info, self.iface.mainWindow(), on_settings=self.open_settings,
                                    on_archive=self.open_archive, on_import=self.import_geometry,
-                                   on_database=self.open_database_manager)
+                                   on_database=self.open_database_manager,
+                                   on_boundary=self.export_boundary, on_dxf=self.export_dxf)
         self.toolbar.commands = {"oppna_plan": self.open_plan_file, "importera_leverans": self.import_plan,
                                  "arkivpaket": self.open_archive, "kontrollera_arkivpaket": self.verify_archive,
                                  "planmosaik": self.open_mosaic, "ngp_installningar": self.open_settings,
@@ -257,11 +258,8 @@ class DetaljplanPlugin:
             self._warn("Rita planområdet först. Exporten gäller en plan.")
             return None
         data = self.controller.sheet_data()
-        name = (data["plan"].get("namn") or "detaljplan").strip()
-        suggested = ("".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_") or "detaljplan") + ".dxf"
-        home = QgsProject.instance().homePath()
         chosen, _filter = QFileDialog.getSaveFileName(self.iface.mainWindow(), "Exportera plankartan till DXF",
-                                                      str(Path(home) / suggested) if home else suggested, "DXF (*.dxf)")
+                                                      self._suggested_file(data["plan"], ".dxf"), "DXF (*.dxf)")
         if not chosen:
             return None
         path = Path(chosen)
@@ -274,6 +272,46 @@ class DetaljplanPlugin:
             return None
         self._info(f"Sparade plankartan som {path.name}, i {data['crs'].description()} (meter). Linjer, mönster och texter har "
                    f"rätt storlek i skala 1:{data['scale']:.0f}.")
+        return path
+
+    @staticmethod
+    def _suggested_file(plan: dict, suffix: str) -> str:
+        """Förslag på fil i projektets mapp, efter planens namn."""
+        name = (plan.get("namn") or "detaljplan").strip()
+        safe = ("".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_") or "detaljplan") + suffix
+        home = QgsProject.instance().homePath()
+        return str(Path(home) / safe) if home else safe
+
+    def export_boundary(self):
+        """Sparar planområdesgränsen som en egen fil (Shape eller DXF) till Lantmäteriet, se ``core.export_boundary``. Returnerar
+        sökvägen, eller None om inget sparades."""
+        if self.controller is None or self.controller.plan_feature() is None:
+            self._warn("Rita planområdet först. Exporten gäller en plan.")
+            return None
+        plan, layer = self.controller.plan_values(), self.controller.layer("detaljplan")
+        chosen, kind = QFileDialog.getSaveFileName(self.iface.mainWindow(), "Spara planområdesgränsen",
+                                                   self._suggested_file(plan, f"_{export_boundary.NAME}{export_boundary.SHAPE}"),
+                                                   "Shape (*.shp);;DXF (*.dxf)")
+        if not chosen:
+            return None
+        path = Path(chosen)
+        if path.suffix.lower() not in (export_boundary.SHAPE, export_boundary.DXF):
+            path = path.with_name(path.name + (export_boundary.DXF if kind.startswith("DXF") else export_boundary.SHAPE))
+            if path.exists():  # filrutan frågade om ett annat namn
+                self._warn(f"{path.name} finns redan. Välj ett annat namn.")
+                return None
+        try:
+            files = export_boundary.export(rules.plan_geometry(layer), layer.crs(), path, plan.get("namn") or "",
+                                           plan.get("beteckning") or "")
+        except export_boundary.BoundaryError as exc:
+            self._error(f"Kunde inte spara planområdesgränsen. {exc}")
+            return None
+        text = f"Sparade planområdesgränsen som {path.name}, i {layer.crs().description()}."
+        if len(files) > 1:
+            text += f" Skicka med alla filer som hör till: {', '.join(file.suffix for file in files)}."
+        else:
+            text += " Koordinatsystemet står inte i en DXF, så skriv det i mejlet."
+        self._info(text)
         return path
 
     def open_archive(self, parent=None):

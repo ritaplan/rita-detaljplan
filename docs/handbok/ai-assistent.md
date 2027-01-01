@@ -175,4 +175,4 @@ databasen. Tänk på det om något av det är personuppgifter. Apparna når plan
 
 ## Nästa steg
 
-Fortsätt med [Leverera planen](leverera.md).
+Fortsätt med [Leverans och export](leverera.md).

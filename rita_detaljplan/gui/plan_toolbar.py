@@ -43,7 +43,7 @@ from .check_shield import CheckShield
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
 from .icons import icon
-from .ngp_dialog import ARCHIVE, FILE, NgpDialog, NgpRequest
+from .ngp_dialog import ARCHIVE, BOUNDARY, DXF, FILE, NgpDialog, NgpRequest
 from .label_tool import LabelTool
 from .notices import push
 from .plan_check_panel import PlanCheckPanel
@@ -151,7 +151,9 @@ class PlanToolBar(QToolBar):
                  on_settings: Optional[Callable[[], None]] = None,
                  on_archive: Optional[Callable[..., object]] = None,
                  on_import: Optional[Callable[[], None]] = None,
-                 on_database: Optional[Callable[[], None]] = None):
+                 on_database: Optional[Callable[[], None]] = None,
+                 on_boundary: Optional[Callable[[], object]] = None,
+                 on_dxf: Optional[Callable[[], object]] = None):
         super().__init__("Rita Detaljplan", parent)
         self.setObjectName("DetaljplanToolBar")
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
@@ -161,6 +163,7 @@ class PlanToolBar(QToolBar):
         self.iface = iface
         self._on_settings = on_settings
         self._on_archive = on_archive
+        self._on_boundary, self._on_dxf = on_boundary, on_dxf
         self.controller = controller
         self.catalog_provider = catalog_provider
         self.status_text = ""
@@ -1084,11 +1087,12 @@ class PlanToolBar(QToolBar):
                           kommun.kod if kommun else "", errors, warnings, resuming, version)
 
     def _ask_ngp(self, request: NgpRequest):
-        """Frågar om planen ska levereras till NGP, sparas som fil eller samlas i ett arkivpaket. Returnerar UPLOAD,
-        FILE, ARCHIVE eller None."""
+        """Frågar om planen ska levereras till NGP, sparas som fil, samlas i ett arkivpaket eller exporteras (gränsen
+        eller plankartan). Returnerar UPLOAD, FILE, ARCHIVE, BOUNDARY, DXF eller None."""
         dialog = NgpDialog(request, settings.ngp_config, self._on_settings, self.iface.mainWindow(), self.validate,
                            controller=self.controller, request_provider=self._build_ngp_request,
-                           offer_archive=self._on_archive is not None)
+                           offer_archive=self._on_archive is not None,
+                           offer_boundary=self._on_boundary is not None, offer_dxf=self._on_dxf is not None)
         accepted = dialog.exec()
         self._mark_file = dialog.mark_file.isChecked()
         return dialog.choice() if accepted else None
@@ -1167,13 +1171,16 @@ class PlanToolBar(QToolBar):
         Dialogen öppnas alltid, även om inställningarna för leverans inte är gjorda (då går filalternativet ändå).
         Man kan byta aktiv plan inne i dialogen (se ``NgpDialog``): allt nedan läses om efter att dialogen stängts,
         så att leveransen gäller den plan som råkar vara aktiv då – inte nödvändigtvis den som var aktiv när
-        dialogen öppnades. Det tredje alternativet, *Skapa arkivpaket*, öppnar dialogen för arkivpaketet (``on_archive``). Returnerar True om en
-        leverans, en fil eller ett arkivpaket skapades/startades."""
+        dialogen öppnades. Det tredje alternativet, *Skapa arkivpaket*, öppnar dialogen för arkivpaketet (``on_archive``). De två
+        sista sparar planområdesgränsen (``on_boundary``) eller plankartan som DXF (``on_dxf``). Returnerar True om en leverans, en fil eller ett arkivpaket skapades/startades."""
         choice = self._ask_ngp(self._build_ngp_request())
         if choice is None:
             return False
         if choice == ARCHIVE:
             return self._on_archive is not None and self._on_archive(self.iface.mainWindow()) is not None
+        if choice in (BOUNDARY, DXF):
+            save = self._on_boundary if choice == BOUNDARY else self._on_dxf
+            return save is not None and save() is not None
         values = self.controller.plan_values()
         kommun = kommuner.by_name(values.get("kommun"))
         found = self.run_check()

@@ -6,6 +6,12 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Nytt
 
+- **Planområdesgränsen till Lantmäteriet**
+  - Dialogen *Leverans och export* har fått valet **Spara planområdesgränsen**. Det sparar bara gränsen, som Shape eller DXF, med namnet
+    DETALJPLANEGRÄNS som Lantmäteriet vill ha när planen har fått laga kraft.
+  - Filerna är inte provade hos Lantmäteriet.
+- **Plankartan som DXF i samma dialog**
+  - Exporten till DXF finns nu också i *Leverans och export*. Den är kvar i menyn.
 - **Ytor av slutna gränser när en ritning importeras**
   - *Importera geometrier* har fått rutan **Gör ytor av slutna gränser**. En sluten linje, eller linjer som möts, blir en yta i
     *Hjälpytor*, som du sedan kan ge en bestämmelse. Förut blev de hjälplinjer, och ytan fick ritas om.
@@ -14,6 +20,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 ### Rättat
 
 - Handboken säger nu vilka DWG-filer som går att importera, och rekommenderar DXF.
+- Handbokens kapitel *Leverera planen* heter nu *Leverans och export*.
 
 ## [0.3.4] – exportera plankartan till DXF
 

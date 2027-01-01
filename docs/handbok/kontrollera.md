@@ -167,5 +167,5 @@ Topologikontrollen hittar fel i efterhand. Tre saker förhindras dessutom medan 
 
 ## Nästa steg
 
-Fortsätt med [Leverera planen](leverera.md). Vill du ha hjälp med planen av Claude eller ChatGPT läser du
+Fortsätt med [Leverans och export](leverera.md). Vill du ha hjälp med planen av Claude eller ChatGPT läser du
 först [AI-assistenten](ai-assistent.md).

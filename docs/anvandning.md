@@ -16,7 +16,7 @@ Handboken går igenom arbetet steg för steg, i den ordning du normalt gör det.
 4. [Planens uppgifter](handbok/planens-uppgifter.md) – namn, syfte, genomförandetid, motiv, beslut och handlingar
 5. [Kontrollera planen](handbok/kontrollera.md) – NGP-kontrollen och topologikontrollen i samma panel, och sköldens färg
 6. [AI-assistenten](handbok/ai-assistent.md) – låt Claude eller ChatGPT rita i planen
-7. [Leverera planen](handbok/leverera.md) – leverera till NGP, spara som JSON och importera en leverans
+7. [Leverans och export](handbok/leverera.md) – leverera till NGP, spara som JSON, planområdesgränsen till Lantmäteriet, DXF och import av en leverans
 8. [Teckenförklaring och plankarta](handbok/teckenforklaring.md) – teckenförklaringen och en exempellayout för plankartan
 9. [Tagga planbeskrivning](handbok/tagga-planbeskrivning.md) – tagga planbeskrivningen enligt BFS 2020:8
 10. [Arkivpaket](handbok/arkivpaket.md) – förbered planen för långtidsbevarande

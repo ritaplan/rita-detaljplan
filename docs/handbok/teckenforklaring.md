@@ -73,7 +73,8 @@ då grundkartan. Vill du att grundkartan ska synas genom planens färger, lägg 
 
 Behöver någon plankartan i ett CAD-program kan du spara den som DXF:
 
-1. Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/export_dxf.svg" width="18" alt="">&nbsp;Exportera plankartan till DXF…** i menyn.
+1. Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/export_dxf.svg" width="18" alt="">&nbsp;Exportera plankartan till DXF…** i menyn, eller **Spara plankartan som DXF** i dialogen
+   <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;*Leverans och export*.
 2. Välj var filen ska sparas.
 
 Kartan får samma utseende som i QGIS, i meter och i planens koordinatsystem. Koordinatsystemet står inte i filen, så tala om
