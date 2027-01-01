@@ -45,7 +45,8 @@ def number(value: float) -> str:
 
 def layer_name(text: str) -> str:
     """Ett giltigt lagernamn: några tecken är förbjudna i DXF."""
-    return re.sub(r"\s+", " ", re.sub(r'[<>/\\":;?*|=,`\x00-\x1f]', "-", text)).strip()[:200] or "0"
+    allowed = "".join("-" if c < " " or c in '<>/\\":;?*|=,`' else c for c in text)
+    return re.sub(r"\s+", " ", allowed).strip()[:200] or "0"
 
 
 def lineweight(mm: float) -> int:
@@ -58,7 +59,8 @@ def mtext(text: str) -> str:
     alla typsnitt."""
     escaped = text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
     escaped = re.sub("[₀-₉]+", lambda m: "{\\H0.7x;\\S^ " + m[0].translate(SUBSCRIPTS) + ";}", escaped)
-    return re.sub("[\x00-\x08\x0b-\x1f]", "", escaped.replace("\r\n", "\n")).replace("\n", "\\P").replace("\t", " ")
+    escaped = escaped.replace("\n", "\\P").replace("\t", " ")
+    return "".join(c for c in escaped if c >= " ")  # styrtecken får inte finnas i filen
 
 
 def _aci(colour: Colour) -> int:

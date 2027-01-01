@@ -83,6 +83,7 @@ class DrawingTests(unittest.TestCase):
     def test_digits_in_a_designation_are_lowered_and_special_characters_are_escaped(self):
         self.assertEqual(dxf.mtext("e₁₂"), "e{\\H0.7x;\\S^ 12;}")
         self.assertEqual(dxf.mtext("a{b}\\\nc"), "a\\{b\\}\\\\\\Pc")
+        self.assertEqual(dxf.mtext("a\r\n\tb\x00"), "a\\P b")
 
     def test_black_follows_the_background_and_other_colours_are_exact(self):
         layers = {first(o, "2"): o for o in objects(self.sample().content(), "TABLES") if o[0] == "LAYER"}
