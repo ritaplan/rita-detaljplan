@@ -77,8 +77,14 @@ Medan en plan är utcheckad kan ingen annan ändra den, och de ser vem som har d
 ## Löpande
 
 - **Säkerhetskopiera** databasen som ni gör med andra viktiga data.
-- **Efter en ny version av pluginet** som ändrar tabellerna får användarna ett meddelande om det. Öppna då en plan en
-  gång med administratörskontot.
+- **Efter en ny version av pluginet** som ändrar tabellerna får användarna ett meddelande om det. Gör då så här:
+  1. Säkerhetskopiera databasen.
+  2. Uppdatera pluginet och öppna en plan en gång med administratörskontot. Alla planer i schemat uppgraderas. Planer som är
+     utcheckade kan checkas in efteråt som vanligt.
+  3. Se till att alla som delar databasen uppdaterar pluginet innan de fortsätter.
+
+> Version 0.3.2 och äldre varnar inte om databasen är nyare när man öppnar ett sparat projekt direkt i QGIS. Checkar någon ut och in
+> en plan så försvinner det den nyare versionen har lagt till, till exempel vilket beslut en bestämmelse hör till.
 
 ## Om något går fel
 
@@ -88,6 +94,8 @@ Medan en plan är utcheckad kan ingen annan ändra den, och de ser vem som har d
 | *Du har inte rätt att skapa tabeller i schemat* | Schemat saknar tabellerna | Steg 3 |
 | *Schemat … saknar något som pluginet behöver* | En tabell eller liknande saknas, och bara ägaren får lägga till den | Skapa en plan med administratörskontot |
 | *… behöver uppgraderas, men det gick inte* | Tabellerna är från en äldre version | Öppna en plan med administratörskontot |
+| *Någon annan använder tabellerna just nu* | Ett annat program läser tabellerna, till exempel pgAdmin | Försök igen om en stund, eller stäng det andra programmet |
+| *… har ändrats med en nyare version* | Databasen är uppgraderad men inte ditt plugin | Uppdatera pluginet |
 | *permission denied for table …* | En tabell saknar rättigheter för gruppen | Kör `GRANT`-raderna i steg 4 igen |
 
 ## Rättigheter i detalj

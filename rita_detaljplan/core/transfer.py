@@ -134,7 +134,7 @@ def export_plan(plan: PostgisStorage, path: Path) -> Path:
         raise TransferError(f"{path.name} finns redan.")
     message, cancelled = "", False
     try:
-        plan.upgrade()
+        plan.require_current()
         checkout.copy_to_geopackage(plan, path)
     except (checkout.CheckoutError, PostgisError) as exc:
         message = str(exc)

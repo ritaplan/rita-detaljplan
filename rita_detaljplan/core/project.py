@@ -257,6 +257,8 @@ def load_plan(source, project: QgsProject) -> dict[str, QgsVectorLayer]:
     if plan_storage.upgrade():  # äldre schema: lägg till det som saknas
         meta = plan_storage.read_meta()
     version = meta.get("schema_version")
+    if storage_module.is_newer(version):
+        raise ValueError(storage_module.newer_message(plan_storage.describe()))
     if version != str(model.SCHEMA_VERSION):
         raise ValueError(f"{plan_storage.describe()} är skapad med en äldre version av pluginet (schema {version}, "
                          f"nu krävs {model.SCHEMA_VERSION}). Skapa en ny plan med Rita Detaljplan → Ny detaljplan.")
