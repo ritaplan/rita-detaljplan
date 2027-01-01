@@ -789,7 +789,7 @@
    </dd_properties>
   </text-style>
  </LayoutItem>
- <LayoutItem background="false" blendMode="0" excludeFromExports="0" frame="false" frameJoinStyle="miter" groupUuid="" halign="1" htmlState="0" id="Upplysningar" itemRotation="0" labelText="Planen är upprättad enligt plan- och bygglagen (PBL 2010:900) och innehåller plankarta, planbeskrivning och fastighetsförteckning.&#xa;&#xa;Grundkartan är upprättad i koordinatsystem [% @project_crs_description %] och i höjdsystem RH2000.&#xa;&#xa;" marginX="0" marginY="0" opacity="1" outlineWidthM="0.3,mm" position="182.212,334.727,mm" positionLock="true" positionOnPage="182.212,334.727,mm" referencePoint="0" size="100.903,15.2825,mm" templateUuid="{1b64a57d-f901-473e-a749-0a025924d3e5}" type="65641" uuid="{1b64a57d-f901-473e-a749-0a025924d3e5}" valign="32" visibility="1" zValue="47">
+ <LayoutItem background="false" blendMode="0" excludeFromExports="0" frame="false" frameJoinStyle="miter" groupUuid="" halign="1" htmlState="0" id="Upplysningar" itemRotation="0" labelText="Planen är upprättad enligt plan- och bygglagen (PBL 2010:900) och innehåller plankarta, planbeskrivning och fastighetsförteckning.&#xa;&#xa;Grundkartan är upprättad i koordinatsystem [% item_variables('Kartvy')['map_crs_description'] %] och i höjdsystem RH2000.&#xa;&#xa;" marginX="0" marginY="0" opacity="1" outlineWidthM="0.3,mm" position="182.212,334.727,mm" positionLock="true" positionOnPage="182.212,334.727,mm" referencePoint="0" size="100.903,15.2825,mm" templateUuid="{1b64a57d-f901-473e-a749-0a025924d3e5}" type="65641" uuid="{1b64a57d-f901-473e-a749-0a025924d3e5}" valign="32" visibility="1" zValue="47">
   <FrameColor alpha="255" blue="0" green="0" red="0"/>
   <BackgroundColor alpha="255" blue="255" green="255" red="255"/>
   <LayoutObject>
@@ -2284,17 +2284,6 @@
      </layer>
     </symbol>
    </markerStyle>
-   <spatialrefsys nativeFormat="Wkt">
-    <wkt>PROJCRS["SWEREF99 TM",BASEGEOGCRS["SWEREF99",DATUM["SWEREF99",ELLIPSOID["GRS 1980",6378137,298.257222101,LENGTHUNIT["metre",1]]],PRIMEM["Greenwich",0,ANGLEUNIT["degree",0.0174532925199433]],ID["EPSG",4619]],CONVERSION["SWEREF99 TM",METHOD["Transverse Mercator",ID["EPSG",9807]],PARAMETER["Latitude of natural origin",0,ANGLEUNIT["degree",0.0174532925199433],ID["EPSG",8801]],PARAMETER["Longitude of natural origin",15,ANGLEUNIT["degree",0.0174532925199433],ID["EPSG",8802]],PARAMETER["Scale factor at natural origin",0.9996,SCALEUNIT["unity",1],ID["EPSG",8805]],PARAMETER["False easting",500000,LENGTHUNIT["metre",1],ID["EPSG",8806]],PARAMETER["False northing",0,LENGTHUNIT["metre",1],ID["EPSG",8807]]],CS[Cartesian,2],AXIS["northing (N)",north,ORDER[1],LENGTHUNIT["metre",1]],AXIS["easting (E)",east,ORDER[2],LENGTHUNIT["metre",1]],USAGE[SCOPE["Topographic mapping (medium and small scale)."],AREA["Sweden - onshore and offshore."],BBOX[54.96,10.03,69.07,24.17]],ID["EPSG",3006]]</wkt>
-    <proj4>+proj=utm +zone=33 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs</proj4>
-    <srsid>971</srsid>
-    <srid>3006</srid>
-    <authid>EPSG:3006</authid>
-    <description>SWEREF99 TM</description>
-    <projectionacronym>utm</projectionacronym>
-    <ellipsoidacronym>EPSG:7019</ellipsoidacronym>
-    <geographicflag>false</geographicflag>
-   </spatialrefsys>
    <text-style allowHtml="0" blendMode="0" capitalization="0" fontFamily="MS Shell Dlg 2" fontItalic="0" fontKerning="1" fontLetterSpacing="0" fontSize="7.0707070707070709" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="Point" fontStrikeout="0" fontUnderline="0" fontWeight="50" fontWordSpacing="0" forcedBold="0" forcedItalic="0" multilineHeight="1" multilineHeightUnit="Percentage" namedStyle="" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="0,0,0,255,rgb:0,0,0,1" textOpacity="1" textOrientation="horizontal">
     <families/>
     <text-buffer bufferBlendMode="0" bufferColor="255,255,255,255,rgb:1,1,1,1" bufferDraw="0" bufferJoinStyle="128" bufferNoFill="1" bufferOpacity="1" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferSizeUnits="MM"/>

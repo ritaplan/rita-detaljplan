@@ -12,7 +12,8 @@ titelruta.
 2. Välj **pappersformat**: A1, A2, A3 eller A4, liggande eller stående. A2 liggande är förvalt om planen ryms där i
    referensskalan, annars A1 liggande.
 3. En ny layout skapas och öppnas med
-   - **kartan** i planens referensskala och med planområdet i mitten, med koordinatkryss i kanten,
+   - **kartan** i planens referensskala och med planområdet i mitten, med koordinatkryss i planens
+     koordinatsystem,
    - **teckenförklaringen** till höger om kartan (liggande) eller under den (stående),
    - **norrpil**, **skala** (till exempel *1:1 000 (A2)*) och **skalstock**,
    - **grundkartans beteckningar** och **upplysningar** (plan- och bygglagen, koordinat- och höjdsystem),

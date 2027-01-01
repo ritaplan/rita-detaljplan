@@ -734,7 +734,7 @@ class PlanController(QObject):
 
     def sheet_data(self) -> dict:
         """Det exempellayouten för plankartan behöver (se ``core.example_sheet_layout.create``): planens uppgifter,
-        beslutet, bestämmelserna, planområdets utbredning och skalan (planens referensskala)."""
+        beslutet, bestämmelserna, planområdets utbredning och koordinatsystem och skalan (planens referensskala)."""
         rows, decision = self.legend_data()
         plan = rules.plan_geometry(self.layer(PLAN_LAYER))
         if plan is None or plan.isEmpty():
@@ -744,7 +744,8 @@ class PlanController(QObject):
         renderer = use_layer.renderer() if use_layer is not None else None
         scale = (renderer.referenceScale() if renderer is not None else 0) or settings.reference_scale()
         return {"plan": self.plan_values(), "decision": decision, "rows": rows,
-                "bounds": (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()), "scale": float(scale)}
+                "bounds": (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()), "scale": float(scale),
+                "crs": self.layer(PLAN_LAYER).crs()}
 
     # -- topologikontroll ----------------------------------------------------------------------
     def topology_changes(self, tolerance: float = topology.DEFAULT_TOLERANCE) -> list[topology.Change]:
