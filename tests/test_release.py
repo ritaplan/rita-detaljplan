@@ -1,6 +1,9 @@
 """Förutsättningar för att publicera pluginet: metadata, dokumentationens länkar och zip-paketet (utan QGIS)."""
 import datetime
+import importlib.util
+import itertools
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -13,6 +16,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import build_plugins_xml  # noqa: E402
 import build_zip  # noqa: E402
+import release_assets  # noqa: E402
+
+HAVE_QGIS = importlib.util.find_spec("qgis") is not None
 
 REPO_URL = "https://github.com/ritaplan/rita-detaljplan"
 MARKDOWN = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "NOTICE.md",
@@ -36,7 +42,7 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(self.meta["tracker"], REPO_URL + "/issues")
 
     def test_the_version_is_semantic_and_has_a_changelog_entry(self):
-        self.assertRegex(self.meta["version"], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(self.meta["version"], r"^\d+\.\d+\.\d+(-rc[1-9]\d*)?$")
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertIn(f"## [{self.meta['version']}]", changelog)
 
@@ -204,6 +210,49 @@ class PluginsXmlTests(unittest.TestCase):
                 (ROOT / "rita_detaljplan" / "metadata.txt").read_text(encoding="utf-8"), encoding="utf-8")
             path = build_plugins_xml.build(root, datetime.date(2026, 10, 2))
             self.assertEqual(ET.parse(path).getroot().find("pyqgis_plugin").findtext("update_date"), "2026-10-02")
+
+
+class ReleaseCandidateTests(unittest.TestCase):
+    """Ett nummer som 1.0.0-rc1 ska klara hela releasegången, och QGIS ska sortera det före 1.0.0."""
+
+    def test_a_release_candidate_goes_through_the_whole_release(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root, released = Path(folder) / "kalla", Path(folder) / "release"
+            shutil.copytree(ROOT / "rita_detaljplan", root / "rita_detaljplan", ignore=shutil.ignore_patterns("__pycache__"))
+            metadata = root / "rita_detaljplan" / "metadata.txt"
+            metadata.write_text(re.sub(r"(?m)^version=.*$", "version=1.0.0-rc1", metadata.read_text(encoding="utf-8")),
+                                encoding="utf-8")
+            package = build_zip.build(root, released)
+            self.assertEqual(package.name, "rita_detaljplan-1.0.0-rc1.zip")
+            plugin = ET.parse(build_plugins_xml.build(root)).getroot().find("pyqgis_plugin")
+            self.assertEqual(plugin.findtext("version"), "1.0.0-rc1")
+            self.assertEqual(plugin.findtext("file_name").partition(".")[0], "rita_detaljplan")
+            self.assertEqual(plugin.findtext("download_url"),
+                             f"{REPO_URL}/releases/download/v1.0.0-rc1/rita_detaljplan-1.0.0-rc1.zip")
+            self.assertEqual([path.name for path in release_assets.make(root, package, Path(folder) / "ut")],
+                             ["rita_detaljplan-1.0.0-rc1.zip.sha256", "rita_detaljplan-1.0.0-rc1.sbom.cdx.json"])
+
+    def test_only_plain_versions_and_release_candidates_are_accepted(self):
+        for good in ("0.3.2", "1.0.0", "1.0.0-rc1", "1.0.0-rc12"):
+            self.assertTrue(build_zip.VERSION.fullmatch(good), good)
+        for bad in ("1.0", "1.0.0rc1", "1.0.0-rc", "1.0.0-rc0", "1.0.0-RC1", "1.0.0-beta1", "v1.0.0"):
+            self.assertFalse(build_zip.VERSION.fullmatch(bad), bad)
+
+    def test_the_release_workflow_accepts_the_same_tags(self):
+        workflow = (ROOT / ".github/workflows/release-assets.yml").read_text(encoding="utf-8")
+        pattern = re.search(r'"\$TAG" =~ (\S+) \]\]', workflow).group(1)
+        for tag, accepted in (("v0.3.2", True), ("v1.0.0-rc1", True), ("v1.0.0-rc12", True), ("v1.0.0", True),
+                              ("1.0.0", False), ("v1.0.0-rc", False), ("v1.0.0-rc1;ls", False)):
+            self.assertEqual(bool(re.search(pattern, tag)), accepted, tag)
+
+    @unittest.skipUnless(HAVE_QGIS, "kräver QGIS")
+    def test_qgis_sorts_release_candidates_before_the_final_version(self):
+        from pyplugin_installer.version_compare import compareVersions  # 0 = lika, 1 = den första är nyast, 2 = den andra
+
+        ordered = ["0.3.2", "0.3.10", "1.0.0-rc1", "1.0.0-rc2", "1.0.0-rc10", "1.0.0", "1.0.1"]
+        for older, newer in itertools.combinations(ordered, 2):
+            self.assertEqual(compareVersions(older, newer), 2, f"{older} ska vara äldre än {newer}")
+            self.assertEqual(compareVersions(newer, older), 1, f"{newer} ska vara nyare än {older}")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ name: Bygg och materiallista
 
 # Kontrollerar det som går att kontrollera utan QGIS: att koden går att kompilera, att zip-filen byggs likadant två
 # gånger (reproducerbart bygge), att koden inte har fått nya beroenden och att materiallistan (SBOM) kan skapas.
-# Testsviten (tests/) kräver QGIS 4 och körs lokalt enligt CONTRIBUTING.md.
+# Testsviten (tests/) kräver QGIS 4 och körs i tester.yml.
 on:
   push:
     branches: [main]

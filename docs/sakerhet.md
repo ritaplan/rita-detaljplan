@@ -187,7 +187,7 @@ Testerna kräver bara QGIS och Pythons `unittest`.
 - Det finns automatiska kontroller på GitHub (`.github/workflows/`): CodeQL (statisk kodanalys, vid varje ändring och en
   gång i veckan), ruff (kodkontroll), en kontroll att zip-filen blir identisk vid två byggen och att koden inte fått nya
   beroenden, samt OpenSSF Scorecard. Dependabot håller de fastlåsta versionerna av dessa verktyg uppdaterade. Testsviten
-  (`tests/`) kräver QGIS 4 och körs inte på GitHub utan lokalt före varje release.
+  (`tests/`) körs i QGIS på Linux vid varje ändring (`tester.yml`). Windows provas lokalt före en release.
 - Pluginkällan (`plugins.xml`) läses från `main` på GitHub. Den som kan skriva till repot kan alltså få kod installerad hos
   alla som uppdaterar via pluginkällan. Skyddet är kontot på GitHub. Läget 2026-11-25 (kontrollerat via GitHubs API): en regel för `main` stoppar radering och tvångspush, GitHubs
   hemlighetsskanning och Dependabot-varningar är på, privat rapportering av sårbarheter är på och organisationen kräver
