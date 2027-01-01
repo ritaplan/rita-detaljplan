@@ -11,6 +11,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
     genomförandetid.
   - Bestämmelser som du sedan lägger till eller ändrar hör till ändringen. Med *Bestämmelser…* ser du vilket beslut varje bestämmelse hör till,
     och kan ändra det.
+  - Ändrar du en ytas form hör dess bestämmelser också till ändringen. *Borttaget och ändrat…* visar vad ändringen har tagit bort och ändrat, med
+    texten som den var, så att du kan kopiera den till planbeskrivningen.
   - *Kontrollera planen* säger till om en bestämmelse inte hör till något beslut.
 
 ### Rättat
@@ -27,7 +29,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Ändrat
 
-- **Planer får schema 13**
+- **Planer får schema 14**
   - Ett delat PostGIS-schema uppgraderas av den första med rätt att ändra tabellerna som öppnar en plan där. Äldre versioner av pluginet kan sedan
     inte öppna planerna, så alla som delar databasen behöver uppdatera.
 

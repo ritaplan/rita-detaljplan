@@ -160,7 +160,7 @@ class NameTests(unittest.TestCase):
         self.assertEqual(storage.quote('a"b'), '"a""b"')
         self.assertEqual(storage.literal("it's"), "'it''s'")
 
-# det som schema 13 lägger till (sist i uppgraderingen, före versionen)
+# det som schema 13 och 14 lägger till (sist i uppgraderingen, före versionen)
 DECISION_LINKS = storage.postgis_upgrade("dp_test", 12, 3006)[:-1] if HAVE_QGIS else []
 
 
@@ -243,7 +243,7 @@ class SqlTests(unittest.TestCase):
         self.assertEqual(len([s for s in sql if "hjalp" not in s and "egenskap_punkt" not in s and "hojd" not in s
                               and "label_rot" not in s and s not in DECISION_LINKS]), 6,
                          "utom hjälplagren (schema 9), egenskapspunkterna (schema 10), höjdkolumnerna (schema 11) "
-                         "textvinkeln (schema 12) och kopplingen till beslut (schema 13)")
+                         "textvinkeln (schema 12) och besluten (schema 13 och 14)")
         self.assertEqual(text.count('"label_rot"'), 3, "textvinkeln på de tre äldre ytlagren (punkterna har den redan)")
 
     def test_upgrade_from_schema_6_only_adds_the_schema_7_columns(self):
@@ -251,15 +251,15 @@ class SqlTests(unittest.TestCase):
         self.assertEqual(len([s for s in sql if "hjalp" not in s and "egenskap_punkt" not in s and "hojd" not in s
                               and "label_rot" not in s and s not in DECISION_LINKS]), 5,
                          "utom hjälplagren (schema 9), egenskapspunkterna (schema 10), höjdkolumnerna (schema 11) "
-                         "textvinkeln (schema 12) och kopplingen till beslut (schema 13)")
+                         "textvinkeln (schema 12) och besluten (schema 13 och 14)")
         self.assertNotIn('"ordning"', " ".join(sql))
         self.assertIn(f'"dp_schema" SET "value" = \'{model.SCHEMA_VERSION}\'', sql[-1])
 
     def test_upgrade_from_schema_9_only_creates_the_property_points_and_adds_the_height_columns(self):
         sql = storage.postgis_upgrade("dp_test", 9, 3006)
         self.assertIn('CREATE TABLE IF NOT EXISTS "dp_test"."egenskap_punkt"', sql[0])
-        self.assertEqual(len([s for s in sql if "ALTER TABLE" in s]), 2 + 4 + 3,
-                         "höjdkolumnerna (schema 11), textvinkeln (12) och kopplingen till beslut (13)")
+        self.assertEqual(len([s for s in sql if "ALTER TABLE" in s]), 2 + 4 + 4,
+                         "höjdkolumnerna (schema 11), textvinkeln (12) och besluten (13 och 14)")
         self.assertTrue(all("egenskap_punkt" in s or "hojd" in s or "label_rot" in s or s in DECISION_LINKS
                             for s in sql[:-1]))
         self.assertIn(f'"dp_schema" SET "value" = \'{model.SCHEMA_VERSION}\'', sql[-1])

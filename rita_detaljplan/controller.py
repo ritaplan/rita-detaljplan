@@ -639,6 +639,10 @@ class PlanController(QObject):
         self._modify(write)
         self._changed()
 
+    def amendment_notes(self, number: int) -> list[dict]:
+        """Det ändringen har tagit bort och ändrat, se ``core.decisions.notes``."""
+        return decisions_module.notes(self.project, number)
+
     def supports_amendments(self) -> bool:
         """Om planens tabeller kan ha flera beslut (se ``core.decisions.supported``)."""
         return decisions_module.supported(self.project)
@@ -1601,6 +1605,13 @@ class PlanController(QObject):
                     continue
         if self._split_parts:  # en yta har just delats: ``_split_below`` delar det som ligger på den, och säger till
             layers = []
+        for layer, fids in layers:  # det användaren själv format om hör till ändringen som pågår (inte det som klipps efteråt)
+            for fid in fids:
+                try:
+                    if layer is not None and layer.isValid() and layer.getFeature(fid).isValid():
+                        self._modify(lambda layer=layer, fid=fid: assignments.area_reshaped(self.project, table_of(layer), fid))
+                except (RuntimeError, KeyError):
+                    continue
         for layer, fids in layers:  # när alla ytor har sin nya form: egenskaperna delas där användningsgränserna nu går
             try:
                 if layer is not None and layer.isValid():

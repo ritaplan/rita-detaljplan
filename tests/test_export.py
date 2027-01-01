@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from plan_case import HAVE_QGIS, INSIDE, LINE_INSIDE, PLAN, filled, pick  # noqa: E402
+from plan_case import HAVE_QGIS, INSIDE, LINE_INSIDE, PLAN, filled, pick, pump  # noqa: E402
 
 if HAVE_QGIS:
     from qgis.core import QgsGeometry, QgsProject
@@ -636,6 +636,141 @@ class AmendmentTests(ExportCase):
         self.assertEqual(dialog.list.topLevelItem(0).text(2), "Andra")
         dialog.filter.setText("finns inte alls")
         self.assertEqual(dialog.list.selectedItems(), [])
+
+    def notes(self, number=2):
+        return sorted((n["vad"], n["text"]) for n in self.controller.amendment_notes(number))
+
+    def reshape(self, table, fid, wkt):
+        layer = self.controller.layer(table)
+        self.assertTrue(layer.changeGeometry(fid, QgsGeometry.fromWkt(wkt)))
+        pump(0.05)
+
+    def property_area(self):
+        return next(iter(self.controller.layer("egenskap_yta").getFeatures()))
+
+    def property_row(self):
+        return next(r for r in self.controller.provision_rows() if r["kind"] == "egenskap_yta")
+
+    def saved_and_amended(self):
+        self.assertEqual(self.controller.stop_editing(save=True), [])
+        self.controller.start_editing()
+        self.amend()
+
+    def first_use(self):
+        """En sparad yta har ett annat id än den hade när den ritades."""
+        return self.controller.layer("anvandning_yta").getFeature(
+            min(f.id() for f in self.controller.layer("anvandning_yta").getFeatures()))
+
+    def test_undoing_takes_back_the_link_and_the_note(self):
+        """Med pluginets Ångra och med QGIS egen, som bara ångrar i ett lager (resten av steget följer med)."""
+        from rita_detaljplan.core.undo import UndoHistory
+        self.saved_and_amended()
+        history = UndoHistory(around=self.controller.unruled)
+        layers = [self.controller.layer(t) for t in ("anvandning_yta", "egenskap_yta", "egenskap_linje", "bestammelse",
+                                                     "beslutsinformation", "dokument", "detaljplan")]
+        history.watch({"plan": layers})
+        layer = self.controller.layer("egenskap_yta")
+        smaller = QgsGeometry(self.property_area().geometry()).buffer(-3, 1)
+        smaller.convertToMultiType()
+
+        def undone(way):
+            way()
+            pump(0.1)
+            self.assertEqual(set(self.links()), {"1"})
+            self.assertEqual(self.notes(), [])
+            self.assertEqual(layer.featureCount(), 1)
+
+        for way in (lambda: history.undo("plan"), lambda: layer.undoStack().undo()):
+            self.reshape("egenskap_yta", self.property_area().id(), smaller.asWkt())
+            pump(0.1)
+            self.assertEqual([what for what, _ in self.notes()], ["ny form"])
+            undone(way)
+            layer.deleteFeature(self.property_area().id())
+            pump(0.1)
+            self.assertEqual([what for what, _ in self.notes()], ["borttagen"])
+            undone(way)
+
+    def test_a_reshaped_property_area_belongs_to_the_amendment_and_its_neighbours_do_not(self):
+        self.saved_and_amended()
+        area = self.property_area()
+        box = area.geometry().boundingBox()
+        text = self.property_row()["text"]
+        self.reshape("egenskap_yta", area.id(), f"MultiPolygon((({box.xMinimum()} {box.yMinimum()}, {box.xMaximum() - 5} "
+                     f"{box.yMinimum()}, {box.xMaximum() - 5} {box.yMaximum()}, {box.xMinimum()} {box.yMaximum()}, "
+                     f"{box.xMinimum()} {box.yMinimum()})))")
+        self.assertEqual(self.property_row()["beslut"], "2")
+        self.assertEqual(sorted(self.links()), ["1", "1", "1", "2"])
+        self.assertEqual(self.notes(), [("ny form", text)])
+
+    def test_an_extra_vertex_is_not_a_new_shape(self):
+        self.saved_and_amended()
+        area = self.property_area()
+        geometry = QgsGeometry(area.geometry())
+        a, b = geometry.vertexAt(0), geometry.vertexAt(1)
+        geometry.insertVertex((a.x() + b.x()) / 2, (a.y() + b.y()) / 2, 1)
+        self.reshape("egenskap_yta", area.id(), geometry.asWkt())
+        self.assertEqual(set(self.links()), {"1"})
+        self.assertEqual(self.notes(), [])
+
+    def test_a_removed_property_area_is_noted(self):
+        self.saved_and_amended()
+        text = self.property_row()["text"]
+        self.controller.layer("egenskap_yta").deleteFeature(self.property_area().id())
+        pump(0.05)
+        self.assertEqual(self.notes(), [("borttagen", text)])
+        note = self.controller.amendment_notes(2)[0]
+        self.assertGreater(note["area"], 0)
+        self.assertEqual(CHECKER.problems(self.export()), [])
+        self.assertNotIn("andringar", json.dumps(self.export()))
+
+    def test_the_notes_are_saved_with_the_plan_and_survive_an_edited_decision(self):
+        self.saved_and_amended()
+        self.controller.remove_bestammelse(self.property_row()["fid"])
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        panel = DecisionPanel(self.controller)
+        panel.which.setCurrentIndex(1)
+        panel.diarie_kommun.setText("KS 2026/10")
+        panel.apply()
+        self.assertEqual(self.controller.stop_editing(save=True), [])
+        self.assertEqual([what for what, _ in self.notes()], ["borttagen"])
+
+    def test_a_provision_that_came_with_the_amendment_is_not_noted_when_removed(self):
+        self.saved_and_amended()
+        entry = next(e for e in self.catalog.search(layer="anvandning_yta")
+                     if e.anvandningsform == "Kvartersmark" and e.id != self.use_entry.id)
+        row = self.controller.add_bestammelse("anvandning_yta", self.first_use().id(), entry, filled(entry))
+        self.controller.remove_bestammelse(row["_fid"])
+        self.assertEqual(self.notes(), [])
+
+    def test_a_changed_provision_that_is_then_removed_is_noted_once_with_its_old_text(self):
+        self.saved_and_amended()
+        row = self.property_row()
+        self.controller.set_bestammelse_height(row["fid"], 0, 10)
+        self.assertEqual(self.notes(), [("ändrad", row["text"])])
+        self.controller.remove_bestammelse(row["fid"])
+        self.assertEqual(self.notes(), [("borttagen", row["text"])])
+
+    def test_a_removed_area_whose_provision_is_still_there_is_not_listed(self):
+        """Som när två ytor slås ihop: den ena försvinner men bestämmelsen gäller fortfarande på samma plats."""
+        self.saved_and_amended()
+        layer, keep = self.controller.layer("anvandning_yta"), self.first_use().id()
+        layer.deleteFeature(next(f.id() for f in layer.getFeatures() if f.id() != keep))
+        layer.changeGeometry(keep, QgsGeometry.fromWkt(PLAN))
+        pump(0.05)
+        self.assertNotIn("borttagen", [what for what, text in self.notes() if text == "Industri"])
+
+    def test_nothing_is_noted_when_the_latest_decision_is_in_force(self):
+        self.amend(lagakraft="2026-05-01")
+        self.controller.remove_bestammelse(self.property_row()["fid"])
+        self.assertEqual(self.notes(), [])
+
+    def test_the_notes_are_shown_as_a_list_and_as_text(self):
+        from rita_detaljplan.gui.amendment_notes_dialog import AmendmentNotesDialog
+        dialog = AmendmentNotesDialog([{"vad": "ändrad", "text": "B", "beteckning": "b1", "lager": "egenskap_linje", "area": None},
+                                       {"vad": "borttagen", "text": "A", "beteckning": "", "lager": "egenskap_yta", "area": 1200}])
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.text(), "Borttagen: A (Egenskapsyta, 1 200 m²)\nÄndrad: b1  B (Egenskapslinje)")
+        self.assertFalse(AmendmentNotesDialog([]).btn_copy.isEnabled())
 
     def test_a_loose_provision_is_reported(self):
         from rita_detaljplan.core import decisions, validation

@@ -15,6 +15,12 @@ from .motive_tab import KIND_TITLES
 UNLINKED = "Inget beslut"
 
 
+def describe_area(kind: Optional[str], size) -> str:
+    """Ytlagret och ytans storlek, t.ex. "Egenskapsyta, 1 200 m²" (linjer och punkter har ingen storlek)."""
+    title = KIND_TITLES.get(kind, "")
+    return title if size is None else title + ", " + f"{size:,.0f} m²".replace(",", " ")
+
+
 class ProvisionDecisionsDialog(DialogWindow):
     """``rows`` = ``controller.provision_rows()``, ``choices`` = [(nummer, beslutet i ord)]. ``links()`` ger de ändrade
     kopplingarna som {radens fid: nummer}."""
@@ -40,9 +46,8 @@ class ProvisionDecisionsDialog(DialogWindow):
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.setMinimumHeight(260)
         for row in rows:
-            size = "" if row["size"] is None else f", {row['size']:,.0f} m²".replace(",", " ").replace("  ", ", ", 1)
             label = f"{row['label']}  " if row["label"] else ""
-            item = QTreeWidgetItem([label + row["text"], KIND_TITLES.get(row["kind"], "") + size, ""])
+            item = QTreeWidgetItem([label + row["text"], describe_area(row["kind"], row["size"]), ""])
             item.setData(0, Qt.ItemDataRole.UserRole, row["fid"])
             item.setToolTip(0, row["text"])
             self.list.addTopLevelItem(item)

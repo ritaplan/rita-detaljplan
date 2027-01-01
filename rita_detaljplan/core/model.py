@@ -20,10 +20,10 @@ from . import codelists as cl
 
 SPEC_VERSION = "4.1"
 MEDIATYP = "application/vnd.lm.detaljplan.v4+json"
-SCHEMA_VERSION = 13  # schemaversion (3: ytor + bestämmelsetabell; 4: + hjälplinjer; 5: + textens läge; 6: + ordning;
+SCHEMA_VERSION = 14  # schemaversion (3: ytor + bestämmelsetabell; 4: + hjälplinjer; 5: + textens läge; 6: + ordning;
 # 7: + textens bredd och sekundär egenskapsgräns; 8: PostGIS-schemat delas mellan flera planer, se storage.py;
 # 9: + hjälpytor och hjälppunkter; 10: + egenskapspunkter; 11: + höjd (underkant och överkant) på bestämmelserna;
-# 12: + textens vinkel; 13: + flera beslut: beslutens nummer, och vilket beslut en bestämmelse och en handling hör till)
+# 12: + textens vinkel; 13: + flera beslut: beslutens nummer, och vilket beslut en bestämmelse och en handling hör till; 14: + vad en ändring tagit bort)
 
 # Fälttyper
 TEXT, INT, REAL, DATE, DATETIME, BOOL = "text", "int", "real", "date", "datetime", "bool"
@@ -142,6 +142,9 @@ DETALJPLAN = LayerDef(
 NUMMER = FieldDef("nummer", INT, "Beslutets nummer", comment="Ordning bland planens beslut. Sätts av pluginet.")
 BESLUT = FieldDef("beslut", TEXT, "Hör till beslut",
                   comment="Numret på beslutet (flera separeras med semikolon). Tomt om planen bara har ett beslut.")
+ANDRINGAR = FieldDef("andringar", TEXT, "Borttaget och ändrat",
+                     comment="Bestämmelser som fanns före en ändring och som den tagit bort eller ändrat (JSON). Skrivs av "
+                             "pluginet.")
 
 BESLUTSINFORMATION = LayerDef(
     name="beslutsinformation",
@@ -165,13 +168,14 @@ BESLUTSINFORMATION = LayerDef(
                  comment="Flera värden separeras med semikolon."),
         FieldDef("berordDomsMalnummer", TEXT, "Berörd doms målnummer", comment="Flera värden separeras med semikolon."),
         NUMMER,
+        ANDRINGAR,
     ),
 )
 
 # Kolumner som bara pluginet använder (ingår inte i leveransen till NGP).
 PLUGIN_ONLY_FIELDS = ("tabell", "yta", "beteckning", "beteckningsindex", "bestammelsekod", "anvandningsform", "farg",
                       "symbol", "avviker", "bestammelser", "label_x", "label_y", "label_w", "label_rot", "sekundar", "ordning",
-                      "hojdUnderkant", "hojdOverkant", "nummer", "beslut")
+                      "hojdUnderkant", "hojdOverkant", "nummer", "beslut", "andringar")
 
 
 # Textens läge på plankartan när användaren flyttat den (tomt = automatisk placering). Bara för pluginet.

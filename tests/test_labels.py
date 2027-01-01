@@ -316,7 +316,7 @@ class SchemaTests(unittest.TestCase):
         for name in tables:
             self.assertGreaterEqual(layers[name].fields().indexOf("label_rot"), 0, name)
         self.assertEqual(geopackage.read_meta(gpkg)["schema_version"], str(model.SCHEMA_VERSION))
-        self.assertEqual(model.SCHEMA_VERSION, 13)
+        self.assertEqual(model.SCHEMA_VERSION, 14)
 
     def test_a_schema_12_project_opened_directly_works_without_the_new_columns(self):
         """Ett projekt (.qgz) som öppnas i QGIS, utan pluginets Öppna, uppgraderas inte."""
@@ -325,7 +325,7 @@ class SchemaTests(unittest.TestCase):
         from rita_detaljplan.gui.plan_info_dialog import PlanInfoDialog
         gpkg, qgz = create_plan_project(self.dir, "direkt", "Eskilstuna", "0484", 3006)
         ds = ogr.Open(str(gpkg), 1)
-        for table, field in model.DECISION_LINKS:
+        for table, field in (*model.DECISION_LINKS, (model.BESLUTSINFORMATION, model.ANDRINGAR)):
             layer = ds.GetLayerByName(table.name)
             layer.DeleteField(layer.GetLayerDefn().GetFieldIndex(field.name))
         ds = None
@@ -352,7 +352,7 @@ class SchemaTests(unittest.TestCase):
     def test_a_schema_12_plan_gets_the_links_between_decisions_and_provisions(self):
         gpkg, _ = create_plan_project(self.dir, "tolv", "Eskilstuna", "0484", 3006)
         ds = ogr.Open(str(gpkg), 1)
-        for table, field in model.DECISION_LINKS:
+        for table, field in (*model.DECISION_LINKS, (model.BESLUTSINFORMATION, model.ANDRINGAR)):
             layer = ds.GetLayerByName(table.name)
             layer.DeleteField(layer.GetLayerDefn().GetFieldIndex(field.name))
         ds = None
@@ -363,7 +363,7 @@ class SchemaTests(unittest.TestCase):
         self.assertTrue(geopackage.upgrade(gpkg))
         project = QgsProject()
         layers = load_plan(gpkg, project)
-        for table, field in model.DECISION_LINKS:
+        for table, field in (*model.DECISION_LINKS, (model.BESLUTSINFORMATION, model.ANDRINGAR)):
             self.assertGreaterEqual(layers[table.name].fields().indexOf(field.name), 0, table.name)
 
     def test_the_postgis_upgrade_adds_the_decision_links_only_to_schemas_older_than_13(self):
@@ -371,7 +371,9 @@ class SchemaTests(unittest.TestCase):
         old = " ".join(storage.postgis_upgrade("dp", 12, 3010))
         for table, field in model.DECISION_LINKS:
             self.assertIn(f'ALTER TABLE "dp"."{table.name}" ADD COLUMN IF NOT EXISTS "{field.name}"', old)
-        self.assertNotIn('"nummer"', " ".join(storage.postgis_upgrade("dp", 13, 3010)))
+        newer = storage.postgis_upgrade("dp", 13, 3010)
+        self.assertEqual([s for s in newer if "ADD COLUMN" in s],
+                         ['ALTER TABLE "dp"."beslutsinformation" ADD COLUMN IF NOT EXISTS "andringar" text'])
 
     def test_the_postgis_upgrade_adds_the_text_angle_only_to_schemas_older_than_12(self):
         from rita_detaljplan.core import storage

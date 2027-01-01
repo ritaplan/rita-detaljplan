@@ -100,10 +100,12 @@ beslut en beslutshandling hör till.
 
 1. Spara gärna en kopia av planen före ändringen. I en databas gör du det med [Kopiera plan…](lagring.md#kopiera-planer).
 2. Klicka på **Lägg till ändring** och fyll i ändringens diarienummer, datum och genomförandetid. Spara.
-3. Rita och tilldela som vanligt. Bestämmelser som du lägger till eller ändrar hör till ändringen, och de andra till sina tidigare beslut.
-4. Klicka på **Bestämmelser…** för att se vilket beslut varje bestämmelse hör till, och rätta det som inte stämmer. Har du bara ändrat en ytas
-   form behöver du koppla dess bestämmelser till ändringen själv.
-5. Lägg till ändringens plankarta och protokoll under *Handlingar*, och välj vilket beslut de hör till.
+3. Rita och tilldela som vanligt. Bestämmelser som du lägger till eller ändrar hör till ändringen, och de andra till sina tidigare beslut. Ändrar du
+   en ytas form hör dess bestämmelser till ändringen. Grannytor som klipps automatiskt räknas inte.
+4. Klicka på **Bestämmelser…** för att se vilket beslut varje bestämmelse hör till, och rätta det som inte stämmer.
+5. Klicka på **Borttaget och ändrat…** för att se bestämmelser som fanns före ändringen och som du har tagit bort eller ändrat, med texten som
+   den var. Listan går att kopiera till planbeskrivningen. Den följer med planen men levereras inte till NGP.
+6. Lägg till ändringens plankarta och protokoll under *Handlingar*, och välj vilket beslut de hör till.
 
 När det senaste beslutet har ett datum för laga kraft räknas en ändrad text som en rättelse, och bestämmelsen behåller sitt beslut. Nya
 bestämmelser hör alltid till det senaste beslutet. Gäller det ett upphävande av en del av planen väljer du beslutstypen *antagande om

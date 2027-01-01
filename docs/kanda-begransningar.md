@@ -63,8 +63,8 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
 ## Funktioner som saknas
 
 - **Ändring av en detaljplan.** En plan som redan har ändrats kan importeras med alla sina beslut, och du kan lägga till en ny
-  ändring. Pluginet märker inte om du bara ändrar en ytas form: koppla då bestämmelserna till ändringen själv. Det finns ingen jämförelse med
-  planen före ändringen, och ingen plankarta där ändringen ritas ovanpå den ursprungliga kartan. Ett beslut tappar kopplingen till bestämmelser som inte finns med i filen, till exempel sådana som har upphävts.
+  ändring. Ytor som klipps eller delas automatiskt för att du ritar intill räknas inte som ändrade. Listan *Borttaget och ändrat* visar bara det
+  som gjorts i pluginet sedan ändringen lades till. Det finns ingen jämförelse i kartan med planen före ändringen, och ingen plankarta där ändringen ritas ovanpå den ursprungliga kartan. Ett beslut tappar kopplingen till bestämmelser som inte finns med i filen, till exempel sådana som har upphävts.
 - Import från andra system än Lantmäteriets JSON (Geosecma och Sokigo Focus levererar det formatet).
 - **Import från andra verktyg** är provad med 2000 publicerade planer ur NGP (december 2026), men inte med filer direkt
   från Sokigo Focus Detaljplan, Sokigo Gaida eller Aveki myCarta Plan: NGP säger inte vilket verktyg en plan gjordes i.

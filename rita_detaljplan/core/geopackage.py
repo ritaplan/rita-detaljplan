@@ -150,7 +150,7 @@ def read_meta(path: str | Path) -> dict[str, str]:
 
 
 def upgrade(path: str | Path) -> bool:
-    """Uppgraderar en äldre plan (schema 3–12) till nuvarande schema. Returnerar True om något ändrades."""
+    """Uppgraderar en äldre plan (schema 3–13) till nuvarande schema. Returnerar True om något ändrades."""
     path = Path(path)
     version = read_meta(path).get("schema_version")
     if not version or not version.isdigit() or not 3 <= int(version) < model.SCHEMA_VERSION:
@@ -177,7 +177,8 @@ def upgrade(path: str | Path) -> bool:
         for field in model.HEIGHT_FIELDS:  # schema 11: bestämmelsens höjd
             if rows_layer.GetLayerDefn().GetFieldIndex(field.name) < 0:
                 rows_layer.CreateField(ogr.FieldDefn(field.name, ogr.OFTReal))
-        for layer_def, field in model.DECISION_LINKS:  # schema 13: flera beslut
+        for layer_def, field in (*model.DECISION_LINKS,  # schema 13: flera beslut
+                                 (model.BESLUTSINFORMATION, model.ANDRINGAR)):  # schema 14: vad en ändring tagit bort
             layer = ds.GetLayerByName(layer_def.name)
             if layer.GetLayerDefn().GetFieldIndex(field.name) < 0:
                 layer.CreateField(ogr.FieldDefn(field.name, _FIELD_TYPES[field.type][0]))

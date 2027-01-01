@@ -31,6 +31,7 @@ PLAN_GROUP_PROPERTY = "detaljplan_ngp/plan_group"  # markerar gruppen som hålle
 # Pluginet sätter dem (UUID, koppling till plan och yta, beteckning, färg, lägesmetod m.m.).
 _HIDDEN = frozenset({
     "objektidentitet", "objektversion", "versionGiltigFran", "detaljplan", "tabell", "yta", "beteckningsindex",
+    "nummer", "beslut", "andringar",
     "planbestammelsekatalogreferens", "bestammelsekod", "anvandningsform", "farg", "symbol", "avviker",
     "bestammelser", "label_x", "label_y", "label_w", "label_rot", "sekundar", "ordning", "ursprungligBestammelseformulering", "bestammelsevarde", "reglerarDetaljplan",
     "digitaliseringsniva", "beskrivningNiva", "korrigeradeGranser", "kontrolleratPlaneringsunderlag", "anvandbarhet",

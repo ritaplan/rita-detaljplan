@@ -16,6 +16,7 @@ from ..core import decisions as decisions_module
 from ..core import documents as documents_module
 from ..core import model
 from . import theme
+from .amendment_notes_dialog import AmendmentNotesDialog
 from .date_edit import DateLineEdit
 from .dialog_window import DialogWindow
 from .provision_decisions_dialog import ProvisionDecisionsDialog
@@ -285,10 +286,14 @@ class DecisionPanel(QObject):
         self.btn_drop.setToolTip("Tar bort det valda beslutet. Bestämmelserna ligger kvar och hör då till det första beslutet.")
         self.btn_links = QPushButton("Bestämmelser…")
         self.btn_links.setToolTip("Visa och ändra vilket beslut bestämmelserna hör till.")
-        decision_buttons = QHBoxLayout()
-        for button in (self.btn_amend, self.btn_drop, self.btn_links):
-            decision_buttons.addWidget(button)
-        decision_buttons.addStretch(1)
+        self.btn_notes = QPushButton("Borttaget och ändrat…")
+        self.btn_notes.setToolTip("Visa vad den valda ändringen har tagit bort och ändrat.")
+        decision_buttons, content_buttons = QHBoxLayout(), QHBoxLayout()
+        for row, buttons in ((decision_buttons, (self.btn_amend, self.btn_drop)),
+                             (content_buttons, (self.btn_links, self.btn_notes))):
+            for button in buttons:
+                row.addWidget(button)
+            row.addStretch(1)
         # genomförandetiden står på fliken Plan, men vid beslutet när planen har flera: då har de var sin
         self.plan_slot, self.decision_slot = QWidget(), QWidget()
         for slot in (self.plan_slot, self.decision_slot):
@@ -317,6 +322,7 @@ class DecisionPanel(QObject):
         box_layout = QVBoxLayout(self.decision_box)
         box_layout.addWidget(decision_hint)
         box_layout.addLayout(decision_buttons)
+        box_layout.addLayout(content_buttons)
         box_layout.addLayout(form)
         box_layout.addWidget(self.error)
         box_layout.addStretch(1)
@@ -363,6 +369,7 @@ class DecisionPanel(QObject):
         self.btn_amend.clicked.connect(self.add_amendment)
         self.btn_drop.clicked.connect(self.drop_decision)
         self.btn_links.clicked.connect(self.choose_links)
+        self.btn_notes.clicked.connect(self.show_notes)
         self._arrange()
         self._validate()
         self._update_buttons()
@@ -397,6 +404,7 @@ class DecisionPanel(QObject):
         (self.decision_slot if self.several else self.plan_slot).layout().addWidget(self.implementation)
         self.btn_drop.setVisible(self.several)
         self.btn_links.setVisible(self.several)
+        self.btn_notes.setVisible(self.several)
 
     def add_amendment(self) -> None:
         """Lägger till ett beslut om ändring. Det som inte hör till något beslut än hör till det planen antogs med."""
@@ -434,6 +442,9 @@ class DecisionPanel(QObject):
         self._arrange()
         self._validate()
         self.decisions_changed.emit()
+
+    def show_notes(self) -> None:
+        AmendmentNotesDialog(self.controller.amendment_notes(self.decisions[self.index]["nummer"]), self.decision_box).exec()
 
     def choose_links(self) -> None:
         self.decisions[self.index].update(self.values())
@@ -518,6 +529,7 @@ class DecisionPanel(QObject):
         self.which.setEnabled(not problems)  # ett felskrivet datum ska rättas där det syns
         self.btn_amend.setEnabled(not problems and self.controller.supports_amendments())
         self.btn_drop.setEnabled(self.index > 0)
+        self.btn_notes.setEnabled(self.index > 0)
         self._mark_fields()
         self.changed.emit()
 
