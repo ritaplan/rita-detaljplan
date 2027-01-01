@@ -2,7 +2,17 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej släppt]
+## [0.3.2] – leverera en ändrad plan igen till NGP
+
+### Nytt
+
+- **Leverera en ändrad plan igen som en ny version i NGP**
+  - Har planen levererats förut ersätter den nya leveransen den förra. *Leverans och export* visar vilken version planen får och hur många
+    bestämmelser som är nya, ändrade och borttagna.
+  - Planen och det som har ändrats får nästa versionsnummer och ett nytt datum. Det som är oförändrat behåller sina.
+  - Levereras filen på annat sätt kryssar du i *Filen ska levereras till NGP på annat sätt*, så att nästa ändring blir en ny version.
+  - En importerad plan (*Samma plan*) räknas som levererad. Leveranser till verifieringsmiljön gör det inte.
+  - Det är byggt efter Lantmäteriets specifikation men inte provat mot NGP.
 
 ### Rättat
 
@@ -11,6 +21,9 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
     i fel system.
   - Även raden om koordinatsystem under *Upplysningar* följer nu kartan i layouten.
   - En layout som redan är skapad ändras inte. Skapa en ny exempellayout, eller välj rätt koordinatsystem för rutnätet i kartans egenskaper.
+- **En tidigare leverans återanvänds bara för samma plan**
+  - Har projektet flera planer kunde en plan förut laddas upp på mottagningen för en annan. Dialogen sa också att den förra leveransen fick
+    valideringsfel fast den hade gått igenom.
 
 ## [0.3.1] – ändring av detaljplan
 
