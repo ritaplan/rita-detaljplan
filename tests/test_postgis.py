@@ -3,7 +3,7 @@
 Ett schema delas numera av flera planer (en ``plan``-kolumn skiljer deras rader åt i samma tabeller); se
 ``storage.py``. Ingen riktig databas används (ingen finns i testmiljön): databasen ersätts av en låtsasanslutning
 som registrerar SQL och håller en enkel modell av schemats och planernas nycklar, och PostGIS-lagren av lager ur en
-GeoPackage med samma tabeller. Att SQL:en fungerar mot en riktig PostGIS-databas är alltså inte provat här."""
+GeoPackage med samma tabeller. Att SQL:en fungerar mot en riktig PostGIS-databas är alltså inte provat här, se ``test_postgis_real.py``."""
 import os
 import re
 import sqlite3
@@ -420,7 +420,43 @@ class CreateTests(unittest.TestCase):
             storage.PostgisStorage("db", "dp_test", "dp_1", conn).upgrade()
         changes = [s for s in conn.sql if "ALTER TABLE" in s or "CREATE TABLE" in s]
         self.assertEqual(len(changes), 1, "allt eller inget: en annan användare får inte lämna en egen tabell efter sig")
-        self.assertTrue(changes[0].startswith("DO $dp$ BEGIN CREATE TABLE") and changes[0].endswith("END $dp$"))
+        self.assertTrue(changes[0].startswith("DO $dp$ BEGIN SET LOCAL lock_timeout") and changes[0].endswith("END $dp$"))
+
+    def test_an_upgrade_that_waited_too_long_says_that_someone_else_uses_the_tables(self):
+        conn = FakeConnection()
+        conn.schema_meta["dp_test"] = {"schema_version": "12", "epsg": "3006"}
+        answer = conn.executeSql
+
+        def busy(sql):
+            if sql.startswith("DO "):
+                raise RuntimeError(f"SQL error: {sql} returned 7 [ERROR:  {storage.BUSY_MESSAGE}\nCONTEXT:  PL/pgSQL function\n]")
+            return answer(sql)
+
+        conn.executeSql = busy
+        with self.assertRaises(storage.PostgisError) as caught:
+            storage.PostgisStorage("db", "dp_test", "dp_1", conn).upgrade()
+        self.assertIn(storage.BUSY_MESSAGE, str(caught.exception))
+        self.assertNotIn("äger tabellerna", str(caught.exception))
+        self.assertNotIn("ALTER TABLE", str(caught.exception))
+
+    def test_only_the_servers_own_message_is_shown_not_the_whole_statement(self):
+        sql = "DO $dp$ BEGIN INSERT INTO x VALUES ('returned 0 [ERROR: nej'); END $dp$"
+        error = f"SQL error: {sql} returned 7 [ERROR:  column \"beslut\" does not exist\nLINE 1: INSERT\nQUERY:  INSERT INTO x\n]"
+        self.assertEqual(storage._server_message(error, sql), 'column "beslut" does not exist')
+        self.assertEqual(storage._server_message("SQL error: SELECT 1 returned 7 [FEL:  nekad]", "SELECT 1"), "nekad")
+        self.assertEqual(storage._server_message("could not connect: timeout", sql), "could not connect: timeout")
+
+    def test_a_schema_from_a_newer_version_asks_for_an_update_of_the_plugin(self):
+        conn = self.full_schema(owned=True)
+        conn.schema_meta["dp_test"]["schema_version"] = str(model.SCHEMA_VERSION + 1)
+        with self.assertRaisesRegex(storage.PostgisError, "Uppdatera pluginet"):
+            self.create(conn, plan_id="dp_2")
+        conn.plan_meta["dp_test"] = {"dp_1": {"kommun": "E"}}
+        plan = storage.PostgisStorage("db", "dp_test", "dp_1", conn)
+        with self.assertRaisesRegex(storage.PostgisError, "Uppdatera pluginet"):
+            plan.require_current()
+        with self.assertRaisesRegex(ValueError, "Uppdatera pluginet"):
+            load_plan(plan, QgsProject())
 
     def test_the_connection_error_is_wrapped_for_the_user(self):
         conn = FakeConnection()

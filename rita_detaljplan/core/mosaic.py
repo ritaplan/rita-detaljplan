@@ -89,6 +89,8 @@ def load_mosaic(project: QgsProject, connection_name: str, schema: str, statuses
     meta = source.read_schema_meta()
     if not meta:
         raise ValueError(f"{schema} är inte ett schema skapat av detta plugin")
+    if storage.is_newer(meta.get("schema_version")):
+        raise ValueError(storage.newer_message(f"Schemat {schema}"))
     if meta.get("schema_version") != str(model.SCHEMA_VERSION):
         raise ValueError(f"Schemat {schema} har schemaversion {meta.get('schema_version')}, nu krävs {model.SCHEMA_VERSION}. "
                          "Öppna en plan i schemat först: då uppgraderas schemat.")

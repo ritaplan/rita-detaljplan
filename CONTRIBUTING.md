@@ -22,6 +22,9 @@ Sätt `QGIS_ROOT` om QGIS ligger någon annanstans än `C:\Program Files\QGIS 4.
 (`QT_QPA_PLATFORM=offscreen`) och tar ett par minuter. Öppna aldrig riktiga modala dialoger i tester: ersätt dem
 med `mock.patch`.
 
+`tests/test_postgis_real.py` provar uppgraderingen av en delad databas mot en riktig PostGIS-databas. Den hoppas över om inte
+`RITA_TEST_PG` pekar på en tom testdatabas, se filens början. Kör den när du har ändrat `SCHEMA_VERSION` eller SQL i `storage.py`.
+
 ## Kodstil
 
 - **Gränssnittet är på svenska, koden på engelska** (namn på funktioner och variabler), kommentarer och docstrings på

@@ -28,8 +28,8 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
 - **PostGIS.** Att skapa och öppna planer i en databas och att **checka ut och checka in** är testat mot en
   låtsasdatabas och prövat mot en riktig PostGIS-databas, men inte i alla tänkbara miljöer och upplägg. Prova
   först på en testplan och gör säkerhetskopia av schemat innan du checkar in en viktig plan. Behörigheterna för delade
-  scheman är provade mot PostgreSQL 18 med roller utan egen inloggning (`SET ROLE`), inte med riktiga användarkonton i
-  QGIS.
+  scheman är provade mot PostgreSQL 18 med roller utan egen inloggning (`SET ROLE`) och mot PostgreSQL 16 med egna konton
+  för ägare, redaktör och läsare.
 - **Layoutdesignern.** Knapparna för teckenförklaring i layoutläget har testats med en låtsasdesigner, inte i alla
   QGIS-versioner. Rapportera om verktygsfältet eller menyposten saknas hos dig.
 - **AI-assistenten.** Kopplingen till Claude är provad med Claude-appen på Windows 11. Kopplingen till ChatGPT är provad med
@@ -95,8 +95,8 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
 - **De nya lagren i äldre planer.** Hjälpytor och hjälppunkter (schema 9) och egenskapspunkter (schema 10) läggs till när
   en äldre plan öppnas med *Öppna detaljplan (GeoPackage)…*. Öppnar du ett äldre projekt (.qgz) direkt saknar det de nya
   lagren tills planen öppnats på det sättet; knappen för att rita egenskapspunkter är då grå och säger det.
-  Uppgraderingen av ett PostGIS-schema har automatiska tester mot en låtsasdatabas: gör en säkerhetskopia av schemat
-  innan en viktig databas uppgraderas.
+  Uppgraderingen av ett PostGIS-schema är provad mot en riktig databas (PostgreSQL 16 med PostGIS 3.4) med påhittade planer och
+  flera användarkonton, men inte mot en kommuns databas: gör en säkerhetskopia av schemat innan en viktig databas uppgraderas.
 
 - **Tagga planbeskrivning söker av sig själv bara motiv under rubriker med temat *Motiv till detaljplanens regleringar*.**
   Motiv som står utspridda under andra teman (till exempel under varje användning i beskrivningen av planen) hittas inte

@@ -35,13 +35,24 @@ class PostgisError(RuntimeError):
     """Något gick fel mot databasen. Meddelandet är avsett för användaren."""
 
 
+_SERVER_ERROR = re.compile(r"returned \S+ \[(.*)", re.DOTALL)
+
+
+def _server_message(error: str, sql: str) -> str:
+    """Databasens eget meddelande ur felet från QGIS. Det innehåller annars hela SQL-satsen, som vid en incheckning är hela
+    planen, och meddelandet går då inte att läsa. Känns felet inte igen lämnas det som det är."""
+    match = _SERVER_ERROR.search(error.replace(sql, "", 1))
+    lines = match.group(1).strip().rstrip("]").strip().splitlines() if match else []
+    return re.sub(r"^\w+:\s+", "", lines[0]).strip() if lines else error
+
+
 def _execute(connection, sql: str):
     try:
         return connection.executeSql(sql)
     except PostgisError:
         raise
     except Exception as exc:  # QgsProviderConnectionException m.fl.
-        raise PostgisError(f"Databasen svarade med ett fel: {exc}") from exc
+        raise PostgisError(f"Databasen svarade med ett fel: {_server_message(str(exc), sql)}") from exc
 
 
 # -- namn och SQL (rena funktioner) ---------------------------------------------------------
@@ -219,14 +230,36 @@ def postgis_upgrade(schema: str, version: int, epsg: int) -> list[str]:
     return statements
 
 
+def is_newer(version) -> bool:
+    """Om schemaversionen (ur planens metadata) är nyare än den här versionen av pluginet känner till."""
+    return str(version or "").isdigit() and int(version) > model.SCHEMA_VERSION
+
+
+def newer_message(where: str) -> str:
+    return (f"{where} har ändrats med en nyare version av Rita Detaljplan än den du har. Uppdatera pluginet under Insticksprogram "
+            "→ Hantera och installera insticksprogram.")
+
+
+LOCK_TIMEOUT = "10s"  # så länge uppgraderingen väntar på att andra ska släppa tabellerna
+BUSY_MESSAGE = "Någon annan använder tabellerna just nu. Försök igen om en stund."
+
+
 def run_upgrade(connection, schema: str, version: int, epsg: int) -> None:
     """Uppgraderar schemat från ``version`` i ett enda block. Bara den som äger tabellerna får ändra dem; går det inte är
     schemat som förut. (Kördes stegen ett i taget kunde en annan användare hinna skapa en ny tabell, som den då ägde,
-    innan nästa steg stoppades, och sedan kunde inte ens ägaren uppgradera.)"""
-    block = do_block(" ".join(f"{statement};" for statement in postgis_upgrade(schema, version, epsg)))
+    innan nästa steg stoppades, och sedan kunde inte ens ägaren uppgradera.)
+
+    Ändringen måste vänta tills ingen annan läser tabellerna, och medan den väntar får ingen annan läsa dem. Någon som har
+    lämnat en fråga öppen skulle alltså kunna låsa både QGIS och databasen för alla. Därför ges den upp efter
+    ``LOCK_TIMEOUT``."""
+    statements = " ".join(f"{statement};" for statement in postgis_upgrade(schema, version, epsg))
+    block = do_block(f"SET LOCAL lock_timeout = {literal(LOCK_TIMEOUT)}; {statements} "
+                     f"EXCEPTION WHEN lock_not_available THEN RAISE EXCEPTION {literal(BUSY_MESSAGE)};")
     try:
         _execute(connection, block)
     except PostgisError as exc:
+        if BUSY_MESSAGE in str(exc):
+            raise PostgisError(f"Schemat {schema} behöver uppgraderas till den här versionen av pluginet. {BUSY_MESSAGE}") from exc
         raise PostgisError(f"Schemat {schema} är skapat med en äldre version av pluginet och behöver uppgraderas, men det "
                            "gick inte. Den som äger tabellerna i schemat (eller en databasadministratör) behöver öppna en "
                            f"plan i det en gång. {exc}") from exc
@@ -371,6 +404,15 @@ class PostgisStorage(Storage):
         run_upgrade(self.connection, self.schema, int(version), int(schema_meta["epsg"]))
         return True
 
+    def require_current(self) -> None:
+        """Ser till att schemat har den här versionens tabeller innan en plan hämtas ur det eller skrivs till det, och
+        uppgraderar det annars. Ett projekt som öppnas direkt i QGIS går förbi ``load_plan``, som annars gör det. Kastar
+        ``PostgisError`` om det inte går, eller om schemat är nyare än pluginet: då skulle det nya i planen försvinna vid
+        incheckningen, som skriver om planens rader med de kolumner pluginet känner till."""
+        if is_newer(self.read_schema_meta().get("schema_version")):
+            raise PostgisError(newer_message(f"Schemat {self.schema}"))
+        self.upgrade()
+
     def layer_uri(self, layer_def: model.LayerDef, epsg: Optional[int] = None, subset: Optional[str] = None) -> str:
         """Adressen till lagret. ``subset`` är ett eget urval (SQL); utan det visas bara den här planens rader."""
         uri = QgsDataSourceUri(self.connection.uri())
@@ -449,6 +491,8 @@ def create_postgis_plan(connection_name: str, schema: str, plan_id: str, epsg: i
                                f"planer i samma schema måste dela koordinatsystem: välj EPSG:{existing_epsg}, eller "
                                "ett annat schema.")
         version = existing.get("schema_version", "")
+        if is_newer(version):
+            raise PostgisError(newer_message(f"Schemat {schema}"))
         if version.isdigit() and int(version) < model.SCHEMA_VERSION:
             run_upgrade(plan.connection, schema, int(version), existing_epsg)
         if plan_exists(plan.connection, schema, plan_id):  # bara meningsfullt att fråga om schemat redan fanns
