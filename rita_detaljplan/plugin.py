@@ -15,7 +15,7 @@ from qgis.PyQt.QtWidgets import QAction, QMenu
 from .controller import PlanController
 from .core import catalog as cat
 from .core.catalog_store import CatalogError, CatalogService
-from .core import (archive, checkout, example_sheet, example_sheet_layout, importer, legend_layout, mosaic,
+from .core import (archive, checkout, example_sheet, example_sheet_layout, export_dxf, importer, legend_layout, mosaic,
                    progress, storage)
 from .core import import_ngp as import_ngp_module
 from .core.recent_plans import RecentPlan, RecentPlans
@@ -93,7 +93,8 @@ class DetaljplanPlugin:
                                  "arkivpaket": self.open_archive, "kontrollera_arkivpaket": self.verify_archive,
                                  "planmosaik": self.open_mosaic, "ngp_installningar": self.open_settings,
                                  "uppdatera_katalogen": self.update_catalog, "stang_plan": self.close_plan,
-                                 "om": self.open_about, "exempellayout": self.create_example_sheet}
+                                 "om": self.open_about, "exempellayout": self.create_example_sheet,
+                                 "exportera_dxf": self.export_dxf}
         self.toolbar.groups.button_for(self.toolbar.act_open).set_whole_menu(
             RecentMenu(self.recent, storage.postgis_connections, self.open_plan_file, self.open_database_manager,
                        self.open_recent, self.toolbar))
@@ -126,6 +127,7 @@ class DetaljplanPlugin:
         self._add_action("Uppdatera planbestämmelsekatalogen…", self.update_catalog, icon("refresh.svg"))
         self._add_action("Inställning anslutning NGP…", self.open_settings, icon("install.svg"))
         self._add_action("Skapa exempellayout för plankarta…", self.create_example_sheet, icon("layout.svg"))
+        self._add_action("Exportera plankartan till DXF…", self.export_dxf, icon("export_dxf.svg"))
         self.iface.addPluginToMenu(MENU, self._separator())
         self._add_action("Skapa arkivpaket…", lambda _checked=False: self.open_archive(), icon("archive.svg"))
         self._add_action("Kontrollera arkivpaket…", self.verify_archive, icon("archive_check.svg"))
@@ -247,6 +249,32 @@ class DetaljplanPlugin:
         if result.warnings:
             self._warn(" ".join(result.warnings))
         return result
+
+    def export_dxf(self, _checked=False):
+        """Sparar den aktiva planens karta som en DXF-fil för CAD-program (se ``core.export_dxf``). Returnerar sökvägen, eller
+        None om inget sparades."""
+        if self.controller is None or self.controller.plan_feature() is None:
+            self._warn("Rita planområdet först. Exporten gäller en plan.")
+            return None
+        data = self.controller.sheet_data()
+        name = (data["plan"].get("namn") or "detaljplan").strip()
+        suggested = ("".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_") or "detaljplan") + ".dxf"
+        home = QgsProject.instance().homePath()
+        chosen, _filter = QFileDialog.getSaveFileName(self.iface.mainWindow(), "Exportera plankartan till DXF",
+                                                      str(Path(home) / suggested) if home else suggested, "DXF (*.dxf)")
+        if not chosen:
+            return None
+        path = Path(chosen)
+        layers = {table: layer for table in export_dxf.TABLES if (layer := self.controller.layer(table)) is not None}
+        try:
+            with busy(self.iface.mainWindow(), "Exporterar till DXF"):
+                export_dxf.export(layers, data["scale"], path)
+        except export_dxf.DxfError as exc:
+            self._error(f"Kunde inte exportera till DXF. {exc}")
+            return None
+        self._info(f"Sparade plankartan som {path.name}, i {data['crs'].description()} (meter). Linjer, mönster och texter har "
+                   f"rätt storlek i skala 1:{data['scale']:.0f}.")
+        return path
 
     def open_archive(self, parent=None):
         """Samlar planen och dess handlingar i ett arkivpaket med bevarandemetadata (se ``core.archive``). ``parent``:

@@ -20,7 +20,7 @@ WINDOWS = {"ny_plan": "Ny detaljplan", "oppna_plan": "Öppna detaljplan", "datab
            "planens_uppgifter": "Planens uppgifter", "kontroll": "Kontrollera planen", "leverans": "Leverans och export",
            "arkivpaket": "Skapa arkivpaket", "kontrollera_arkivpaket": "Kontrollera arkivpaket",
            "planbeskrivning": "Tagga planbeskrivning", "importera_geometrier": "Importera geometrier",
-           "planmosaik": "Öppna planmosaik", "teckenforklaring_installningar": "Inställningar för teckenförklaring",
+           "planmosaik": "Öppna planmosaik", "exportera_dxf": "Exportera plankartan till DXF", "teckenforklaring_installningar": "Inställningar för teckenförklaring",
            "ngp_installningar": "Inställning anslutning NGP", "uppdatera_katalogen": "Uppdatera planbestämmelsekatalogen",
            "avsluta_redigering": "Avsluta redigering", "stang_plan": "Stäng aktiv plan", "om": "Om Rita Detaljplan"}
 MAX_FEATURES, MAX_SHORT, MAX_VALUE = 100, 400, 80

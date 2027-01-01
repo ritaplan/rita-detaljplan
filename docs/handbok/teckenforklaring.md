@@ -69,7 +69,34 @@ Pluginet gör inte filen till PDF/A. Konvertera den i till exempel Acrobat (hels
 med en PDF/A-validerare som veraPDF. I en PDF med vektorutskrift finns inget blandningsläge: användningens färg täcker
 då grundkartan. Vill du att grundkartan ska synas genom planens färger, lägg den överst i lagerpanelen.
 
-## Vad som kommer med
+## Exportera plankartan till DXF
+
+Behöver någon plankartan i ett CAD-program kan du spara den som DXF:
+
+1. Välj **Rita Detaljplan → <img src="../../rita_detaljplan/icons/export_dxf.svg" width="18" alt="">&nbsp;Exportera plankartan till DXF…** i menyn.
+2. Välj var filen ska sparas.
+
+Kartan får samma utseende som i QGIS, i meter och i planens koordinatsystem. Koordinatsystemet står inte i filen, så tala om
+för mottagaren vilket det är.
+
+| I planen | I DXF-filen |
+|---|---|
+| Gränser | polylinjer med rätt streck och bredd. Gränser som sammanfaller ritas en gång, som i kartan |
+| Användning | ytor fyllda med användningens färg, ett lager för varje beteckning, till exempel *DP_Användning B* |
+| Prickmark, korsmark och ringprickad mark | en skraffering för varje yta |
+| Utfartsförbud, stängsel och lutningspilar | linjer och block |
+| Beteckningar | texter som går att redigera |
+
+- Alla planens lager börjar med **DP_**, så att de hålls ihop i CAD-programmets lagerlista.
+- Mönster, streck och texter har rätt storlek i planens skala (referensskalan i *Planens uppgifter*).
+- Alla beteckningar följer med, även de som kartan döljer för att de krockar med en annan text. Flytta dem vid behov i
+  CAD-programmet.
+- Teckenförklaringen, planbestämmelsernas text, hjälplagren och grundkartan följer inte med.
+- Ser alla linjer lika tunna ut i AutoCAD är visningen av linjebredd avstängd. Slå på den med kommandot `LWDISPLAY`.
+
+QGIS egen export (*Projekt → Importera/exportera*) tappar gränsernas streck, prickmarken och de flesta beteckningarna.
+
+## Vad som kommer med i teckenförklaringen
 
 - Rubrikerna **PLANBESTÄMMELSER**, **GRÄNSLINJER**, **ANVÄNDNING AV …** och **EGENSKAPSBESTÄMMELSER FÖR …**, med
   kategorier.
