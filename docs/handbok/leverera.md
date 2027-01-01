@@ -18,7 +18,9 @@ dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kont
 ## Spara som JSON-fil
 
 1. Välj <img src="../../rita_detaljplan/icons/file_json.svg" width="18" alt="">&nbsp;**Spara som JSON-fil**.
-2. Välj var filen ska sparas.
+2. Ska filen levereras till NGP, till exempel via ett annat program, kryssar du i **Filen ska levereras till NGP på annat sätt**. Då blir nästa
+   ändring av planen en [ny version](#leverera-en-ändrad-plan-igen). Lämna det tomt om filen bara ska granskas.
+3. Välj var filen ska sparas.
 
 Filen följer Lantmäteriets format för detaljplan 4.1 (`application/vnd.lm.detaljplan.v4+json`). Den kan till exempel
 skickas för granskning eller laddas upp på annat sätt.
@@ -71,7 +73,25 @@ validering och visar sedan status och valideringsrapport.
 
 **Får planen valideringsfel** rättar du felen och levererar igen. Planen laddas då upp på samma mottagning.
 
-> Att uppdatera en plan som redan är publicerad (en ny objektversion) stöds inte ännu.
+### Leverera en ändrad plan igen
+
+Har planen levererats förut levererar du den på samma sätt. Den nya leveransen ersätter den förra i NGP, eftersom planen har samma
+identitet.
+
+Dialogen visar vilken version planen får och hur många bestämmelser som är nya, ändrade och borttagna sedan förra leveransen. Planen och
+det som har ändrats får nästa versionsnummer och ett nytt datum. Det som är oförändrat behåller sina. Är inget ändrat är versionen densamma.
+
+Pluginet vet att planen är levererad när
+
+- den har levererats härifrån till *Produktion* (leveranser till *Verifiering* räknas inte),
+- du har sparat den som JSON-fil och kryssat i **Filen ska levereras till NGP på annat sätt**, eller
+- den är [importerad](#importera-en-leverans) som *Samma plan (ändring av detaljplan)*.
+
+Uppgiften ligger i planen, också i databasen, så den följer med till kollegor och kopior. Är planen levererad med ett annat program, eller med
+en äldre version av pluginet, importerar du den levererade filen som *Samma plan* och gör ändringen i den.
+
+> Lantmäteriets specifikation säger inte när versionsnumret ska höjas. Att en ny leverans ersätter den förra står där, men det är inte provat
+> mot NGP.
 
 ## Importera en leverans
 

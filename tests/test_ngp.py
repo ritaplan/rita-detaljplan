@@ -1003,17 +1003,62 @@ class ToolBarDeliveryTests(ExportCase):
         self.assertEqual(self.controller.last_delivery(),
                          {"mottagning": "0f0e0d0c-0b0a-4090-8080-0706050403aa", "plan": "planid", "miljo": "ver"})
 
+    def own_id(self):
+        return self.controller.plan_identity()
+
     def test_after_a_validation_error_the_next_delivery_reuses_the_reception(self):
-        self.controller.remember_delivery("0f0e0d0c-0b0a-4090-8080-0706050403bb", "planid", "ver")
+        self.controller.remember_delivery("0f0e0d0c-0b0a-4090-8080-0706050403bb", self.own_id(), "ver")
         self.toolbar.deliver()
         self.assertEqual(self.client.deliver.call_args.args[2], "0f0e0d0c-0b0a-4090-8080-0706050403bb")
         self.assertTrue(self.requests[0].resuming)
 
     def test_a_reception_from_another_environment_is_not_reused(self):
-        self.controller.remember_delivery("0f0e0d0c-0b0a-4090-8080-0706050403bb", "planid", "prod")
+        self.controller.remember_delivery("0f0e0d0c-0b0a-4090-8080-0706050403bb", self.own_id(), "prod")
         self.toolbar.deliver()
         self.assertIsNone(self.client.deliver.call_args.args[2])
         self.assertFalse(self.requests[0].resuming)
+
+    def test_a_reception_that_went_through_or_was_for_another_plan_is_not_reused(self):
+        for plan, status in ((self.own_id(), "publicerad"), (self.own_id(), "validerad"), ("annan", "valideringsfel")):
+            self.controller.remember_delivery("0f0e0d0c-0b0a-4090-8080-0706050403bb", plan, "ver", status)
+            self.toolbar.deliver()
+            self.assertIsNone(self.client.deliver.call_args.args[2], (plan, status))
+            self.assertFalse(self.requests[-1].resuming)
+
+    def versions(self):
+        self.toolbar.deliver()
+        return [f["properties"]["objektversion"] for f in self.client.deliver.call_args.args[0]["features"]]
+
+    def test_a_changed_plan_is_delivered_as_the_next_version(self):
+        settings.set_ngp_config(ngp.NgpConfig("prod", ngp.PROD_BASE, ngp.PROD_TOKEN, "cfg"))
+        settings.set_ngp_active("prod")
+        self.assertEqual(set(self.versions()), {1})
+        self.assertEqual(set(self.versions()), {1}, "oförändrad: samma version")
+        self.assertIn("oförändrad", self.requests[-1].version)
+        self.controller.set_plan_values({"syfte": "Ett nytt syfte"})
+        plan, *provisions = self.versions()
+        self.assertEqual((plan, set(provisions)), (2, {1}))
+        self.assertIn("blir den version 2 och ersätter version 1", self.requests[-1].version)
+
+    def test_a_delivery_for_verification_or_one_that_failed_is_no_new_version(self):
+        self.versions()
+        self.controller.set_plan_values({"syfte": "Ett nytt syfte"})
+        self.assertEqual(set(self.versions()), {1})
+        settings.set_ngp_config(ngp.NgpConfig("prod", ngp.PROD_BASE, ngp.PROD_TOKEN, "cfg"))
+        settings.set_ngp_active("prod")
+        self.client.deliver.return_value = ngp.Delivery("0f0e0d0c-0b0a-4090-8080-0706050403cc", self.own_id(),
+                                                        ngp.Status("valideringsfel", "t"), None)
+        self.versions()
+        self.controller.set_plan_values({"syfte": "Ett syfte till"})
+        self.assertEqual(set(self.versions()), {1})
+        self.assertEqual(self.requests[-1].version, "")
+
+    def test_a_delivery_that_cannot_be_remembered_is_reported(self):
+        settings.set_ngp_config(ngp.NgpConfig("prod", ngp.PROD_BASE, ngp.PROD_TOKEN, "cfg"))
+        settings.set_ngp_active("prod")
+        with mock.patch.object(self.controller, "mark_delivered", return_value="låst"):
+            self.toolbar.deliver()
+        self.assertTrue(any("kunde inte spara att planen är levererad" in m for m in self.messages()))
 
     def test_errors_in_the_plan_are_passed_to_the_dialog(self):
         self.layers["anvandning_yta"].deleteFeature(self.right.id())
@@ -1197,6 +1242,16 @@ class NgpDialogTests(unittest.TestCase):
         dialog = self.dialog()
         self.assertFalse(dialog.understand.isVisibleTo(dialog))
         self.assertTrue(self.ok(dialog).isEnabled())
+
+    def test_the_version_is_shown_and_a_file_can_count_as_delivered(self):
+        dialog = self.dialog(request=NgpRequest("Plan", "Eskilstuna", "0484", 0, 0, False, "Nu blir den version 2."))
+        self.assertEqual(dialog.version.text(), "Nu blir den version 2.")
+        self.assertFalse(dialog.version.isHidden())
+        self.assertFalse(dialog.mark_file.isEnabled(), "gäller bara filen")
+        dialog.file.setChecked(True)
+        self.assertTrue(dialog.mark_file.isEnabled())
+        self.assertFalse(dialog.mark_file.isChecked())
+        self.assertTrue(self.dialog().version.isHidden())
 
     def test_a_clean_plan_says_so_and_resuming_is_mentioned(self):
         dialog = self.dialog(request=NgpRequest("Plan", "Eskilstuna", "0484", 0, 0, True))

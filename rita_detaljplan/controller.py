@@ -12,6 +12,7 @@ flera bestämmelser, och beteckningen på kartan sätts utifrån dem.
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
 from dataclasses import dataclass
 from functools import partial
@@ -23,8 +24,8 @@ from qgis.core import (NULL, Qgis, QgsExpressionContext, QgsExpressionContextUti
                        QgsProviderRegistry, QgsRectangle, QgsVectorLayer, QgsVectorLayerUtils)
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
-from .core import (assignments, export_ngp, geopackage, model, requirements, rows, rules, settings, symbology,
-                   topology, validation, variants, vertical, whole_use)
+from .core import (assignments, export_ngp, geopackage, model, requirements, rows, rules, settings, storage,
+                   symbology, topology, validation, variants, versions, vertical, whole_use)
 from .core import catalog as cat
 from .core import bestammelse as bm
 from .core import decisions as decisions_module
@@ -855,7 +856,17 @@ class PlanController(QObject):
         reception = read("ngp_mottagning")
         return {"mottagning": reception, "plan": read("ngp_plan"), "miljo": read("ngp_miljo")} if reception else {}
 
-    def remember_delivery(self, reception: str, plan: str, environment: str) -> None:
+    def unfinished_delivery(self, environment: str) -> Optional[str]:
+        """Mottagningen som planen ska laddas upp på igen: den senaste leveransen av den här planen till miljön gick inte
+        igenom. None om den gick igenom, eller gällde en annan plan (projektet kan ha flera)."""
+        last = self.last_delivery()
+        status = self.project.readEntry(self.NGP_SCOPE, "ngp_status")[0]
+        again = (last and last["miljo"] == environment and last["plan"] == self.plan_identity()
+                 and status not in ("validerad", "publicerad"))
+        return last["mottagning"] if again else None
+
+    def remember_delivery(self, reception: str, plan: str, environment: str, status: str = "") -> None:
+        self.project.writeEntry(self.NGP_SCOPE, "ngp_status", status)
         self.project.writeEntry(self.NGP_SCOPE, "ngp_mottagning", reception)
         self.project.writeEntry(self.NGP_SCOPE, "ngp_plan", plan)
         self.project.writeEntry(self.NGP_SCOPE, "ngp_miljo", environment)
@@ -864,7 +875,23 @@ class PlanController(QObject):
     def export_ngp(self, catalog: Optional[cat.Catalog] = None) -> dict:
         """Planen som en leverans till NGP (se ``core.export_ngp``). Ändrar ingenting. ``catalog``: avgör vilka
         bestämmelser som är administrativa (annars katalogen som följer med pluginet)."""
-        return export_ngp.export_plan(validation.collect(self.project), catalog)
+        return self.export_version(catalog)[0]
+
+    def export_version(self, catalog: Optional[cat.Catalog] = None) -> tuple[dict, versions.Changes]:
+        """Leveransen, med version och datum satta efter vad som har ändrats sedan planen senast levererades, och vad det var
+        (se ``core.versions``)."""
+        collection = export_ngp.export_plan(validation.collect(self.project), catalog)
+        return collection, versions.apply(collection, versions.read(versions.place_of(self.project)))
+
+    def mark_delivered(self, collection: dict, place=None, differs=None) -> str:
+        """Kommer ihåg leveransen, så att nästa ändring av planen blir en ny version. ``place``: var planen ligger, om en
+        annan plan kan ha blivit aktiv sedan dess (se ``versions.place_of``). Returnerar varför det inte gick, annars en tom
+        text."""
+        try:
+            versions.write(place or versions.place_of(self.project), versions.snapshot(collection, differs))
+        except (storage.PostgisError, sqlite3.Error) as exc:
+            return str(exc)
+        return ""
 
     def import_ngp(self, collection: dict, catalog: cat.Catalog, new_plan: bool = False) -> "ImportSummary":
         """Importerar en leverans i Lantmäteriets JSON-format (samma form som ``export_ngp`` skriver, se
@@ -926,6 +953,7 @@ class PlanController(QObject):
                 report.append(ReportLine(FOLDED, area.table, entry.kod, provision.formulering, note=note))
             if had_fold and not area.provisions:
                 plan.areas.remove(area)  # ytan fanns bara för genomförandetiden: ingen tom yta utan bestämmelse
+        differs: set[str] = set()  # identiteter på det som inte blir likadant som i filen (se versions.snapshot)
         fids = []
         for area in plan.areas:
             fid = self._modify(lambda area=area: self._add_area(area.table, area.geometry))
@@ -1059,6 +1087,8 @@ class PlanController(QObject):
                 if provision.identity and provision.identity["objektidentitet"] not in identities:
                     identities.add(provision.identity["objektidentitet"])
                     extra.update(provision.identity)
+                    if moved_to is not None:
+                        differs.add(provision.identity["objektidentitet"])
                 if extra:
                     row_fid = row["_fid"]
                     self._modify(lambda extra=extra, row_fid=row_fid: apply_attributes(
@@ -1069,6 +1099,15 @@ class PlanController(QObject):
             self.set_documents(plan.documents)
         self._changed()
         notes = []
+        if plan.identity:  # samma plan som i filen: det som ändras härifrån blir en ny version av den
+            delivered = export_ngp.export_plan(validation.collect(self.project))
+            if plan.reprojected:
+                differs.update(f["properties"]["objektidentitet"] for f in delivered["features"])
+            if skipped or folded or translated:
+                differs.add(plan.identity["objektidentitet"])
+            problem = self.mark_delivered(delivered, differs=differs)
+            if problem:
+                warnings.append(f"Planens version kunde inte sparas, så pluginet vet inte att planen är levererad: {problem}")
         if len(plan.decisions) > 1:
             notes.append(f"Planen har {len(plan.decisions)} beslut. Alla finns under Planens uppgifter → Beslut, och "
                          "varje bestämmelse hör till samma beslut som i filen.")

@@ -36,7 +36,7 @@ def confirmation_text(config: NgpConfig, plan_name: str, kommun: str, kommunkod:
     if errors:
         lines.append(f"Planen har {errors} fel som NGP stoppar. Leveransen kommer troligen att få valideringsfel.")
     if resuming:
-        lines.append("Planen laddas upp igen på den tidigare mottagningen (den fick valideringsfel).")
+        lines.append("Planen laddas upp igen på den tidigare mottagningen (den gick inte igenom).")
     lines.append("Leveransen kan inte ångras härifrån. Vill du fortsätta?")
     return "<br><br>".join(lines)
 
