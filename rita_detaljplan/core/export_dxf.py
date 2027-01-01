@@ -5,8 +5,8 @@ beteckningar försvinner. Här översätts symbolerna i stället till det som mo
 
   * varje slags gräns är polylinjer på ett eget lager, med rätt linjetyp och bredd. Gränser som sammanfaller ritas en gång,
     precis som i kartan;
-  * användningens färg är en fylld skraffering, med ett lager för varje beteckning;
-  * prickmark, korsmark och ringprickad mark är skrafferingar med mönster, en för varje yta;
+  * användningens färg är en fylld yta, med ett lager för varje beteckning;
+  * prickmark, korsmark och ringprickad mark är ett block för varje yta, med hela prickar och kors som i kartan;
   * beteckningarna är redigerbara texter, där de står i kartan.
 
 Uttrycken, måtten och färgerna hämtas ur lagrens symbologi, så att kartan och DXF-filen inte kan glida isär. Måtten gäller i
@@ -43,19 +43,23 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 
 from . import symbology
-from .dxf import BLACK, CONTINUOUS, Drawing, PatternLine, Point, marker_pattern, octagon
+from .dxf import CONTINUOUS, Drawing, Point, rows
 
 TABLES = ("detaljplan", "anvandning_yta", "egenskap_yta", "egenskap_linje", "egenskap_punkt")  # lagren som följer med
 PREFIX = "DP_"  # planens lager hålls ihop i CAD-programmets lagerlista
 CAP_HEIGHT = 0.716  # versalhöjden i delar av textstorleken (Arial); CAD anger textens höjd som versalhöjd
 FONTS = {False: ("Rita", "arial.ttf"), True: ("Rita fet", "arialbd.ttf")}
+HAIRLINE_MM = 0.13  # en linje med bredden noll är en hårfin linje i QGIS
 MISSING = "Saknar bestämmelse"
 FILL_LAYERS = {
-    "Marken får inte förses med byggnad/byggnadsverk": ("Prickmark", "RITA_PRICKMARK"),
-    "Marken får endast förses med viss typ av byggnadsverk": ("Korsmark", "RITA_KORSMARK"),
-    "Marken får endast förses med byggnadsverk under mark": ("Ringprickad mark", "RITA_RINGMARK"),
-    symbology.UNASSIGNED: (MISSING, "RITA_SAKNAS"),
+    "Marken får inte förses med byggnad/byggnadsverk": "Prickmark",
+    "Marken får endast förses med viss typ av byggnadsverk": "Korsmark",
+    "Marken får endast förses med byggnadsverk under mark": "Ringprickad mark",
+    symbology.UNASSIGNED: MISSING,
 }
+# Linjetyperna har standardnamn som liknar dem mest. Program som inte läser måtten i filen (LibreCAD) ritar då sin egen
+# motsvarighet i stället för en heldragen linje. Varianterna på 2 används sällan, så de krockar inte med mottagarens.
+LINETYPES = {"Planområdesgräns": "BORDER2", "Användningsgräns": "DASHDOT2", "Egenskapsgräns": "DIVIDE2"}
 LINE_LAYERS = {"Utfart får inte finnas": "Utfartsförbud", "Stängsel ska finnas": "Stängsel",
                symbology.UNASSIGNED: MISSING}
 MM_PER_UNIT = {Qgis.RenderUnit.Millimeters: 1.0, Qgis.RenderUnit.Points: 25.4 / 72, Qgis.RenderUnit.Inches: 25.4}
@@ -213,7 +217,7 @@ class _Exporter:
         pattern = self._pattern(part, width)
         linetype = CONTINUOUS
         if pattern and not fixed:
-            linetype = self.drawing.linetype("RITA_" + name.upper().replace(" ", "_"), pattern, name)
+            linetype = self.drawing.linetype(LINETYPES.get(name, "DASHED2"), pattern, name)
         layer = self.drawing.layer(PREFIX + name, _rgb(part.color()), linetype, width)
         offset = self._metres(part.dashPatternOffset(), part.dashPatternOffsetUnit()) if part.useCustomDashPattern() else 0.0
         for line in lines:
@@ -243,11 +247,15 @@ class _Exporter:
         else:
             return
         layer = self.drawing.layer(PREFIX + name, colour)
-        block = self.drawing.block(f"RITA_{name.upper().replace(' ', '_')}_{self._block_number(name, part)}", draw)
+        block = self.drawing.block(self._block_name(name, self._block_number(name, part)), draw)
         for line in lines:
             for distance in self._places(part, line):
                 point, angle = line.at(distance)
                 self.drawing.insert(layer, block, point, angle if part.rotateSymbols() else 0.0)
+
+    def _block_name(self, name: str, which) -> str:
+        """Skalan (eller ytans identitet) ingår: klistras två planer in i samma ritning får de inte ta varandras block."""
+        return f"RITA_{name.upper().replace(' ', '_')}_{which}_{self.per_mm * 1000:.0f}"
 
     def _block_number(self, name: str, part) -> int:
         numbers = self.__dict__.setdefault("_numbers", {}).setdefault(name, [])
@@ -284,7 +292,7 @@ class _Exporter:
         radius = self._metres(marker.size(), marker.sizeUnit()) / 2
         filled = marker.color().alpha() > 0
         stroked = marker.strokeStyle() != Qt.PenStyle.NoPen
-        width = self._mm(marker.strokeWidth(), marker.strokeWidthUnit())
+        width = self._mm(marker.strokeWidth(), marker.strokeWidthUnit()) or HAIRLINE_MM
         turn = math.radians(-marker.angle())  # QGIS vrider medurs
 
         def place(points):
@@ -309,7 +317,7 @@ class _Exporter:
 
         def draw(d: Drawing) -> None:
             if filled:
-                d.hatch("0", [points], bulges=[bulges] if bulges else ())
+                d.fill("0", [points], bulges=[bulges] if bulges else ())
             if stroked:
                 d.polyline("0", points, True, bulges, width)
 
@@ -339,43 +347,69 @@ class _Exporter:
                             and part.brushStyle() != Qt.BrushStyle.NoBrush:
                         self._solid(feature, value, part, rings, is_use)
                     elif isinstance(part, QgsPointPatternFillSymbolLayer):
-                        self._points(value, part, rings)
+                        self._points(feature, value, part, rings)
                     elif isinstance(part, QgsLinePatternFillSymbolLayer):
-                        self._stripes(value, part, rings)
+                        self._stripes(feature, value, part, rings)
 
     def _solid(self, feature: QgsFeature, value: str, part, rings, is_use: bool) -> None:
         missing = value == symbology.UNASSIGNED
         label = str(feature["beteckning"] or "").strip() if is_use and not missing else ""
         colour = _rgb(part.color())
         layer = self.drawing.layer(f"{PREFIX}{MISSING} (användning)" if missing else f"{PREFIX}Användning {label}", colour)
-        self.drawing.hatch(layer, rings, colour=colour)
+        self.drawing.fill(layer, rings, colour=colour)
 
-    def _points(self, value: str, part: QgsPointPatternFillSymbolLayer, rings) -> None:
-        name, pattern = FILL_LAYERS[value]
-        marker = part.subSymbol().symbolLayer(0)
-        size = self._metres(marker.size(), marker.sizeUnit())
-        width = self._mm(marker.strokeWidth(), marker.strokeWidthUnit())
-        if marker.shape() == Shape.Cross:
-            figure = [((-size / 2, 0.0), (size / 2, 0.0)), ((0.0, -size / 2), (0.0, size / 2))]
-        elif marker.color().alpha() > 0:  # en fylld prick: en ring så smal att linjens bredd fyller den
-            width = size / self.per_mm / 2
-            figure = octagon(size / 2)
-        else:
-            figure = octagon(size)
-        across = (self._metres(part.distanceX(), part.distanceXUnit()), 0.0)
-        up = (self._metres(part.displacementX(), part.displacementXUnit()),
-              self._metres(part.distanceY(), part.distanceYUnit()))
-        layer = self.drawing.layer(PREFIX + name, BLACK, width_mm=width or 0.13)
-        origin = (min(x for x, _y in rings[0]) + across[0] / 2, min(y for _x, y in rings[0]) + up[1] / 2)
-        self.drawing.hatch(layer, rings, pattern, marker_pattern(figure, across, up, origin))
+    def _area_block(self, feature: QgsFeature, name: str, rings, draw) -> None:
+        """Mönstret på en ytdel som ett block, så att det går att markera och flytta som ett objekt."""
+        number = self.__dict__.setdefault("_areas", 0) + 1
+        self._areas = number
+        corner = min(x for x, _y in rings[0]), min(y for _x, y in rings[0])
+        local = [[(x - corner[0], y - corner[1]) for x, y in ring] for ring in rings]  # små tal inne i blocket
+        block = self.drawing.block(self._block_name(name, f"{feature['objektidentitet']}_{number}"), lambda d: draw(d, local))
+        self.drawing.insert(PREFIX + name, block, corner)
 
-    def _stripes(self, value: str, part: QgsLinePatternFillSymbolLayer, rings) -> None:
-        name, pattern = FILL_LAYERS[value]
+    def _points(self, feature: QgsFeature, value: str, part: QgsPointPatternFillSymbolLayer, rings) -> None:
+        name = FILL_LAYERS[value]
+        draw, colour = self._pattern_marker(part.subSymbol().symbolLayer(0))
+        self.drawing.layer(PREFIX + name, colour)
+        marker = self.drawing.block(self._block_name(name, "markör"), draw)
+        across = self._metres(part.distanceX(), part.distanceXUnit())
+        up = self._metres(part.distanceY(), part.distanceYUnit())
+        shift = self._metres(part.displacementX(), part.displacementXUnit())  # varannan rad
+
+        def pattern(d: Drawing, local) -> None:
+            for index, y, left, right in rows(local, up, up / 2):
+                start = across / 2 + (shift if index % 2 else 0.0)
+                first = math.ceil((left - start) / across)
+                count = math.floor((right - start) / across) - first + 1
+                if count > 0:
+                    d.row("0", marker, (start + first * across, y), count, across)
+
+        self._area_block(feature, name, rings, pattern)
+
+    def _pattern_marker(self, marker: QgsSimpleMarkerSymbolLayer):
+        if marker.shape() != Shape.Circle or marker.color().alpha() == 0:
+            return self._marker(marker)
+        # en fylld prick: en ring med halva måttet, så smal att linjens bredd fyller den (lättare att rita än tusentals ytor)
+        quarter = self._metres(marker.size(), marker.sizeUnit()) / 4
+        width = 2 * quarter / self.per_mm
+        return (lambda d: d.polyline("0", [(-quarter, 0), (quarter, 0)], True, [1, 1], width)), _rgb(marker.color())
+
+    def _stripes(self, feature: QgsFeature, value: str, part: QgsLinePatternFillSymbolLayer, rings) -> None:
+        name = FILL_LAYERS[value]
         distance = self._metres(part.distance(), part.distanceUnit())
         angle = math.radians(part.lineAngle())
-        layer = self.drawing.layer(PREFIX + name, _rgb(part.color()), width_mm=self._mm(part.lineWidth(), part.lineWidthUnit()))
-        offset = (-distance * math.sin(angle), distance * math.cos(angle))
-        self.drawing.hatch(layer, rings, pattern, [PatternLine(part.lineAngle(), rings[0][0], offset)])
+        width = self._mm(part.lineWidth(), part.lineWidthUnit())
+        self.drawing.layer(PREFIX + name, _rgb(part.color()), width_mm=width)
+
+        def turned(point: Point, by: float) -> Point:
+            return (point[0] * math.cos(by) - point[1] * math.sin(by), point[0] * math.sin(by) + point[1] * math.cos(by))
+
+        def pattern(d: Drawing, local) -> None:
+            level = [[turned(point, -angle) for point in ring] for ring in local]
+            for _index, y, left, right in rows(level, distance, 0.0):
+                d.polyline("0", [turned((left, y), angle), turned((right, y), angle)], width_mm=width)
+
+        self._area_block(feature, name, rings, pattern)
 
     # -- objekt på linjer och punkter -----------------------------------------------------
     def line_objects(self, table: str) -> None:
@@ -390,7 +424,7 @@ class _Exporter:
                 continue
             draw, colour = self._marker(symbol.symbolLayer(0))
             layer = self.drawing.layer(PREFIX + MISSING, colour)
-            block = self.drawing.block("RITA_PUNKT_SAKNAS", draw)
+            block = self.drawing.block(self._block_name(MISSING, "punkt"), draw)
             for vertex in feature.geometry().vertices():
                 self.drawing.insert(layer, block, (vertex.x(), vertex.y()))
 

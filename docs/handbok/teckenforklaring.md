@@ -83,7 +83,7 @@ för mottagaren vilket det är.
 |---|---|
 | Gränser | polylinjer med rätt streck och bredd. Gränser som sammanfaller ritas en gång, som i kartan |
 | Användning | ytor fyllda med användningens färg, ett lager för varje beteckning, till exempel *DP_Användning B* |
-| Prickmark, korsmark och ringprickad mark | en skraffering för varje yta |
+| Prickmark, korsmark och ringprickad mark | ett block för varje yta |
 | Utfartsförbud, stängsel och lutningspilar | linjer och block |
 | Beteckningar | texter som går att redigera |
 
@@ -92,6 +92,7 @@ för mottagaren vilket det är.
 - Alla beteckningar följer med, även de som kartan döljer för att de krockar med en annan text. Flytta dem vid behov i
   CAD-programmet.
 - Teckenförklaringen, planbestämmelsernas text, hjälplagren och grundkartan följer inte med.
+- LibreCAD ritar gränserna med sina egna streck, som liknar men inte är exakt desamma som plankartans.
 - Ser alla linjer lika tunna ut i AutoCAD är visningen av linjebredd avstängd. Slå på den med kommandot `LWDISPLAY`.
 
 QGIS egen export (*Projekt → Importera/exportera*) tappar gränsernas streck, prickmarken och de flesta beteckningarna.

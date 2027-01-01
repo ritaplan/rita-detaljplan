@@ -1,5 +1,4 @@
 """DXF-exporten: filens uppbyggnad (utan QGIS) och att plankartans symboler, lager och texter följer med (kräver QGIS)."""
-import math
 import sys
 import tempfile
 import unittest
@@ -53,7 +52,8 @@ class DrawingTests(unittest.TestCase):
         drawing.polyline(layer, [(0, 0), (10, 0), (10, 5)], True, width_mm=0.5)
         block = drawing.block("RING", lambda d: d.polyline("0", [(-1, 0), (1, 0)], True, [1, 1]))
         drawing.insert(layer, block, (3, 4), 30)
-        drawing.hatch(layer, [[(0, 0), (10, 0), (10, 5), (0, 0)]])
+        drawing.row(layer, block, (0, 0), 90, 2.0)
+        drawing.fill(layer, [[(0, 0), (10, 0), (10, 5), (0, 0)]])
         drawing.text(layer, "e₁₂ {a}\nb", (1, 2), 2.5, drawing.style("Rita", "arial.ttf"))
         return drawing
 
@@ -90,23 +90,34 @@ class DrawingTests(unittest.TestCase):
         self.assertEqual(first(layers["Gräns å-ä"], "420"), str(255 << 16))
         self.assertEqual(first(layers["0"], "62"), "7")
 
-    def test_the_marker_pattern_repeats_the_marker_at_every_point_of_the_grid(self):
-        across, up, origin = (10.0, 0.0), (5.0, 10.0), (100.0, 200.0)
-        for figure in ([((-1, 0), (1, 0)), ((0, -1), (0, 1))], dxf.octagon(2)):
-            for line, (start, _end) in zip(dxf.marker_pattern(figure, across, up, origin), figure):
-                direction = math.cos(math.radians(line.angle)), math.sin(math.radians(line.angle))
-                period = line.dashes[0] - line.dashes[1]
-                for i in range(-3, 4):
-                    for j in range(-3, 4):
-                        # markörens hörn i rutnätspunkten (i, j) ligger på början av ett streck på någon av linjerna
-                        x = i * across[0] + j * up[0]
-                        y = i * across[1] + j * up[1]
-                        side = line.offset[1] * direction[0] - line.offset[0] * direction[1]
-                        step = (y * direction[0] - x * direction[1]) / side
-                        self.assertAlmostEqual(step, round(step), places=6)
-                        along = ((x - step * line.offset[0]) * direction[0] + (y - step * line.offset[1]) * direction[1]) / period
-                        self.assertAlmostEqual(along, round(along), places=6)
-                self.assertAlmostEqual(line.base[0], origin[0] + start[0])
+    def test_a_long_row_is_few_objects_but_has_every_marker(self):
+        text = self.sample().content()
+        inserts = {}  # block -> det som ligger i det
+        name = None
+        for kind, pairs in objects(text, "BLOCKS"):
+            if kind == "BLOCK":
+                self.assertIsNone(name, "ett block får inte börja inne i ett annat")
+                name = first((kind, pairs), "2")
+                inserts[name] = []
+            elif kind == "ENDBLK":
+                name = None
+            elif kind == "INSERT":
+                inserts[name].append((float(first((kind, pairs), "10")), first((kind, pairs), "2")))
+
+        def places(block, x):
+            return [x] if block == "RING" else [p for at, inner in inserts[block] for p in places(inner, x + at)]
+
+        row = [e for e in objects(text) if e[0] == "INSERT"][1:]
+        self.assertLess(len(row), 10)
+        found = sorted(p for e in row for p in places(first(e, "2"), float(first(e, "10"))))
+        self.assertEqual(found, [2.0 * i for i in range(90)])
+
+    def test_rows_go_through_the_area_but_not_through_its_holes(self):
+        square = [(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)]
+        hole = [(4, 4), (6, 4), (6, 6), (4, 6), (4, 4)]
+        found = [(y, left, right) for _index, y, left, right in dxf.rows([square, hole], 4, 1)]
+        self.assertEqual(found, [(1, 0, 10), (5, 0, 4), (5, 6, 10), (9, 0, 10)])
+        self.assertEqual(len(list(dxf.rows([[(0, 0), (5, 5), (0, 10)]], 5, 0))), 2, "en linje genom ett hörn räknas en gång")
 
     def test_ezdxf_finds_no_errors(self):
         try:
@@ -151,12 +162,26 @@ class ExportTests(PlanCase):
             r, g, b = symbology.FARGER[colour]
             self.assertEqual(first(layers["DP_Användning " + name], "420"), str(r << 16 | g << 8 | b))
 
-    def test_a_pattern_is_one_hatch_for_each_area(self):
-        for symbol, layer, families in ((PRICKMARK, "Prickmark", "8"), (KORSMARK, "Korsmark", "2")):
+    def test_a_pattern_is_one_block_for_each_area(self):
+        """Inte en skraffering: LibreCAD och QCAD läser inte mönster som beskrivs i filen."""
+        for symbol, layer in ((PRICKMARK, "Prickmark"), (KORSMARK, "Korsmark")):
             with self.subTest(layer):
                 self.add("egenskap_yta", INSIDE, bestammelser=1, symbol=symbol, beteckning="")
-                hatch, = self.on(self.export(), layer, "HATCH")
-                self.assertEqual((first(hatch, "70"), first(hatch, "78")), ("0", families))
+                found = self.on(self.export(), layer)
+                self.assertEqual([e[0] for e in found], ["INSERT"])
+        self.assertEqual({first(e, "2") for e in objects(self.text) if e[0] == "HATCH"} - {"SOLID"}, set())
+
+    def test_the_boundaries_have_line_types_that_other_programs_know(self):
+        self.add("detaljplan", PLAN)
+        self.use(LEFT, "B")
+        self.use(RIGHT, "GATA", "Ljusgrå")
+        self.add("egenskap_yta", INSIDE, bestammelser=1, beteckning="e1")
+        self.export()
+        layers = {first(o, "2"): first(o, "6") for o in objects(self.text, "TABLES") if o[0] == "LAYER"}
+        defined = {first(o, "2") for o in objects(self.text, "TABLES") if o[0] == "LTYPE"}
+        for name, linetype in export_dxf.LINETYPES.items():
+            self.assertEqual(layers["DP_" + name], linetype)
+            self.assertIn(linetype, defined, "måtten följer med i filen")
 
     def test_every_symbol_in_the_map_has_a_layer(self):
         self.assertEqual(set(export_dxf.FILL_LAYERS), {*symbology.AREA_SYMBOLS, symbology.UNASSIGNED})

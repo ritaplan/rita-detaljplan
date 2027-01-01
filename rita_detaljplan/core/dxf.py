@@ -1,8 +1,11 @@
-"""Skriver en DXF-fil (AutoCAD 2007, AC1021) med lager, linjetyper, block, skrafferingar och texter. Ren Python, utan QGIS.
+"""Skriver en DXF-fil (AutoCAD 2007, AC1021) med lager, linjetyper, block, fyllda ytor och texter. Ren Python, utan QGIS.
 
 Filen byggs av en tom mall (``data/dxf/mall.dxf``, se ``tools/build_dxf_template.py``) som fylls med det som ritats. Formatet är
 valt för att det är det äldsta som är i UTF-8 (å, ä och ö i lagernamn) och har fria färger, så att även äldre
 CAD-program kan läsa filen.
+
+Mönster (prickmark, korsmark) ritas med block och inte som skraffering: LibreCAD och QCAD läser bara ett mönsters namn och
+letar efter det bland sina egna, så ett eget mönster försvinner där.
 
 Alla mått är i ritningens enhet, meter. Linjetyper och mönster har sina mått inbyggda, så de ser rätt ut utan att någon
 skala behöver ställas in i CAD-programmet. Linjebredder är i millimeter på papper, som i alla CAD-program.
@@ -11,9 +14,8 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, Iterator, Optional, Sequence
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "data" / "dxf" / "mall.dxf"
 MODEL_SPACE, LAYER_TABLE, LTYPE_TABLE, STYLE_TABLE, BLOCK_TABLE = "17", "1", "2", "5", "9"  # handtag i mallen
@@ -22,20 +24,11 @@ FIRST_HANDLE = 0x1000  # mallens egna handtag är lägre
 LINEWEIGHTS = (0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211)
 BLACK = (0, 0, 0)
 CONTINUOUS = "Continuous"
+ROW_SIZES = (64, 16, 4, 1)
 SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 
 Point = tuple[float, float]
 Colour = tuple[int, int, int]
-
-
-@dataclass(frozen=True)
-class PatternLine:
-    """En familj parallella streck i ett mönster: vinkel (grader), en punkt på första linjen, steget till nästa linje och
-    streckens längder (positiv = streck, negativ = lucka, tomt = heldragen)."""
-    angle: float
-    base: Point
-    offset: Point
-    dashes: tuple[float, ...] = ()
 
 
 def number(value: float) -> str:
@@ -159,12 +152,13 @@ class Drawing:
                    (100, "AcDbSymbolTableRecord"), (100, "AcDbBlockTableRecord"), (2, name), (340, 0), (70, 6), (280, 1),
                    (281, 0))
         previous = self._target, self._owner
-        self._target, self._owner = self._parts["BLOCKS"], record
+        self._target, self._owner = [], record  # eget utrymme: ``draw`` kan i sin tur skapa block
         self._tags(self._target, (0, "BLOCK"), (5, self._handle()), (330, record), (100, "AcDbEntity"), (8, "0"),
                    (100, "AcDbBlockBegin"), (2, name), (70, 0), (10, 0.0), (20, 0.0), (30, 0.0), (3, name), (1, ""))
         draw(self)
         self._tags(self._target, (0, "ENDBLK"), (5, self._handle()), (330, record), (100, "AcDbEntity"), (8, "0"),
                    (100, "AcDbBlockEnd"))
+        self._parts["BLOCKS"] += self._target
         self._target, self._owner = previous
         return name
 
@@ -200,13 +194,11 @@ class Drawing:
                      (1, chunks[-1] if chunks else ""), (7, style), (50, float(rotation % 360)))
         self._grow([at])
 
-    def hatch(self, layer: str, rings: Sequence[Sequence[Point]], pattern: str = "SOLID", lines: Sequence[PatternLine] = (),
-              bulges: Sequence[Sequence[float]] = (), colour: Optional[Colour] = None) -> None:
-        """En fylld yta, eller med ``lines`` ett mönster. ``rings``: alla ringar, även hålen: det som ligger innanför ett
-        udda antal ringar fylls."""
-        solid = not lines
-        pairs: list[tuple] = [(10, 0.0), (20, 0.0), (30, 0.0), (210, 0.0), (220, 0.0), (230, 1.0), (2, pattern),
-                              (70, int(solid)), (71, 0), (91, len(rings))]
+    def fill(self, layer: str, rings: Sequence[Sequence[Point]], bulges: Sequence[Sequence[float]] = (),
+             colour: Optional[Colour] = None) -> None:
+        """En fylld yta. ``rings``: alla ringar, även hålen: det som ligger innanför ett udda antal ringar fylls."""
+        pairs: list[tuple] = [(10, 0.0), (20, 0.0), (30, 0.0), (210, 0.0), (220, 0.0), (230, 1.0), (2, "SOLID"),
+                              (70, 1), (71, 0), (91, len(rings))]
         for number_, ring in enumerate(rings):
             points = list(ring[:-1] if len(ring) > 1 and tuple(ring[0]) == tuple(ring[-1]) else ring)
             arcs = bulges[number_] if bulges else ()
@@ -217,15 +209,25 @@ class Drawing:
                     pairs.append((42, float(arcs[index])))
             pairs.append((97, 0))
             self._grow(points)
-        pairs += [(75, 0), (76, 1 if solid else 2)]
-        if not solid:
-            pairs += [(52, 0.0), (41, 1.0), (77, 0), (78, len(lines))]
-            for line in lines:
-                pairs += [(53, float(line.angle)), (43, float(line.base[0])), (44, float(line.base[1])),
-                          (45, float(line.offset[0])), (46, float(line.offset[1])), (79, len(line.dashes)),
-                          *((49, float(dash)) for dash in line.dashes)]
-        pairs.append((98, 0))
+        pairs += [(75, 0), (76, 1), (98, 0)]
         self._entity("HATCH", layer, "AcDbHatch", *pairs, colour=colour)
+
+    def row(self, layer: str, block: str, at: Point, count: int, step: float) -> None:
+        """``count`` stycken av ett block i en vågrät rad. Långa rader byggs av block med 64, 16 och 4 stycken, så att en yta
+        med tusentals prickar ändå blir få objekt."""
+        x, size = at[0], ROW_SIZES[0]
+        while count:
+            while size > count:
+                size //= 4
+            self.insert(layer, self._row_block(block, size, step), (x, at[1]))
+            x, count = x + size * step, count - size
+
+    def _row_block(self, block: str, size: int, step: float) -> str:
+        if size == 1:
+            return block
+        smaller = self._row_block(block, size // 4, step)
+        return self.block(f"{block}_X{size}", lambda d: [d.insert("0", smaller, (i * size // 4 * step, 0.0))
+                                                         for i in range(4)])
 
     # -- filen ------------------------------------------------------------------------
     def content(self) -> str:
@@ -246,40 +248,20 @@ class Drawing:
         Path(path).write_text(self.content(), encoding="utf-8", newline="\r\n")
 
 
-# -- mönster av markörer -----------------------------------------------------------------
-def _lattice(angle: float, a: Point, b: Point) -> Optional[tuple[float, Point]]:
-    """För rutnätet a, b: avståndet mellan punkterna längs en linje i riktningen ``angle``, och steget till nästa parallella
-    linje. None om ingen linje i den riktningen träffar rutnätet igen."""
-    dx, dy = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-    vectors = [(i * a[0] + j * b[0], i * a[1] + j * b[1]) for i in range(-6, 7) for j in range(-6, 7) if i or j]
-    size = math.hypot(*a)
-    along = [v for v in vectors if abs(v[0] * dy - v[1] * dx) < 1e-6 * size and v[0] * dx + v[1] * dy > 0]
-    if not along:
-        return None
-    period = min(math.hypot(*v) for v in along)
-    aside = [v for v in vectors if dx * v[1] - dy * v[0] > 1e-6 * size]
-    step = min(aside, key=lambda v: (round(dx * v[1] - dy * v[0], 9), math.hypot(*v)))
-    return period, step
-
-
-def marker_pattern(segments: Sequence[tuple[Point, Point]], a: Point, b: Point, origin: Point) -> list[PatternLine]:
-    """Ett mönster som upprepar en liten figur (``segments``: raka streck runt origo) i rutnätet a, b med början i
-    ``origin``. Så blir prickmark och korsmark en enda skraffering i stället för tusentals lösa objekt."""
-    lines = []
-    for (x0, y0), (x1, y1) in segments:
-        length = math.hypot(x1 - x0, y1 - y0)
-        angle = math.degrees(math.atan2(y1 - y0, x1 - x0))
-        found = _lattice(angle, a, b)
-        if found is None or found[0] <= length:
-            raise ValueError("mönstret går inte att beskriva med streck")
-        period, step = found
-        lines.append(PatternLine(angle % 360, (origin[0] + x0, origin[1] + y0), step, (length, length - period)))
-    return lines
-
-
-def octagon(diameter: float) -> list[tuple[Point, Point]]:
-    """En cirkel som åtta raka streck (riktningarna 0, 45, 90 och 135 grader går att upprepa i mönstrens rutnät)."""
-    radius = diameter / 2 / math.cos(math.radians(11.25))  # samma medelbredd som cirkeln
-    corners = [(radius * math.cos(math.radians(22.5 + 45 * i)), radius * math.sin(math.radians(22.5 + 45 * i)))
-               for i in range(9)]
-    return list(zip(corners[:-1], corners[1:]))
+# -- mönster -------------------------------------------------------------------------------
+def rows(rings: Sequence[Sequence[Point]], spacing: float, start: float) -> Iterator[tuple[int, float, float, float]]:
+    """Skär en yta med vågräta linjer: (linjens nummer, y, x där linjen går in i ytan, x där den går ut). ``start``: y för
+    linje noll. Hål räknas bort: en linje genom ett hål ger två bitar."""
+    edges = [(a, b) for ring in rings for a, b in zip(ring, [*ring[1:], ring[0]]) if a[1] != b[1]]
+    if not edges:
+        return
+    crossings: dict[int, list[float]] = {}
+    for (x0, y0), (x1, y1) in edges:
+        low, high = min(y0, y1), max(y0, y1)
+        for index in range(math.ceil((low - start) / spacing), math.ceil((high - start) / spacing)):
+            y = start + index * spacing  # low <= y < high: en linje genom ett hörn räknas en gång
+            crossings.setdefault(index, []).append(x0 + (y - y0) / (y1 - y0) * (x1 - x0))
+    for index, found in sorted(crossings.items()):
+        found.sort()
+        for left, right in zip(found[::2], found[1::2]):
+            yield index, start + index * spacing, left, right

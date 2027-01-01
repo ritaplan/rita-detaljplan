@@ -7,7 +7,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 ### Nytt
 
 - **Exportera plankartan till DXF**
-  - Välj *Rita Detaljplan → Exportera plankartan till DXF…* i menyn. Filen går att öppna i AutoCAD och andra CAD-program.
+  - Välj *Rita Detaljplan → Exportera plankartan till DXF…* i menyn. Filen är gjord för AutoCAD och andra CAD-program.
   - Kartan ser ut som i QGIS: gränsernas streck och bredd, användningarnas färger, prickmark, korsmark och ringprickad mark,
     utfartsförbud, stängsel, lutningspilar och beteckningar. QGIS egen DXF-export tappar det mesta av det.
   - Varje slags gräns, mönster och användning ligger på ett eget lager som börjar med *DP_*, och beteckningarna är texter som går
