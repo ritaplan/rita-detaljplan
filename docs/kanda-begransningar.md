@@ -44,6 +44,8 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   digitala plan. För fyra avstod pluginet, och då ligger kartan efter passpunkterna. Med gränser från fel plan avstod pluginet varje gång.
   Passpunkterna var simulerade utom på en karta, där AI:n läste av dem själv.
   Verktyget är provat i QGIS på Windows, men inte med ChatGPT. Kartor som är skeva på olika sätt i olika delar går inte att räta ut.
+- **DXF-exporten.** Filen är provad i LibreCAD 2.2.0 och kontrollerad med programbiblioteken ezdxf och GDAL, men inte provad i
+  AutoCAD, DWG TrueView eller QCAD. LibreCAD ritar gränserna med sina egna streck i stället för filens.
 - **QGIS-version och system.** Testat med QGIS 4.2.2 och 4.4 på Windows 11 och på Fedora Linux 45 (Workstation Edition).
   Andra versioner och macOS är inte provade.
 - **Arkivpaket.** Bevarandemetadatan (`metadata/PREMIS.xml`) är giltig mot Library of Congress schema för PREMIS 3.0 och följer

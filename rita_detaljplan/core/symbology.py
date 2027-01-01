@@ -444,6 +444,7 @@ def _slope_arrow_layer(reference_scale: float, size_mm: float):
     return generator
 
 
+LEADER, SLOPE_ARROW = "Ledlinje", "Lutningspil"  # linjeskiktens namn, se use_outlines och property_outlines
 LEADER_INSET_MM = 3.5  # hur långt in i ytan ledlinjen slutar (mm på papper i referensskalan)
 LEADER_GAP_MM = 0.4  # luft mellan ledlinjens yttre ände och texten (mm på papper i referensskalan)
 TEXT_HEIGHT = 0.6  # textrutans halva höjd, i delar av textstorleken (för ledlinjens ände vid texten)
@@ -691,10 +692,16 @@ def style_plan_area_solid(layer: QgsVectorLayer, style: QgsStyle | None = None, 
     _set_renderer(layer, QgsSingleSymbolRenderer(_fill(None, outline)), reference_scale)
 
 
+def use_outlines(style: QgsStyle, layers: dict[str, QgsVectorLayer], reference_scale: float) -> dict:
+    """Linjerna på en användningsyta, namn -> linjeskikt, i ritordning (används också av DXF-exporten)."""
+    expression = hierarchical_boundary(layers, "anvandning_yta", ("detaljplan",))
+    return {"Användningsgräns": _generated_outline(style, "Användningsgräns", expression),
+            LEADER: _leader_layer(reference_scale, USE_TEXT_MM)}
+
+
 def style_use(layer: QgsVectorLayer, style: QgsStyle, layers: dict[str, QgsVectorLayer],
               reference_scale: float = 1000) -> None:
-    expression = hierarchical_boundary(layers, "anvandning_yta", ("detaljplan",))
-    _style_use(layer, reference_scale, lambda: _generated_outline(style, "Användningsgräns", expression))
+    _style_use(layer, reference_scale, lambda: use_outlines(style, layers, reference_scale)["Användningsgräns"])
 
 
 def style_use_overview(layer: QgsVectorLayer, style: QgsStyle, reference_scale: float = 1000) -> None:
@@ -737,19 +744,23 @@ def _for_division(expression: str) -> str:
     return f"CASE WHEN {_DIVISION} THEN {expression} ELSE {_EMPTY} END"
 
 
+def property_outlines(style: QgsStyle, layers: dict[str, QgsVectorLayer], reference_scale: float) -> dict:
+    """Linjerna på en egenskapsyta, namn -> linjeskikt, i ritordning (används också av DXF-exporten)."""
+    expression = hierarchical_boundary(layers, "egenskap_yta", ("detaljplan", "anvandning_yta"), same_kind=True)
+    return {"Egenskapsgräns": _generated_outline(style, "Egenskapsgräns", _for_kind(expression, False)),
+            "Sekundär egenskapsgräns": _generated_outline(style, "Sekundär egenskapsgräns", _for_kind(expression, True)),
+            **{name: _generated_outline(style, name, _for_division(expression)) for name in OUTLINE_SYMBOLS},
+            LEADER: _leader_layer(reference_scale, PROPERTY_TEXT_MM),
+            SLOPE_ARROW: _slope_arrow_layer(reference_scale, PROPERTY_TEXT_MM)}
+
+
 def style_property_area(layer: QgsVectorLayer, style: QgsStyle, layers: dict[str, QgsVectorLayer],
                         reference_scale: float = 1000) -> None:
     """Egenskapsytor: vanlig egenskapsgräns (streck, punkt, punkt) eller, för ytor som ritats som sekundära, sekundär
     egenskapsgräns (streck och plustecken). Där de sammanfaller ritas de ovanpå varandra. En yta med indelning i
     fastigheter ritas med den kantlinjen i stället för egenskapsgränsen, och den kan också ha en fyllning (korsmark)."""
-    expression = hierarchical_boundary(layers, "egenskap_yta", ("detaljplan", "anvandning_yta"), same_kind=True)
-
     def outline():
-        return [_generated_outline(style, "Egenskapsgräns", _for_kind(expression, False)),
-                _generated_outline(style, "Sekundär egenskapsgräns", _for_kind(expression, True)),
-                *(_generated_outline(style, name, _for_division(expression)) for name in OUTLINE_SYMBOLS),
-                _leader_layer(reference_scale, PROPERTY_TEXT_MM),
-                _slope_arrow_layer(reference_scale, PROPERTY_TEXT_MM)]
+        return list(property_outlines(style, layers, reference_scale).values())
 
     categories = []
     for name in AREA_SYMBOLS:

@@ -52,6 +52,7 @@ gärna fel under [Issues](https://github.com/ritaplan/rita-detaljplan/issues).
 - **Skapar detaljplanens teckenförklaring** i QGIS layoutläge (rubriker, färgrutor, mönster, genomförandetid), med
   inställningar för teckensnitt, storlekar och avstånd, och **exempellayouter för plankartan** (karta, norrpil,
   skalstock och titelruta, A1–A4) att utgå från. **Exportera PDF** sparar plankartan som vektor-PDF och kontrollerar filen.
+- **Exporterar plankartan till DXF** för CAD-program, med gränsernas streck, prickmark, korsmark, färger och beteckningar.
 - **Förbereder för arkivering:** *Skapa arkivpaket* samlar planen (GeoPackage och leveransfil), plankartan och
   planbeskrivningen i en mapp med bevarandemetadata enligt Boverkets specifikation för långtidsbevarande (PREMIS), med
   kontrollsummor, och *Kontrollera arkivpaket* visar om något ändrats sedan dess. Plankarta och planbeskrivning lägger

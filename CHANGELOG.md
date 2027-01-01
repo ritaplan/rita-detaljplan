@@ -2,6 +2,20 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.3.4] – exportera plankartan till DXF
+
+### Nytt
+
+- **Exportera plankartan till DXF**
+  - Välj *Rita Detaljplan → Exportera plankartan till DXF…* i menyn. Filen är gjord för AutoCAD och andra CAD-program.
+  - Kartan ser ut som i QGIS: gränsernas streck och bredd, användningarnas färger, prickmark, korsmark och ringprickad mark,
+    utfartsförbud, stängsel, lutningspilar och beteckningar. QGIS egen DXF-export tappar det mesta av det.
+  - Varje slags gräns, mönster och användning ligger på ett eget lager som börjar med *DP_*, och beteckningarna är texter som går
+    att redigera.
+  - Alla beteckningar följer med, även de som kartan döljer för att de krockar med en annan text. Teckenförklaringen, bestämmelsernas
+    text, hjälplagren och grundkartan följer inte med.
+  - Filen är provad i LibreCAD, men ännu inte i AutoCAD eller DWG TrueView. Handboken beskriver hur den visas rätt i CAD-programmen.
+
 ## [0.3.3] – säkrare uppgradering av en delad databas
 
 ### Rättat
