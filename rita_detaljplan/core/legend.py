@@ -186,18 +186,33 @@ def property_sections(rows: list[dict], catalog: Optional[cat.Catalog] = None) -
 
 
 def implementation_section(decision: dict) -> Optional[Section]:
-    """GENOMFÖRANDETID ur beslutsinformationen (månader → år när det går jämnt upp)."""
-    months = decision.get("genomforandetid")
+    """GENOMFÖRANDETID ur beslutsinformationen (månader → år när det går jämnt upp). ``decision["senare"]``: besluten om
+    ändringar, vars genomförandetid bara gäller det som ändrades."""
+    later = [(other, _implementation(other)) for other in decision.get("senare") or []]
+    later = [(other, time) for other, time in later if time]
+    first = _implementation(decision)
+    sentences = []
+    if first:
+        sentences.append(f"Genomförandetiden är {first[0]} " + ("" if later else "över hela planområdet ")
+                         + f"och börjar gälla {first[1]}.")
+    for other, (length, begins) in later:
+        number = f" ({other['diarienummerKommun']})" if other.get("diarienummerKommun") else ""
+        sentences.append(f"För de bestämmelser som ändrats genom ändring av detaljplanen{number} är genomförandetiden "
+                         f"{length} och börjar gälla {begins}.")
+    return Section("GENOMFÖRANDETID", note=" ".join(sentences)) if sentences else None
+
+
+def _implementation(decision: dict) -> Optional[tuple[str, str]]:
+    """(hur lång genomförandetiden är, när den börjar) i ord, eller None om beslutet inte har någon."""
     try:
-        months = int(months)
+        months = int(decision.get("genomforandetid"))
     except (TypeError, ValueError):
         return None
     if months <= 0:
         return None
-    length = f"{months // 12} år" if months % 12 == 0 else f"{months} månader"
     start = str(decision.get("genomforandetidStartar") or "")[:10]
-    begins = f"fr.o.m. {start}" if start else "fr.o.m. laga kraft datum"
-    return Section("GENOMFÖRANDETID", note=f"Genomförandetiden är {length} över hela planområdet och börjar gälla {begins}.")
+    return (f"{months // 12} år" if months % 12 == 0 else f"{months} månader",
+            f"fr.o.m. {start}" if start else "fr.o.m. laga kraft datum")
 
 
 def build(rows: list[dict], catalog: Optional[cat.Catalog] = None, decision: Optional[dict] = None,

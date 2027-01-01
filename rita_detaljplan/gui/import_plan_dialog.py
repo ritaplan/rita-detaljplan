@@ -19,6 +19,7 @@ from .database_target import DatabaseTarget
 from .dialog_window import DialogWindow
 from .icons import icon
 from .kommun_combo import KommunCombo
+from .new_plan_dialog import PURPOSE_LABEL, purpose_combo
 from .richtext import plain
 
 GEOPACKAGE, JSON = "geopackage", "json"  # vilken sorts fil som valts
@@ -34,6 +35,7 @@ class ImportValues:
     kommun: str = ""  # bara för en leverans (JSON): kommun, kommunkod och koordinatsystem följer inte med filen
     kommunkod: str = ""
     epsg: int = 0
+    new_plan: bool = False  # leveransen är underlag till en ny plan och får en ny identitet
 
 
 class ImportPlanDialog(DialogWindow):
@@ -65,6 +67,8 @@ class ImportPlanDialog(DialogWindow):
         delivery_form.setContentsMargins(0, 0, 0, 0)
         delivery_form.addRow("Kommun", self.kommun)
         delivery_form.addRow("Koordinatsystem", self.crs)
+        self.purpose = purpose_combo()
+        delivery_form.addRow(PURPOSE_LABEL, self.purpose)
         self.delivery_box.setVisible(False)
         self.info = plain(QLabel())
         self.info.setWordWrap(True)
@@ -134,4 +138,5 @@ class ImportPlanDialog(DialogWindow):
         return ImportValues(Path(self.file.filePath().strip()), self.target.connection_name(), self.target.schema_name(),
                             self.plan_id.text().strip(), self._kind or GEOPACKAGE,
                             kommun.namn if kommun else "", kommun.kod if kommun else "",
-                            int(self.crs.currentData(Qt.ItemDataRole.UserRole)) if kommun else 0)
+                            int(self.crs.currentData(Qt.ItemDataRole.UserRole)) if kommun else 0,
+                            self._kind == JSON and bool(self.purpose.currentData()))

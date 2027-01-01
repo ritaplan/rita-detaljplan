@@ -207,6 +207,13 @@ def postgis_upgrade(schema: str, version: int, epsg: int) -> list[str]:
         for layer_def in model.AREA_LAYERS:
             statements.append(f"ALTER TABLE {quote(schema)}.{quote(layer_def.name)} "
                               f"ADD COLUMN IF NOT EXISTS {_column(rotation)}")
+    if version < 13:  # flera beslut
+        for layer_def, field in model.DECISION_LINKS:
+            statements.append(f"ALTER TABLE {quote(schema)}.{quote(layer_def.name)} "
+                              f"ADD COLUMN IF NOT EXISTS {_column(field)}")
+    if version < 14:  # vad en ändring har tagit bort
+        statements.append(f"ALTER TABLE {quote(schema)}.{quote(model.BESLUTSINFORMATION.name)} "
+                          f"ADD COLUMN IF NOT EXISTS {_column(model.ANDRINGAR)}")
     statements.append(f"UPDATE {quote(schema)}.{quote(SCHEMA_TABLE)} SET \"value\" = "
                       f"{literal(str(model.SCHEMA_VERSION))} WHERE \"key\" = 'schema_version'")
     return statements

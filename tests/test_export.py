@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from plan_case import HAVE_QGIS, INSIDE, LINE_INSIDE, PLAN, filled, pick  # noqa: E402
+from plan_case import HAVE_QGIS, INSIDE, LINE_INSIDE, PLAN, filled, pick, pump  # noqa: E402
 
 if HAVE_QGIS:
     from qgis.core import QgsGeometry, QgsProject
@@ -387,17 +387,109 @@ class ExportTests(ExportCase):
 class ImportRoundTripTests(ExportCase):
     """Importerar planens egen export till en ny, tom plan (rita_detaljplan.core.import_ngp)."""
 
-    def imported(self):
+    def imported(self, collection=None, new_plan=False):
         from rita_detaljplan.controller import PlanController
-        collection = self.export()
+        collection = collection or self.export()
         gpkg, _ = create_plan_project(self.dir, "imported", "Eskilstuna", "0484", 3006)
         project = QgsProject()
         layers = load_plan(gpkg, project)
         errors, warnings = [], []
         controller = PlanController(errors.append, warnings.append, project=project)
         self.addCleanup(controller.detach)
-        summary = controller.import_ngp(collection, self.catalog)
+        summary = controller.import_ngp(collection, self.catalog, new_plan)
         return controller, layers, summary, errors, warnings
+
+    @staticmethod
+    def identities(collection):
+        return {(p["objektidentitet"], p["objektversion"], p["versionGiltigFran"])
+                for p in (feature["properties"] for feature in collection["features"])}
+
+    def versioned(self):
+        """Planens export, som om den hämtats ur NGP: version 3 från ett tidigare datum."""
+        collection = self.export()
+        for feature in collection["features"]:
+            feature["properties"].update(objektversion=3, versionGiltigFran="2024-05-02T10:20:30Z")
+        return collection
+
+    def changed_plan(self):
+        """Planen som den ser ut när den ändrats: ett andra beslut som gäller en av bestämmelserna."""
+        collection = self.versioned()
+        properties = next(f["properties"] for f in collection["features"] if f["properties"]["feature:typ"] == "detaljplan")
+        first = properties["beslutsinformation"][0]
+        moved = first["planbestammelse"].pop()
+        properties["beslutsinformation"].append({
+            **first, "beslutstyp": "antagande om ändring", "diarienummerKommun": "KS 2026/9", "planbestammelse": [moved],
+            "beslutshandling": [{"innehall": ["beslutsprotokoll"], "dokument": {"namn": "Protokoll ändring"}}]})
+        return collection, properties["beslutsinformation"], moved
+
+    @staticmethod
+    def decided(collection):
+        """Det som kopplar besluten till bestämmelser och handlingar, utan ordning inom beslutet."""
+        plan = next(f["properties"] for f in collection["features"] if f["properties"]["feature:typ"] == "detaljplan")
+        return [(info["diarienummerKommun"], info["beslutstyp"], sorted(info["planbestammelse"]),
+                 sorted(h["dokument"]["namn"] for h in info["beslutshandling"])) for info in plan["beslutsinformation"]]
+
+    def test_plan_and_provisions_keep_their_identity_and_version(self):
+        source = self.versioned()
+        controller, *_ = self.imported(source)
+        self.assertEqual(self.identities(controller.export_ngp(self.catalog)), self.identities(source))
+
+    def test_a_new_plan_gets_new_identities(self):
+        source = self.versioned()
+        controller, *_ = self.imported(source, new_plan=True)
+        before, after = self.identities(source), self.identities(controller.export_ngp(self.catalog))
+        self.assertEqual(len(after), len(before))
+        self.assertFalse({i for i, *_ in before} & {i for i, *_ in after})
+        self.assertEqual({version for _, version, _ in after}, {1})
+
+    def test_several_decisions_survive_import_and_export(self):
+        source, _, _ = self.changed_plan()
+        controller, _, summary, errors, warnings = self.imported(source)
+        self.assertEqual((errors, warnings), ([], []))
+        self.assertEqual(self.decided(controller.export_ngp(self.catalog)), self.decided(source))
+        self.assertTrue(any("2 beslut" in note for note in summary.notes), summary.notes)
+
+    def test_saving_keeps_the_decisions(self):
+        source, _, _ = self.changed_plan()
+        controller, *_ = self.imported(source)
+        self.assertEqual(controller.stop_editing(save=True), [])
+        self.assertEqual(self.decided(controller.export_ngp(self.catalog)), self.decided(source))
+
+    def test_a_decision_is_edited_without_touching_the_other(self):
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        source, _, _ = self.changed_plan()
+        controller, *_ = self.imported(source)
+        panel = DecisionPanel(controller)
+        self.assertEqual(panel.which.count(), 2)
+        panel.which.setCurrentIndex(1)
+        self.assertEqual(panel.diarie_kommun.text(), "KS 2026/9")
+        panel.diarie_kommun.setText("KS 2026/10")
+        panel.which.setCurrentIndex(0)
+        self.assertEqual(panel.diarie_kommun.text(), "KS 2023/45")
+        self.assertEqual(panel.adoption()["genomforandetid"], 5)
+        panel.apply()
+        self.assertEqual([d["diarienummerKommun"] for d in controller.decisions()], ["KS 2023/45", "KS 2026/10"])
+        expected = self.decided(source)
+        expected[1] = ("KS 2026/10", *expected[1][1:])
+        self.assertEqual(self.decided(controller.export_ngp(self.catalog)), expected)
+
+    def test_the_implementation_time_moves_to_the_decision_tab_when_there_are_several(self):
+        from rita_detaljplan.gui.plan_info_dialog import PlanInfoDialog
+        source, _, _ = self.changed_plan()
+        controller, *_ = self.imported(source)
+        dialog = PlanInfoDialog(controller)
+        self.addCleanup(dialog.deleteLater)
+        before = [(r.key, r.ok) for r in dialog.checklist_items()]
+        dialog.decision.which.setCurrentIndex(1)
+        self.assertEqual([(r.key, r.ok) for r in dialog.checklist_items()], before, "kraven gäller det första beslutet")
+
+    def test_the_legend_tells_the_implementation_times_apart(self):
+        from rita_detaljplan.core import legend
+        source, _, _ = self.changed_plan()
+        controller, *_ = self.imported(source)
+        note = legend.implementation_section(controller.legend_data()[1]).note
+        self.assertIn("KS 2026/9", note)
+        self.assertNotIn("hela planområdet", note)
 
     def test_nothing_is_skipped_and_no_warnings_are_raised(self):
         _, _, summary, errors, warnings = self.imported()
@@ -441,6 +533,266 @@ class ImportRoundTripTests(ExportCase):
         self.assertEqual(documents["planbeskrivning"]["namn"], "Planbeskrivning")
         self.assertEqual(documents["beslutshandling"]["innehall"], "plankarta")
         self.assertEqual(documents["planeringsunderlag"]["huvudomrade"], "utredningar")
+
+
+class AmendmentTests(ExportCase):
+    """En ändring av detaljplan som görs i pluginet: beslutet, och vilka bestämmelser och handlingar som hör till det."""
+
+    def amend(self, **values):
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        panel = DecisionPanel(self.controller)
+        panel.add_amendment()
+        panel.diarie_kommun.setText("KS 2026/9")
+        for key, text in values.items():
+            getattr(panel, key).setText(text)
+        panel.apply()
+        return panel
+
+    def links(self):
+        return [row["beslut"] for row in self.controller.provision_rows()]
+
+    def decisions(self):
+        plan = next(f["properties"] for f in self.export()["features"] if f["properties"]["feature:typ"] == "detaljplan")
+        return plan["beslutsinformation"]
+
+    def test_everything_in_the_plan_belongs_to_the_adoption_when_an_amendment_is_added(self):
+        before = self.decisions()
+        self.amend()
+        first, second = self.decisions()
+        self.assertEqual([first], before)
+        self.assertEqual((second["beslutstyp"], second["diarienummerKommun"]), ("antagande om ändring", "KS 2026/9"))
+        self.assertFalse(second.get("planbestammelse"))
+        self.assertFalse(second.get("beslutshandling"))
+
+    def test_the_amended_plan_is_valid_against_the_schema(self):
+        self.amend()
+        self.assertEqual(CHECKER.problems(self.export()), [])
+
+    def test_a_new_provision_belongs_to_the_amendment(self):
+        self.amend()
+        entry = next(e for e in self.catalog.search(layer="anvandning_yta")
+                     if e.anvandningsform == "Kvartersmark" and e.id != self.use_entry.id)
+        row = self.controller.add_bestammelse("anvandning_yta", self.left.id(), entry, filled(entry))
+        self.assertEqual(self.links().count("2"), 1)
+        stored = next(r for r in self.controller.provision_rows() if r["fid"] == row["_fid"])
+        self.assertEqual(stored["beslut"], "2")
+        self.assertEqual(len(self.decisions()[1]["planbestammelse"]), 1)
+
+    def test_a_changed_provision_moves_to_an_ongoing_amendment_but_not_to_one_in_force(self):
+        fid = self.controller.provision_rows()[0]["fid"]
+        self.amend(lagakraft="2026-05-01")
+        self.controller.set_bestammelse_height(fid, 0, 10)
+        self.assertEqual(set(self.links()), {"1"}, "en rättelse")
+        self.amend()  # en andra ändring, som pågår
+        self.controller.set_bestammelse_height(fid, 0, 10)
+        self.assertEqual(set(self.links()), {"1"}, "samma höjd är ingen ändring")
+        self.controller.set_bestammelse_height(fid, 0, 12)
+        self.assertEqual(sorted(self.links()), ["1", "1", "1", "3"])
+
+    def test_a_changed_text_moves_to_the_amendment_but_a_new_motive_does_not(self):
+        self.amend()
+        row = next(r for r in self.controller.provision_rows() if r["kind"] == "anvandning_yta")
+        values = filled(self.use_entry)
+        self.controller.update_bestammelse(row["fid"], self.use_entry, values, motiv="Ett annat motiv")
+        self.assertEqual(set(self.links()), {"1"})
+        other = next(e for e in self.catalog.search(layer="anvandning_yta")
+                     if e.anvandningsform == "Kvartersmark" and e.id != self.use_entry.id)
+        self.controller.update_bestammelse(row["fid"], other, filled(other))
+        self.assertEqual(self.links().count("2"), 1)
+
+    def test_an_unsaved_amendment_changes_nothing(self):
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        panel = DecisionPanel(self.controller)
+        panel.add_amendment()
+        self.assertEqual(len(self.controller.decisions()), 1)
+        self.assertEqual(set(self.links()), {None})
+
+    def test_dropping_the_amendment_restores_the_plan(self):
+        before = self.decisions()
+        self.amend()
+        fid = self.controller.provision_rows()[0]["fid"]
+        self.controller.set_bestammelse_height(fid, 0, 10)
+        self.controller.set_bestammelse_height(fid, None, None)
+        self.assertIn("2", self.links())
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        panel = DecisionPanel(self.controller)
+        panel.which.setCurrentIndex(1)
+        panel.drop_decision()
+        self.assertFalse(panel.several)
+        panel.apply()
+        self.assertEqual(set(self.links()), {None})
+        self.assertEqual(self.decisions(), before)
+
+    def test_the_links_are_shown_and_changed_in_the_dialog(self):
+        from rita_detaljplan.gui.provision_decisions_dialog import ProvisionDecisionsDialog
+        self.amend()
+        rows_ = self.controller.provision_rows()
+        dialog = ProvisionDecisionsDialog(rows_, [("1", "Första"), ("2", "Andra")])
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.list.topLevelItem(0).text(2), "Första")
+        dialog.list.topLevelItem(0).setSelected(True)
+        dialog.link_selected()
+        self.assertEqual(dialog.links(), {rows_[0]["fid"]: "2"})
+        self.assertEqual(dialog.list.topLevelItem(0).text(2), "Andra")
+        dialog.filter.setText("finns inte alls")
+        self.assertEqual(dialog.list.selectedItems(), [])
+
+    def notes(self, number=2):
+        return sorted((n["vad"], n["text"]) for n in self.controller.amendment_notes(number))
+
+    def reshape(self, table, fid, wkt):
+        layer = self.controller.layer(table)
+        self.assertTrue(layer.changeGeometry(fid, QgsGeometry.fromWkt(wkt)))
+        pump(0.05)
+
+    def property_area(self):
+        return next(iter(self.controller.layer("egenskap_yta").getFeatures()))
+
+    def property_row(self):
+        return next(r for r in self.controller.provision_rows() if r["kind"] == "egenskap_yta")
+
+    def saved_and_amended(self):
+        self.assertEqual(self.controller.stop_editing(save=True), [])
+        self.controller.start_editing()
+        self.amend()
+
+    def first_use(self):
+        """En sparad yta har ett annat id än den hade när den ritades."""
+        return self.controller.layer("anvandning_yta").getFeature(
+            min(f.id() for f in self.controller.layer("anvandning_yta").getFeatures()))
+
+    def test_undoing_takes_back_the_link_and_the_note(self):
+        """Med pluginets Ångra och med QGIS egen, som bara ångrar i ett lager (resten av steget följer med)."""
+        from rita_detaljplan.core.undo import UndoHistory
+        self.saved_and_amended()
+        history = UndoHistory(around=self.controller.unruled)
+        layers = [self.controller.layer(t) for t in ("anvandning_yta", "egenskap_yta", "egenskap_linje", "bestammelse",
+                                                     "beslutsinformation", "dokument", "detaljplan")]
+        history.watch({"plan": layers})
+        layer = self.controller.layer("egenskap_yta")
+        smaller = QgsGeometry(self.property_area().geometry()).buffer(-3, 1)
+        smaller.convertToMultiType()
+
+        def undone(way):
+            way()
+            pump(0.1)
+            self.assertEqual(set(self.links()), {"1"})
+            self.assertEqual(self.notes(), [])
+            self.assertEqual(layer.featureCount(), 1)
+
+        for way in (lambda: history.undo("plan"), lambda: layer.undoStack().undo()):
+            self.reshape("egenskap_yta", self.property_area().id(), smaller.asWkt())
+            pump(0.1)
+            self.assertEqual([what for what, _ in self.notes()], ["ny form"])
+            undone(way)
+            layer.deleteFeature(self.property_area().id())
+            pump(0.1)
+            self.assertEqual([what for what, _ in self.notes()], ["borttagen"])
+            undone(way)
+
+    def test_a_reshaped_property_area_belongs_to_the_amendment_and_its_neighbours_do_not(self):
+        self.saved_and_amended()
+        area = self.property_area()
+        box = area.geometry().boundingBox()
+        text = self.property_row()["text"]
+        self.reshape("egenskap_yta", area.id(), f"MultiPolygon((({box.xMinimum()} {box.yMinimum()}, {box.xMaximum() - 5} "
+                     f"{box.yMinimum()}, {box.xMaximum() - 5} {box.yMaximum()}, {box.xMinimum()} {box.yMaximum()}, "
+                     f"{box.xMinimum()} {box.yMinimum()})))")
+        self.assertEqual(self.property_row()["beslut"], "2")
+        self.assertEqual(sorted(self.links()), ["1", "1", "1", "2"])
+        self.assertEqual(self.notes(), [("ny form", text)])
+
+    def test_an_extra_vertex_is_not_a_new_shape(self):
+        self.saved_and_amended()
+        area = self.property_area()
+        geometry = QgsGeometry(area.geometry())
+        a, b = geometry.vertexAt(0), geometry.vertexAt(1)
+        geometry.insertVertex((a.x() + b.x()) / 2, (a.y() + b.y()) / 2, 1)
+        self.reshape("egenskap_yta", area.id(), geometry.asWkt())
+        self.assertEqual(set(self.links()), {"1"})
+        self.assertEqual(self.notes(), [])
+
+    def test_a_removed_property_area_is_noted(self):
+        self.saved_and_amended()
+        text = self.property_row()["text"]
+        self.controller.layer("egenskap_yta").deleteFeature(self.property_area().id())
+        pump(0.05)
+        self.assertEqual(self.notes(), [("borttagen", text)])
+        note = self.controller.amendment_notes(2)[0]
+        self.assertGreater(note["area"], 0)
+        self.assertEqual(CHECKER.problems(self.export()), [])
+        self.assertNotIn("andringar", json.dumps(self.export()))
+
+    def test_the_notes_are_saved_with_the_plan_and_survive_an_edited_decision(self):
+        self.saved_and_amended()
+        self.controller.remove_bestammelse(self.property_row()["fid"])
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        panel = DecisionPanel(self.controller)
+        panel.which.setCurrentIndex(1)
+        panel.diarie_kommun.setText("KS 2026/10")
+        panel.apply()
+        self.assertEqual(self.controller.stop_editing(save=True), [])
+        self.assertEqual([what for what, _ in self.notes()], ["borttagen"])
+
+    def test_a_provision_that_came_with_the_amendment_is_not_noted_when_removed(self):
+        self.saved_and_amended()
+        entry = next(e for e in self.catalog.search(layer="anvandning_yta")
+                     if e.anvandningsform == "Kvartersmark" and e.id != self.use_entry.id)
+        row = self.controller.add_bestammelse("anvandning_yta", self.first_use().id(), entry, filled(entry))
+        self.controller.remove_bestammelse(row["_fid"])
+        self.assertEqual(self.notes(), [])
+
+    def test_a_changed_provision_that_is_then_removed_is_noted_once_with_its_old_text(self):
+        self.saved_and_amended()
+        row = self.property_row()
+        self.controller.set_bestammelse_height(row["fid"], 0, 10)
+        self.assertEqual(self.notes(), [("ändrad", row["text"])])
+        self.controller.remove_bestammelse(row["fid"])
+        self.assertEqual(self.notes(), [("borttagen", row["text"])])
+
+    def test_a_removed_area_whose_provision_is_still_there_is_not_listed(self):
+        """Som när två ytor slås ihop: den ena försvinner men bestämmelsen gäller fortfarande på samma plats."""
+        self.saved_and_amended()
+        layer, keep = self.controller.layer("anvandning_yta"), self.first_use().id()
+        layer.deleteFeature(next(f.id() for f in layer.getFeatures() if f.id() != keep))
+        layer.changeGeometry(keep, QgsGeometry.fromWkt(PLAN))
+        pump(0.05)
+        self.assertNotIn("borttagen", [what for what, text in self.notes() if text == "Industri"])
+
+    def test_nothing_is_noted_when_the_latest_decision_is_in_force(self):
+        self.amend(lagakraft="2026-05-01")
+        self.controller.remove_bestammelse(self.property_row()["fid"])
+        self.assertEqual(self.notes(), [])
+
+    def test_the_notes_are_shown_as_a_list_and_as_text(self):
+        from rita_detaljplan.gui.amendment_notes_dialog import AmendmentNotesDialog
+        dialog = AmendmentNotesDialog([{"vad": "ändrad", "text": "B", "beteckning": "b1", "lager": "egenskap_linje", "area": None},
+                                       {"vad": "borttagen", "text": "A", "beteckning": "", "lager": "egenskap_yta", "area": 1200}])
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.text(), "Borttagen: A (Egenskapsyta, 1 200 m²)\nÄndrad: b1  B (Egenskapslinje)")
+        self.assertFalse(AmendmentNotesDialog([]).btn_copy.isEnabled())
+
+    def test_a_loose_provision_is_reported(self):
+        from rita_detaljplan.core import decisions, validation
+        self.amend()
+        self.assertEqual(validation.check_decision_links(validation.collect(self.controller.project)), [])
+        decisions.link(self.controller.project, {self.controller.provision_rows()[0]["fid"]: None})
+        issues = validation.check_decision_links(validation.collect(self.controller.project))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("En bestämmelse", issues[0].text)
+
+    def test_the_implementation_time_follows_the_number_of_decisions(self):
+        from rita_detaljplan.gui.plan_info_dialog import PlanInfoDialog
+        dialog = PlanInfoDialog(self.controller)
+        self.addCleanup(dialog.deleteLater)
+        panel = dialog.decision
+        self.assertIs(panel.implementation.parentWidget(), panel.plan_slot)
+        self.assertTrue(dialog.plan_form.isRowVisible(panel.plan_slot))
+        panel.add_amendment()
+        self.assertIs(panel.implementation.parentWidget(), panel.decision_slot)
+        self.assertFalse(dialog.plan_form.isRowVisible(panel.plan_slot))
+        dialog.accept()
+        self.assertEqual([d["genomforandetid"] for d in self.controller.decisions()], [5, None])
 
 
 class DecisionExportTests(ExportCase):

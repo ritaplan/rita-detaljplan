@@ -31,6 +31,22 @@ class NewPlanValues:
     plan: str = ""  # PostGIS: planens identifierare inom schemat
     digitising: bool = False  # digitaliseringsläge: en äldre plan som ska digitaliseras
     catalog_version: str = ""  # katalogversion (datum, se ``catalog.VERSIONS``); "" = den senaste
+    new_plan: bool = False  # en importerad leverans är underlag till en ny plan och får en ny identitet
+
+
+PURPOSE_LABEL = "Importera som"
+PURPOSE_TIP = ("Samma plan: planen och bestämmelserna behåller sin identitet, så att planen är samma plan i NGP när du levererar den "
+               "igen. Välj det för en ändring av detaljplan, eller för att arbeta vidare på planen.\n"
+               "Ny detaljplan: filen är bara underlag. Allt får nya identiteter, och planen blir en egen plan i NGP.")
+
+
+def purpose_combo() -> QComboBox:
+    """Vad en importerad leverans ska bli. Värdet är True om det är en ny plan, med nya identiteter."""
+    combo = QComboBox()
+    combo.addItem("Samma plan (ändring av detaljplan)", False)
+    combo.addItem("Ny detaljplan (filen är underlag)", True)
+    combo.setToolTip(PURPOSE_TIP)
+    return combo
 
 
 CATALOG_VERSION_TIP = ("Vilken version av Boverkets planbestämmelsekatalog planen ritas med. Bara de bestämmelser som "
@@ -122,6 +138,13 @@ class NewPlanDialog(CoverWindow):
         self.digitising = QCheckBox("Jag digitaliserar en äldre plan")
         self.digitising.setToolTip("Digitaliseringsläge för en äldre plan: motiv till planbestämmelserna krävs inte, och tolkningsbestämmelserna (Boverkets bestämmelser för äldre planer) visas direkt när du tilldelar bestämmelser. Slå av läget innan en ny plan levereras: NGP kräver motiv för planer påbörjade efter 2021.")
 
+        self.purpose = purpose_combo()
+        self.purpose_box = QWidget()
+        purpose = QVBoxLayout(self.purpose_box)
+        purpose.setContentsMargins(0, 0, 0, 0)
+        purpose.addLayout(labelled(PURPOSE_LABEL, self.purpose))
+        self.purpose_box.setVisible(False)  # bara vid import av en leverans
+
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Skapa")
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Avbryt")
@@ -130,6 +153,7 @@ class NewPlanDialog(CoverWindow):
 
         fields = QVBoxLayout()
         fields.setSpacing(GAP)
+        fields.addWidget(self.purpose_box)
         fields.addLayout(labelled("Kommun", self.kommun))
         fields.addLayout(labelled("Planbeteckning", self.planbeteckning))
         fields.addLayout(labelled("Lagras i", where))
@@ -210,4 +234,5 @@ class NewPlanDialog(CoverWindow):
             plan=self.plan.text().strip() if self.is_postgis() else "",
             digitising=self.digitising.isChecked(),
             catalog_version=self.catalog_version.currentData() or "",
+            new_plan=bool(self.purpose.currentData()),
         )

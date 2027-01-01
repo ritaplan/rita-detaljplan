@@ -190,6 +190,29 @@ def document_reference(row: dict) -> dict:
     return reference
 
 
+def belongs_to(row: dict, number: Optional[int]) -> bool:
+    """Om en bestämmelse eller handling hör till beslutet med numret ``number``."""
+    return number is not None and str(number) in _split(row.get("beslut"))
+
+
+def decisions_info(data: PlanData) -> list[dict]:
+    """Planens beslut. Har planen ett beslut hör alla bestämmelser och handlingar till det. Har den flera räknar varje
+    beslut upp sina egna; en handling som inte är knuten till något beslut följer med alla."""
+    rows = [row for row in data.rows if row.get("objektidentitet")]
+    if len(data.beslut) < 2:
+        # NGP kräver minst en beslutsinformation, också för en plan som inte har beslutats än (samråd, granskning):
+        # då en utan beslut, med beslutshandlingarna och bestämmelserna
+        beslut = data.beslut[0] if data.beslut else {}
+        return [decision_info(beslut, data.dokument, [row["objektidentitet"] for row in rows])]
+    result = []
+    for beslut in sorted(data.beslut, key=lambda b: _as_int(b.get("nummer")) or 0):
+        number = _as_int(beslut.get("nummer"))
+        documents = [doc for doc in data.dokument if _blank(doc.get("beslut")) or belongs_to(doc, number)]
+        result.append(decision_info(beslut, documents,
+                                    [row["objektidentitet"] for row in rows if belongs_to(row, number)]))
+    return result
+
+
 def decision_info(beslut: dict, documents: list[dict], rule_ids: list[str]) -> dict:
     """``beslutsinformation`` ur en rad i tabellen ``beslutsinformation``."""
     info: dict[str, Any] = {}
@@ -257,13 +280,7 @@ def plan_feature(data: PlanData) -> dict:
     _put(properties, "vertikalAvgransning", attrs.get("vertikalAvgransning"))
 
     documents = data.dokument
-    rule_ids = [row["objektidentitet"] for row in data.rows if row.get("objektidentitet")]
-    decisions = [decision_info(b, documents, rule_ids if len(data.beslut) == 1 else []) for b in data.beslut]
-    if not decisions:
-        # NGP kräver minst en beslutsinformation, också för en plan som inte har beslutats än (samråd, granskning):
-        # då en utan beslut, med beslutshandlingarna och bestämmelserna
-        decisions = [decision_info({}, documents, rule_ids)]
-    properties["beslutsinformation"] = [d for d in decisions]
+    properties["beslutsinformation"] = decisions_info(data)
     description = next((d for d in documents if d.get("roll") == "planbeskrivning"), None)
     if description is not None:
         properties["planbeskrivning"] = {"planbeskrivning": document_reference(description)}

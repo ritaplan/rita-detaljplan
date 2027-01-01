@@ -2,6 +2,37 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.2.24] – ändring av detaljplan
+
+### Nytt
+
+- **Ändring av detaljplan: lägg till ett beslut om ändring**
+  - Under *Planens uppgifter → Beslut* finns *Lägg till ändring*. En plan kan ha flera ändringar, var och en med egna datum och egen
+    genomförandetid.
+  - Bestämmelser som du sedan lägger till eller ändrar hör till ändringen. Med *Bestämmelser…* ser du vilket beslut varje bestämmelse hör till,
+    och kan ändra det.
+  - Ändrar du en ytas form hör dess bestämmelser också till ändringen. *Borttaget och ändrat…* visar vad ändringen har tagit bort och ändrat, med
+    texten som den var, så att du kan kopiera den till planbeskrivningen.
+  - *Kontrollera planen* säger till om en bestämmelse inte hör till något beslut.
+
+### Rättat
+
+- **En importerad plan förblir samma plan i NGP**
+  - Planen och bestämmelserna behåller filens identitet, version och datum. Förut fick de nya, så att planen blev en annan plan i NGP
+    när den levererades igen.
+  - I importrutan väljer du *Samma plan (ändring av detaljplan)* eller *Ny detaljplan (filen är underlag)*. Som ny detaljplan får allt
+    nya identiteter. Valet finns också när du importerar en leverans till databasen.
+- **Alla beslut följer med när en plan som har ändrats importeras**
+  - Förut lästes bara det första beslutet in. Nu finns alla under *Planens uppgifter → Beslut*, där du väljer vilket du vill se eller ändra.
+  - Varje bestämmelse och beslutshandling hör till samma beslut som i filen, också när planen levereras igen.
+  - Teckenförklaringen skriver ut genomförandetiden för varje beslut, och kontrollen säger vilket beslut en uppgift saknas i.
+
+### Ändrat
+
+- **Planer får schema 14**
+  - Ett delat PostGIS-schema uppgraderas av den första med rätt att ändra tabellerna som öppnar en plan där. Äldre versioner av pluginet kan sedan
+    inte öppna planerna, så alla som delar databasen behöver uppdatera.
+
 ## [0.2.23] – sparande räknas inte som en ändring
 
 ### Rättat

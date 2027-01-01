@@ -682,7 +682,8 @@ class DatabaseManagerDialog(DialogWindow):
         if self._catalog_provider is None:
             raise transfer.TransferError("Planbestämmelsekatalogen saknas, och den behövs för att läsa en leverans.")
         result = json_transfer.import_delivery(values.path, values.connection, values.schema, values.plan_id, values.kommun,
-                                               values.kommunkod, values.epsg, self._catalog_provider(), connection)
+                                               values.kommunkod, values.epsg, self._catalog_provider(), connection,
+                                               values.new_plan)
         return f"{result.summary.provisions} bestämmelser på {result.summary.areas} ytor", result.summary.warnings
 
     def _select(self, schema: str, plan_id: str) -> None:

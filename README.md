@@ -31,8 +31,10 @@ gärna fel under [Issues](https://github.com/ritaplan/rita-detaljplan/issues).
   eller yta med höjdvärde, så att till exempel ett garage under en gård kan ligga över samma mark.
 - **Symbologi enligt Boverkets föreskrifter** med färger, mönster, gränser och etiketter, dimensionerade för vald
   referensskala.
-- **Importerar:** en leverans (JSON) i Lantmäteriets format blir en ny plan, och geometrier från DWG/DXF, Shape,
-  GeoPackage och andra källor kopieras in som hjälplager.
+- **Importerar:** en leverans (JSON) i Lantmäteriets format, antingen som samma plan eller som underlag till en ny.
+  Geometrier från DWG/DXF, Shape, GeoPackage och andra källor kopieras in som hjälplager.
+- **Ändring av detaljplan:** en plan kan ha flera beslut. Bestämmelser som läggs till eller ändras hör till ändringen, och
+  en lista visar vad den har tagit bort och ändrat.
 - **Kontrollerar planen** mot Lantmäteriets regler (fel, varningar och sådant som återstår) och visar var i kartan. En
   **topologikontroll** föreslår rättningar av brytpunkter, glapp och tomma ytor. Båda ligger i samma panel, som kan vara
   öppen medan du ritar, och skölden på knappen visar om planen har fel.

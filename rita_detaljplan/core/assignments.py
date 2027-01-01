@@ -9,12 +9,12 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
-from qgis.core import NULL, QgsExpressionContext, QgsExpressionContextUtils, QgsFeature, QgsGeometry, QgsProject, \
+from qgis.core import NULL, QgsExpressionContext, QgsExpressionContextUtils, QgsFeature, QgsFeatureRequest, QgsGeometry, QgsProject, \
     QgsVectorLayer, QgsVectorLayerUtils
 
 from . import bestammelse as bm
 from . import catalog as cat
-from . import model, pdf_list, rows, rules, vertical
+from . import decisions, model, pdf_list, rows, rules, vertical
 from .project import apply_attributes, find_layer
 
 ROWS_TABLE = "bestammelse"
@@ -59,6 +59,7 @@ def read_rows(project: QgsProject, table: str | None = None, yta: str | None = N
 
 def copy_rows(project: QgsProject, table: str, from_identity: str, to_identity: str) -> int:
     """Kopierar en ytas bestämmelser till en annan yta (t.ex. när en yta delats): var och en får egen identitet.
+    De hör till samma beslut som förut.
     Returnerar antal kopierade rader."""
     rows_lyr = rows_layer(project)
     if rows_lyr is None:
@@ -68,7 +69,9 @@ def copy_rows(project: QgsProject, table: str, from_identity: str, to_identity: 
         if not rows_lyr.isEditable() and not rows_lyr.startEditing():
             break
         attributes = {**{k: row.get(k) for k in _ROW_KEYS}, "tabell": table, "yta": to_identity,
-                      "ordning": row.get("ordning"), **{k: row.get(k) for k in _HEIGHT_KEYS}}
+                      "ordning": row.get("ordning"),
+                      model.BESLUT.name: row.get(model.BESLUT.name),
+                      **{k: row.get(k) for k in _HEIGHT_KEYS}}
         if rows_lyr.addFeature(_new_row_feature(rows_lyr, attributes)):
             copied += 1
     return copied
@@ -249,7 +252,7 @@ def _store_row(project: QgsProject, rows_lyr: QgsVectorLayer, table: str, fid: i
         raise AssignmentError("Kan inte redigera tabellen för bestämmelser.")
     order = max([r.get("ordning") or 0 for r in existing] + [len(existing)]) + 1  # sist bland ytans bestämmelser
     new = _new_row_feature(rows_lyr, {**{k: row.get(k) for k in _ROW_KEYS}, "tabell": table, "yta": yta,
-                                      "ordning": order})
+                                      "ordning": order, model.BESLUT.name: decisions.for_new(project)})
     if not rows_lyr.addFeature(new):
         raise AssignmentError("Kunde inte lägga till bestämmelsen.")
     row.update(_keep_label_unique(project, rows_lyr, new.id()) or {})
@@ -321,6 +324,7 @@ def copy_provisions(project: QgsProject, table: str, from_fid: int, to_fid: int)
             continue
         new = _new_row_feature(rows_lyr, {**{k: row.get(k) for k in _ROW_KEYS}, "tabell": table,
                                           "yta": target["objektidentitet"], "ordning": order + 1,
+                                          model.BESLUT.name: decisions.for_new(project),
                                           **{k: row.get(k) for k in _HEIGHT_KEYS}})
         if not rows_lyr.addFeature(new):
             report.skipped.append(f"{rows.display_text(row)}: kunde inte läggas till.")
@@ -361,6 +365,8 @@ def update(project: QgsProject, row_fid: int, entry: cat.CatalogEntry, values: l
         row["motiv"] = current.get("motiv")  # samma bestämmelse: motivet ligger kvar
     _inherit_motive(project, row, exclude_fid=row_fid)
     apply_attributes(rows_lyr, [row_fid], {k: row.get(k) for k in _ROW_KEYS})
+    if rows.identity(current) != rows.identity(row):  # inte när bara motivet eller beteckningen ändrats
+        decisions.mark_changed(project, current, decisions.CHANGED)
     row.update(_keep_label_unique(project, rows_lyr, row_fid) or {})
     refresh_area(project, table, feature.id())
     return {**current, **row}
@@ -410,6 +416,7 @@ def remove(project: QgsProject, row_fid: int) -> None:
         return
     if not rows_lyr.isEditable() and not rows_lyr.startEditing():
         raise AssignmentError("Kan inte redigera tabellen för bestämmelser.")
+    decisions.mark_removed(project, [current])
     rows_lyr.deleteFeature(row_fid)
     layer = find_layer(project, current["tabell"])
     feature = next((f for f in layer.getFeatures() if f["objektidentitet"] == current["yta"]), None) if layer else None
@@ -464,6 +471,8 @@ def set_height(project: QgsProject, row_fid: int, lower: Optional[float], upper:
     if extent.limited:
         changed["vertikalAvgransning"] = extent.limit
     apply_attributes(rows_lyr, [row_fid], changed)
+    if extent != vertical.extent_of(current):
+        decisions.mark_changed(project, current, decisions.CHANGED)
 
 
 def regulates_plan(project: QgsProject, row_fid: int) -> Optional[str]:
@@ -664,13 +673,34 @@ def remove_orphans(project: QgsProject) -> int:
     for table in cat.LAYER_DELIVERY_TYPE:
         layer = find_layer(project, table)
         existing[table] = {f["objektidentitet"] for f in layer.getFeatures()} if layer is not None else set()
-    orphans = [r["_fid"] for r in read_rows(project) if r["yta"] not in existing.get(r["tabell"], set())]
+    orphans = [r for r in read_rows(project) if r["yta"] not in existing.get(r["tabell"], set())]
     if orphans:
         if not rows_lyr.isEditable() and not rows_lyr.startEditing():
             return 0
-        for fid in orphans:
-            rows_lyr.deleteFeature(fid)
+        decisions.mark_removed(project, orphans)
+        for row in orphans:
+            rows_lyr.deleteFeature(row["_fid"])
     return len(orphans)
+
+
+def _same_shape(one: QgsGeometry, other: QgsGeometry) -> bool:
+    if rules.geometry_kind(one) == "yta":
+        return one.symDifference(other).area() < 0.01
+    return one.hausdorffDistance(other) < 0.001
+
+
+def area_reshaped(project: QgsProject, table: str, fid: int) -> None:
+    """Användaren har ändrat ytans form: dess bestämmelser hör till ändringen som pågår. En ny brytpunkt på en rak linje
+    ändrar inte formen."""
+    if decisions.ongoing(project) is None:
+        return
+    layer = find_layer(project, table)
+    feature = layer.getFeature(fid)
+    saved = next(iter(layer.dataProvider().getFeatures(QgsFeatureRequest(fid))), None) if fid > 0 else None
+    if saved is not None and _same_shape(saved.geometry(), feature.geometry()):
+        return
+    for row in read_rows(project, table, _clean(feature["objektidentitet"])):
+        decisions.mark_changed(project, row, decisions.RESHAPED)
 
 
 def refresh_all(project: QgsProject) -> None:

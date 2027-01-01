@@ -14,6 +14,7 @@ from plan_case import HAVE_QGIS, LEFT, PLAN, RIGHT, filled, pick, pump  # noqa: 
 
 if HAVE_QGIS:
     from osgeo import ogr
+    from qgis_app import get_app
     from qgis.core import QgsExpression, QgsExpressionContext, QgsExpressionContextUtils, QgsPalLayerSettings, \
         QgsPointXY, QgsProject, QgsRectangle
     from qgis.PyQt.QtCore import Qt
@@ -242,6 +243,10 @@ class SplitCascadeTests(SplitCase):
 
 
 class SchemaTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = get_app()
+
     def setUp(self):
         import tempfile
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -311,7 +316,64 @@ class SchemaTests(unittest.TestCase):
         for name in tables:
             self.assertGreaterEqual(layers[name].fields().indexOf("label_rot"), 0, name)
         self.assertEqual(geopackage.read_meta(gpkg)["schema_version"], str(model.SCHEMA_VERSION))
-        self.assertEqual(model.SCHEMA_VERSION, 12)
+        self.assertEqual(model.SCHEMA_VERSION, 14)
+
+    def test_a_schema_12_project_opened_directly_works_without_the_new_columns(self):
+        """Ett projekt (.qgz) som öppnas i QGIS, utan pluginets Öppna, uppgraderas inte."""
+        from rita_detaljplan.controller import PlanController
+        from rita_detaljplan.core import legend, validation
+        from rita_detaljplan.gui.plan_info_dialog import PlanInfoDialog
+        gpkg, qgz = create_plan_project(self.dir, "direkt", "Eskilstuna", "0484", 3006)
+        ds = ogr.Open(str(gpkg), 1)
+        for table, field in (*model.DECISION_LINKS, (model.BESLUTSINFORMATION, model.ANDRINGAR)):
+            layer = ds.GetLayerByName(table.name)
+            layer.DeleteField(layer.GetLayerDefn().GetFieldIndex(field.name))
+        ds = None
+        project = QgsProject()
+        self.assertTrue(project.read(str(qgz)))
+        errors, warnings = [], []
+        controller = PlanController(errors.append, warnings.append, project=project)
+        self.addCleanup(controller.detach)
+        self.assertEqual(controller.layer("beslutsinformation").fields().indexOf("nummer"), -1)
+        controller.start_editing()
+        dialog = PlanInfoDialog(controller)
+        self.addCleanup(dialog.deleteLater)
+        dialog.decision.diarie_kommun.setText("KS 1")
+        dialog.decision.documents.append({"roll": "planbeskrivning", "namn": "Beskrivning"})
+        dialog.decision.apply()
+        self.assertEqual(controller.stop_editing(save=True), [])
+        self.assertEqual(controller.decision_values()["diarienummerKommun"], "KS 1")
+        self.assertEqual([d["namn"] for d in controller.documents()], ["Beskrivning"])
+        PlanInfoDialog(controller).deleteLater()  # med ett sparat beslut, som i den felanmälda planen
+        legend.implementation_section(controller.legend_data()[1])
+        validation.check_laga_kraft(validation.collect(project))
+        self.assertEqual((errors, warnings), ([], []))
+
+    def test_a_schema_12_plan_gets_the_links_between_decisions_and_provisions(self):
+        gpkg, _ = create_plan_project(self.dir, "tolv", "Eskilstuna", "0484", 3006)
+        ds = ogr.Open(str(gpkg), 1)
+        for table, field in (*model.DECISION_LINKS, (model.BESLUTSINFORMATION, model.ANDRINGAR)):
+            layer = ds.GetLayerByName(table.name)
+            layer.DeleteField(layer.GetLayerDefn().GetFieldIndex(field.name))
+        ds = None
+        con = sqlite3.connect(str(gpkg))
+        con.execute("UPDATE dp_meta SET value='12' WHERE key='schema_version'")
+        con.commit()
+        con.close()
+        self.assertTrue(geopackage.upgrade(gpkg))
+        project = QgsProject()
+        layers = load_plan(gpkg, project)
+        for table, field in (*model.DECISION_LINKS, (model.BESLUTSINFORMATION, model.ANDRINGAR)):
+            self.assertGreaterEqual(layers[table.name].fields().indexOf(field.name), 0, table.name)
+
+    def test_the_postgis_upgrade_adds_the_decision_links_only_to_schemas_older_than_13(self):
+        from rita_detaljplan.core import storage
+        old = " ".join(storage.postgis_upgrade("dp", 12, 3010))
+        for table, field in model.DECISION_LINKS:
+            self.assertIn(f'ALTER TABLE "dp"."{table.name}" ADD COLUMN IF NOT EXISTS "{field.name}"', old)
+        newer = storage.postgis_upgrade("dp", 13, 3010)
+        self.assertEqual([s for s in newer if "ADD COLUMN" in s],
+                         ['ALTER TABLE "dp"."beslutsinformation" ADD COLUMN IF NOT EXISTS "andringar" text'])
 
     def test_the_postgis_upgrade_adds_the_text_angle_only_to_schemas_older_than_12(self):
         from rita_detaljplan.core import storage

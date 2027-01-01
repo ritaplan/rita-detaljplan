@@ -124,6 +124,8 @@ automatiskt. Kolumner och tabeller läggs till, men ingenting tas bort.
 | 10 | Egenskapspunkter (`egenskap_punkt`). |
 | 11 | Bestämmelsens höjd (`hojdUnderkant`, `hojdOverkant`). |
 | 12 | Textens vinkel (`label_rot`). En plan i ett delat PostGIS-schema uppgraderas av den första som öppnar den med en nyare version (kräver rätt att ändra tabellerna); äldre versioner av pluginet kan sedan inte öppna den. |
+| 13 | Flera beslut i en plan: `nummer` i `beslutsinformation`, och `beslut` i `bestammelse` och `dokument` som pekar på numret ("1; 2" om det är flera). Tomma när planen har ett beslut. |
+| 14 | `andringar` i `beslutsinformation`: bestämmelser som en ändring har tagit bort eller ändrat (JSON). |
 
 ## Lagring i GeoPackage
 

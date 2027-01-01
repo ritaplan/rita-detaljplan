@@ -27,6 +27,7 @@ SQUARE = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]
 OTHER_SQUARE = [[20, 0], [30, 0], [30, 10], [20, 10], [20, 0]]
 LINE = [[0, 0], [10, 0]]
 AREA_PERCENT = "DP_KM_Eg_Utnytt_StorstaAreaProc_ByggnadsEgen"
+UUID_A, UUID_B = "11111111-2222-3333-4444-555555555555", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 INSIDE_SQUARE = [[2, 2], [8, 2], [8, 8], [2, 8], [2, 2]]
 
 PLAN_FEATURE = {"type": "Feature", "geometry": None, "properties": {
@@ -248,12 +249,46 @@ class ParseTests(unittest.TestCase):
         above["properties"]["vertikalAvgransning"] = vertical.DOWNWARD  # från 6 m
         self.assertEqual(im.parse(collection(below, above)).warnings, [])
 
-    def test_only_the_first_decision_is_imported_and_extra_ones_warn(self):
-        decisions = [{"diarienummerKommun": "KS 1"}, {"diarienummerKommun": "KS 2"}]
+    def decided(self, decisions, *features):
         with_plan = {**PLAN_FEATURE, "properties": {**PLAN_FEATURE["properties"], "beslutsinformation": decisions}}
-        plan = im.parse({"type": "FeatureCollection", "features": [with_plan]})
+        return im.parse({"type": "FeatureCollection", "features": [with_plan, *features]})
+
+    def test_every_decision_is_read_and_the_adoption_comes_first(self):
+        plan = self.decided([{"diarienummerKommun": "KS 2", "beslutstyp": "antagande om ändring"}, {},
+                             {"diarienummerKommun": "KS 1", "beslutstyp": "antagande av ny detaljplan"}])
+        self.assertEqual([(d["nummer"], d["diarienummerKommun"]) for d in plan.decisions], [(1, "KS 1"), (2, "KS 2")])
         self.assertEqual(plan.decision["diarienummerKommun"], "KS 1")
-        self.assertTrue(any("bara det första" in w for w in plan.warnings))
+        self.assertEqual(plan.warnings, [])
+
+    def test_a_provision_knows_its_decisions_only_when_the_plan_has_several(self):
+        feature = use_feature(objektidentitet=UUID_A)
+        several = self.decided([{"diarienummerKommun": "KS 1", "planbestammelse": [UUID_A]},
+                                {"diarienummerKommun": "KS 2", "planbestammelse": [UUID_A]}], feature)
+        self.assertEqual(several.areas[0].provisions[0].beslut, "1; 2")
+        single = self.decided([{"diarienummerKommun": "KS 1", "planbestammelse": [UUID_A]}], feature)
+        self.assertIsNone(single.areas[0].provisions[0].beslut)
+        self.assertNotIn("nummer", single.decision)
+
+    def test_a_provision_given_twice_keeps_the_decisions_of_both(self):
+        plan = self.decided([{"diarienummerKommun": "KS 1", "planbestammelse": [UUID_A]},
+                             {"diarienummerKommun": "KS 2", "planbestammelse": [UUID_B]}],
+                            use_feature(objektidentitet=UUID_A), use_feature(objektidentitet=UUID_B))
+        self.assertEqual([p.beslut for p in plan.areas[0].provisions], ["1; 2"])
+
+    def test_the_same_document_in_two_decisions_becomes_one_row(self):
+        def handling(name):
+            return {"innehall": ["plankarta"], "dokument": {"namn": name}}
+        plan = self.decided([{"beslutshandling": [handling("Karta"), handling("Protokoll 1")]},
+                             {"beslutshandling": [handling("Karta")]}])
+        self.assertEqual([(d["namn"], d["beslut"]) for d in plan.documents], [("Karta", "1; 2"), ("Protokoll 1", "1")])
+
+    def test_identity_and_version_are_read_but_only_when_the_identity_is_a_uuid(self):
+        feature = use_feature(objektidentitet=UUID_A, objektversion=3, versionGiltigFran="2024-05-02T10:20:30Z")
+        identity = im.parse(collection(feature)).areas[0].provisions[0].identity
+        self.assertEqual((identity["objektidentitet"], identity["objektversion"]), (UUID_A, 3))
+        self.assertTrue(identity["versionGiltigFran"].isValid())
+        plan = im.parse(collection(use_feature(objektversion=3)))
+        self.assertEqual((plan.identity, plan.areas[0].provisions[0].identity), ({}, {}))
 
     def test_documents_are_read_from_the_plan(self):
         properties = {**PLAN_FEATURE["properties"], "planbeskrivning": {"planbeskrivning": {"namn": "Beskrivning"}},

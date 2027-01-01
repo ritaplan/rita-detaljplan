@@ -117,7 +117,8 @@ från ett annat verktyg, och vill lägga in den.
    för att skapa ett.
 4. Kontrollera **plan-id**. Det föreslås från filnamnet och måste vara unikt i schemat.
 5. För en **leverans** anger du också **kommun** och **koordinatsystem**, eftersom de inte följer med filen (kommunen
-   föreslås från filen).
+   föreslås från filen). Under **Importera som** väljer du *Samma plan (ändring av detaljplan)*, då planen behåller sin
+   identitet i NGP, eller *Ny detaljplan (filen är underlag)*.
 6. Klicka på **Importera**.
 
 Planen läggs in som en ny plan med alla lager och sina uppgifter. Pluginet kontrollerar efteråt att varje tabell har
@@ -158,6 +159,9 @@ databas. En plan som redan finns skrivs aldrig över.
 
 Det går också att kopiera till en annan databas, till exempel från test till produktion. Planerna måste ha samma
 koordinatsystem som schemat de kopieras till.
+
+**Inför en ändring av detaljplan** kan du kopiera planen och arbeta i kopian, så att planen som den var finns kvar. Kopian behåller planens
+identitet och är alltså samma plan i NGP. Skrivskydda gärna originalet.
 
 ### Ta bort planer
 
