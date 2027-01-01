@@ -1,0 +1,58 @@
+name: Tester i QGIS
+
+# Kör alla tester (tests/) i QGIS på Linux, vid varje ändring i main och i varje pull request. QGIS installeras från conda-forge
+# (tests/miljo.yml). Testerna delas upp på tre datorer så att svaret kommer fortare; se tests/run_tests.py.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: read-all
+
+concurrency:
+  group: tester-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tester:
+    name: Tester (del ${{ matrix.del }} av 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        del: [1, 2, 3]
+    services:
+      postgis: # för testerna mot en riktig databas; de hoppas över om RITA_TEST_PG saknas
+        image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
+        env:
+          POSTGRES_DB: rita_test
+          POSTGRES_PASSWORD: test # bara i den tillfälliga databasen på GitHubs dator
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      RITA_TEST_PG: host=127.0.0.1 port=5432 dbname=rita_test user=postgres password=test
+    defaults:
+      run:
+        shell: bash -leo pipefail {0} # läser in miljön med QGIS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installera QGIS
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        with:
+          environment-file: tests/miljo.yml
+          environment-name: qgis
+          cache-environment: true
+      - name: Visa QGIS-versionen
+        run: |
+          echo "PYTHONPATH=$CONDA_PREFIX/share/qgis/python:$CONDA_PREFIX/share/qgis/python/plugins" >> "$GITHUB_ENV"
+          PYTHONPATH="$CONDA_PREFIX/share/qgis/python" python -c "from qgis.core import Qgis; print(Qgis.QGIS_VERSION)"
+      - name: Kör testerna
+        run: python tests/run_tests.py --del ${{ matrix.del }}/3

@@ -17,6 +17,10 @@ Kör testerna med QGIS egen Python (sätt `QGIS_ROOT` om QGIS ligger någon anna
 tests\run_tests.bat
 ```
 
+På GitHub körs alla tester i QGIS på Linux vid varje pull request och varje ändring i `main` (arbetsflödet
+`.github/workflows/tester.yml`). `tests/run_tests.py` kör modulerna var för sig, flera samtidigt, och går också att använda
+lokalt. QGIS-versionen står i `tests/miljo.yml`.
+
 Installera pluginet i din QGIS-profil under utveckling (skapar en länk, ändrar inget annat):
 
 ```
@@ -42,6 +46,10 @@ uppdateras listan och [säkerhetsbeskrivningen](sakerhet.md) medvetet. Rättar r
 rubriken *Säkerhet* i ändringsloggen.
 `plugins.xml` är det QGIS pluginhanterare läser när repot används som pluginkälla (se [README](../README.md)); den pekar
 på zip-filen i Releasen, så skapa Releasen direkt efter att du pushat.
+
+En kandidat till en version (release candidate) får numret `1.0.0-rc1`, sedan `1.0.0-rc2` och så vidare, med samma gång som
+ovan och taggen `v1.0.0-rc1`. QGIS sorterar dem före `1.0.0`. Låt `experimental=True` stå kvar i `metadata.txt` för en
+kandidat.
 
 Exempellayouternas mallar (`rita_detaljplan/data/layouts/plankarta-<format>-<riktning>.qpt`, A1–A4 liggande och stående)
 byggs ur A2-mallen `tools/layouts/plankarta-a2-liggande-original.qpt`, en plankarta ritad i QGIS layoutläge. Ändra i

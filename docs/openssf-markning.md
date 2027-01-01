@@ -73,7 +73,7 @@ Dessa inställningar kräver ägarens rättigheter. Läget kontrollerades via Gi
 | --- | --- | --- |
 | `build`, `build_common_tools`, `build_floss_tools` | Ja | `python tools/build_zip.py` (bara Python). Reproducerbart. |
 | `test`, `test_invocation` | Ja | `tests\run_tests.bat` (Pythons `unittest` i QGIS Python), beskrivet i CONTRIBUTING |
-| `test_most`, `test_continuous_integration` | Delvis (SUGGESTED) | Testsviten är stor men kräver QGIS 4 och körs lokalt, inte på GitHub. Skriv det. |
+| `test_most`, `test_continuous_integration` | Ja | Hela testsviten körs i QGIS på GitHub vid varje ändring (`.github/workflows/tester.yml`). |
 | `test_policy`, `tests_are_added`, `tests_documented_added` | Ja | CONTRIBUTING: *Ny funktion eller rättning ska ha ett test*. Exempel: fynd 6 i 0.1.75 har ett test. |
 | `warnings`, `warnings_fixed` | Efter push | ruff-kontrollen (`ruff.toml`, regler E9 och F) körs i `build-check.yml`. Första körningen 2026-11-03 gav bara fynd om oanvända importer och variabler; de rättades samma dag. |
 | `warnings_strict` | Delvis (SUGGESTED) | Reglerna är avsiktligt snäva (riktiga fel, inte stil). |

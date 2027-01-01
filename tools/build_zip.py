@@ -17,6 +17,7 @@ PLUGIN = "rita_detaljplan"
 EXTRA = ("LICENSE", "NOTICE.md", "CHANGELOG.md")  # följer med in i pluginmappen
 SKIP_DIRS = {"__pycache__"}
 SKIP_SUFFIXES = {".pyc", ".pyo"}
+VERSION = re.compile(r"\d+\.\d+\.\d+(-rc[1-9]\d*)?")  # X.Y.Z, eller X.Y.Z-rcN för en kandidat till X.Y.Z
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)  # samma innehåll ger samma zip
 
 
@@ -31,8 +32,8 @@ def read_metadata(root: Path = ROOT) -> dict[str, str]:
 
 def version(root: Path = ROOT) -> str:
     found = read_metadata(root).get("version", "")
-    if not re.fullmatch(r"\d+\.\d+\.\d+", found):
-        raise SystemExit(f"Ogiltigt versionsnummer i metadata.txt: {found!r} (förväntar t.ex. 0.1.0)")
+    if not VERSION.fullmatch(found):
+        raise SystemExit(f"Ogiltigt versionsnummer i metadata.txt: {found!r} (förväntar t.ex. 0.1.0 eller 1.0.0-rc1)")
     return found
 
 
