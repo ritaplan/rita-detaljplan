@@ -218,8 +218,13 @@ Det här händer:
 - **Har du bara en DWG** kan du prova QGIS egen import, *Projekt → Importera/exportera → Importera lager från DWG/DXF*, och sedan
   välja lagren därifrån i dialogen. Den läser format till och med AutoCAD 2013, men inte AutoCAD 2018. Be annars avsändaren att spara
   om filen.
-- **Gränser blir linjer.** En gräns som är ritad som linjer eller en sluten polylinje hamnar i *Hjälplinjer*, inte i *Hjälpytor*, och
-  kan då inte få en användning. Rita ytan med snappning mot linjen.
+- **Gör ytor av slutna gränser.** I en ritning är en yta ofta bara ritad som sin gräns. Med rutan ikryssad blir en sluten linje, eller
+  linjer som möts, en yta i *Hjälpytor*. Rutan är ikryssad från början när lagret är en DXF eller DWG, och går att kryssa i för andra
+  linjelager. Linjer som inte sluter någon yta hamnar i *Hjälplinjer* som vanligt.
+- **Glapp lämnas.** Linjer som inte möts på en millimeter när blir ingen yta. Rita då ytan med snappning mot linjerna.
+- **Ta bara med det du behöver.** Alla linjer i lagret räknas, så hus och ramar blir också ytor. Markera gränserna i ritningen först och
+  kryssa i **Bara markerade objekt**.
+- **Planområdet** får du inte ur importen. Rita det med snappning mot hjälpytan eller hjälplinjen.
 - **Kontrollera läget.** En DXF anger inget koordinatsystem. Välj rätt system för lagret i QGIS innan du importerar, annars antas
   filen ligga i planens.
 

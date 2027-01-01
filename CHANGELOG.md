@@ -2,6 +2,19 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Nytt
+
+- **Ytor av slutna gränser när en ritning importeras**
+  - *Importera geometrier* har fått rutan **Gör ytor av slutna gränser**. En sluten linje, eller linjer som möts, blir en yta i
+    *Hjälpytor*, som du sedan kan ge en bestämmelse. Förut blev de hjälplinjer, och ytan fick ritas om.
+  - Rutan är ikryssad från början för DXF och DWG. Linjer som inte sluter någon yta blir hjälplinjer som förut.
+
+### Rättat
+
+- Handboken säger nu vilka DWG-filer som går att importera, och rekommenderar DXF.
+
 ## [0.3.4] – exportera plankartan till DXF
 
 ### Nytt

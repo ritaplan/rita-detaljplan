@@ -394,11 +394,12 @@ class DetaljplanPlugin:
         dialog = ImportDialog(self.iface, own, self.iface.mainWindow(), targets["polygon"].crs().postgisSrid() or 3006)
         accepted = dialog.exec()
         source, selected_only = dialog.source(), dialog.selected_only.isChecked()
+        close_lines = dialog.close_lines.isEnabled() and dialog.close_lines.isChecked()
         dialog.release()
         dialog.deleteLater()
         if not accepted or source is None:
             return None
-        result = importer.import_geometries(source, targets, selected_only, self.controller.project)
+        result = importer.import_geometries(source, targets, selected_only, self.controller.project, close_lines)
         root = self.controller.project.layerTreeRoot()
         for kind, count in result.counts.items():
             node = root.findLayer(targets[kind].id())
