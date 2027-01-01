@@ -2,7 +2,7 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej släppt]
+## [0.3.3] – säkrare uppgradering av en delad databas
 
 ### Rättat
 
