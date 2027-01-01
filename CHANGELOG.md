@@ -45,6 +45,7 @@ Versionen har samma innehåll som 0.2.24, som den ersätter. Numret är höjt ef
   - Ett delat PostGIS-schema uppgraderas av den första med rätt att ändra tabellerna som öppnar en plan där. Äldre versioner av pluginet kan sedan
     inte öppna planerna, så alla som delar databasen behöver uppdatera.
 
+## [0.2.24] – ändring av detaljplan
 
 Ersatt av 0.3.1, som har samma innehåll.
 
