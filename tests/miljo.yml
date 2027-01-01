@@ -1,0 +1,6 @@
+# Miljön som testerna körs i på GitHub (.github/workflows/tester.yml). Höj QGIS-versionen när en ny har kommit till conda-forge.
+channels:
+  - conda-forge
+dependencies:
+  - qgis=4.4.1
+  - python=3.12
