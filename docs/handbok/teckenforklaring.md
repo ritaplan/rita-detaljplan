@@ -93,6 +93,7 @@ för mottagaren vilket det är.
   CAD-programmet.
 - Teckenförklaringen, planbestämmelsernas text, hjälplagren och grundkartan följer inte med.
 - LibreCAD ritar gränserna med sina egna streck, som liknar men inte är exakt desamma som plankartans.
+  Linjernas bredd visas bara under *File → Print Preview*: klicka på *Fit to page* och skriv planens skala.
 - Ser alla linjer lika tunna ut i AutoCAD är visningen av linjebredd avstängd. Slå på den med kommandot `LWDISPLAY`.
 
 QGIS egen export (*Projekt → Importera/exportera*) tappar gränsernas streck, prickmarken och de flesta beteckningarna.
