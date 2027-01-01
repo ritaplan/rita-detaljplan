@@ -56,6 +56,7 @@ class NgpRequest:
     errors: int = 0
     warnings: int = 0
     resuming: bool = False
+    version: str = ""  # planens version i leveransen och vad som har ändrats (tom om den inte är levererad förut)
 
 
 class ChoiceCard(QFrame):
@@ -164,6 +165,12 @@ class NgpDialog(DialogWindow):
         self.file_info = _muted("Skriver leveransen (detaljplan 4.1, application/vnd.lm.detaljplan.v4+json) till en fil. "
                                 "Den kan skickas till NGP-supporten för granskning eller laddas upp av en producent.")
 
+        self.version = plain(QLabel())
+        self.version.setWordWrap(True)
+        self.mark_file = QCheckBox("Filen ska levereras till NGP på annat sätt")
+        self.mark_file.setToolTip("Planen räknas då som levererad med den här filen. Nästa gång du ändrar och levererar den "
+                                  "blir den en ny version.\nLämna tomt om filen bara ska granskas.")
+
         self.group = QButtonGroup(self)  # de tre alternativen ligger i olika kort: koppla ihop dem
         self.group.addButton(self.upload)
         self.group.addButton(self.file)
@@ -179,6 +186,7 @@ class NgpDialog(DialogWindow):
         upload_card.body.addWidget(self.understand)
         file_card = ChoiceCard(self.file, "file_json.svg")
         file_card.body.addWidget(self.file_info)
+        file_card.body.addWidget(self.mark_file)
         self.archive_box = ChoiceCard(self.archive, "archive.svg")
         self.archive_box.body.addWidget(self.archive_info)
         self.archive_box.setVisible(offer_archive)
@@ -200,6 +208,7 @@ class NgpDialog(DialogWindow):
         check_row.addWidget(self.check_mark)
         check_row.addWidget(self.check, 1)
         check_layout.addLayout(check_row)
+        check_layout.addWidget(self.version)
         validate_row = QHBoxLayout()
         validate_row.addWidget(self.btn_validate)
         validate_row.addStretch(1)
@@ -247,6 +256,8 @@ class NgpDialog(DialogWindow):
         self.check_mark.setText(mark)
         self.check_mark.setStyleSheet(f"color: {theme.colour(colour)}; font-size: 18px; font-weight: bold; min-width: 20px;")
         self.check_box.setStyleSheet(CHECK_BOX_STYLE % CHECK_COLOURS[result])
+        self.version.setText(request.version)
+        self.version.setVisible(bool(request.version))
         problems = self.upload_problems()
         can_upload = not problems
         self.upload_card.set_available(can_upload)
@@ -285,8 +296,10 @@ class NgpDialog(DialogWindow):
             ok.setText("Spara fil…")
             ok.setEnabled(True)
         self.understand.setEnabled(self.choice() == UPLOAD)
+        self.mark_file.setEnabled(self.choice() == FILE)
         ok.setProperty(USER_ONLY, self.choice() == UPLOAD)  # AI-assistenten levererar aldrig
         self.understand.setProperty(USER_ONLY, True)
+        self.mark_file.setProperty(USER_ONLY, True)
 
     def _validate(self) -> None:
         """Kontrollen är en panel intill kartan: dialogen stängs, så att det går att rätta avvikelserna."""

@@ -24,7 +24,7 @@ from .controller import ImportSummary, PlanController
 from .core import catalog as cat
 from .core import export_ngp, geopackage, validation
 from .core import import_ngp as import_ngp_module
-from .core import transfer
+from .core import transfer, versions
 from .core.project import load_plan
 from .core.storage import PostgisStorage
 from .core.transfer import TransferError
@@ -92,7 +92,9 @@ def export_delivery(plan: PostgisStorage, path: Path) -> Path:
         message = ""
         try:
             load_plan(gpkg, project)
-            text = export_ngp.dumps(export_ngp.export_plan(validation.collect(project)))
+            collection = export_ngp.export_plan(validation.collect(project))
+            versions.apply(collection, versions.read(versions.place_of(project)))
+            text = export_ngp.dumps(collection)
         except (ValueError, RuntimeError) as exc:
             message = f"Kunde inte exportera planen {plan.plan_id}: {exc}"
         finally:

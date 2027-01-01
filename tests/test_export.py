@@ -16,7 +16,7 @@ if HAVE_QGIS:
     from rita_detaljplan.core import export_ngp as ex
     from rita_detaljplan.core import rules
     from rita_detaljplan.core import validation
-    from rita_detaljplan.core.project import create_plan_project, load_plan
+    from rita_detaljplan.core.project import create_plan_project, find_layer, load_plan
     from rita_detaljplan.gui.decision_dialog import DocumentDialog, describe_document, valid_date
     from rita_detaljplan.gui.plan_info_dialog import PlanInfoDialog
     from qgis_app import get_app
@@ -441,6 +441,33 @@ class ImportRoundTripTests(ExportCase):
         self.assertEqual(len(after), len(before))
         self.assertFalse({i for i, *_ in before} & {i for i, *_ in after})
         self.assertEqual({version for _, version, _ in after}, {1})
+
+    def test_what_is_changed_after_the_import_gets_the_next_version(self):
+        source = self.versioned()
+        controller, *_ = self.imported(source)
+        layer = find_layer(controller.project, "bestammelse")
+        changed, removed = list(layer.getFeatures())[:2]
+        names = (changed["objektidentitet"], removed["objektidentitet"])
+        layer.changeAttributeValue(changed.id(), layer.fields().indexOf("motiv"), "Ett nytt motiv")
+        layer.deleteFeature(removed.id())
+        collection, changes = controller.export_version(self.catalog)
+        found = {p["objektidentitet"]: p for p in (f["properties"] for f in collection["features"])}
+        plan = collection["features"][0]["properties"]
+        self.assertEqual((plan["objektversion"], found[names[0]]["objektversion"]), (4, 4))
+        self.assertNotEqual(plan["versionGiltigFran"], "2024-05-02T10:20:30Z")
+        others = [p for key, p in found.items() if key not in (plan["objektidentitet"], names[0])]
+        # egenskaper på en borttagen användning pekar inte längre på den, och är därför också ändrade
+        self.assertTrue(all(p["objektversion"] == 3 or names[1] in str(source) for p in others))
+        self.assertEqual((changes.version, changes.previous, changes.removed), (4, 3, 1))
+        again = controller.export_version(self.catalog)[1]
+        self.assertEqual(again.version, 4, "exporten räknar inte upp versionen varje gång")
+        self.assertEqual(controller.mark_delivered(collection), "")
+        self.assertFalse(controller.export_version(self.catalog)[1].is_new_version)
+
+    def test_a_plan_in_another_coordinate_system_is_not_the_same_as_the_file(self):
+        controller, *_ = self.imported(self.versioned())
+        controller.mark_delivered(controller.export_ngp(), differs=[controller.plan_identity()])
+        self.assertEqual(controller.export_version()[1].version, 4)
 
     def test_several_decisions_survive_import_and_export(self):
         source, _, _ = self.changed_plan()
@@ -1175,6 +1202,15 @@ class ToolBarFileTests(ExportCase):
         self.assertEqual((request.plan_name, request.kommun, request.kommunkod), ("Kv Väktaren", "Eskilstuna", "0484"))
         self.assertIsInstance(request.errors, int)
         self.assertFalse(request.resuming)
+
+    def test_a_file_counts_as_delivered_only_when_that_is_chosen(self):
+        for delivered, previous in ((False, None), (True, 1)):
+            self.assertIsNotNone(self.save_marked(delivered))
+            self.assertEqual(self.controller.export_version()[1].previous, previous)
+
+    def save_marked(self, delivered):
+        with mock.patch.object(self.toolbar, "_ask_export_path", return_value=str(self.dir / "fil.json")):
+            return self.toolbar.save_json(delivered=delivered)
 
     def test_choosing_file_writes_a_file_that_follows_the_schema(self):
         result, _, ask_path = self.run_save()

@@ -149,6 +149,18 @@ def read_meta(path: str | Path) -> dict[str, str]:
     return {k: v for k, v in rows}
 
 
+def write_meta(path: str | Path, key: str, value: str) -> None:
+    """Sätter en uppgift i planens metadata. Går även medan planens lager är öppna i QGIS. Kastar ``sqlite3.Error`` om filen
+    inte går att skriva till (till exempel skrivskyddad eller låst av någon annan)."""
+    con = sqlite3.connect(str(path), timeout=5)
+    try:
+        if not con.execute(f'UPDATE "{model.META_TABLE}" SET value = ? WHERE key = ?', (value, key)).rowcount:
+            con.execute(f'INSERT INTO "{model.META_TABLE}" (key, value) VALUES (?, ?)', (key, value))
+        con.commit()
+    finally:
+        con.close()
+
+
 def upgrade(path: str | Path) -> bool:
     """Uppgraderar en äldre plan (schema 3–13) till nuvarande schema. Returnerar True om något ändrades."""
     path = Path(path)

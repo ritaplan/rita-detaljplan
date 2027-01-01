@@ -258,6 +258,9 @@ class Storage:
     def read_meta(self) -> dict[str, str]:
         raise NotImplementedError
 
+    def write_meta(self, key: str, value: str) -> None:
+        raise NotImplementedError
+
     def upgrade(self) -> bool:
         raise NotImplementedError
 
@@ -282,6 +285,9 @@ class GeoPackageStorage(Storage):
 
     def read_meta(self) -> dict[str, str]:
         return geopackage.read_meta(self.path)
+
+    def write_meta(self, key: str, value: str) -> None:
+        geopackage.write_meta(self.path, key, value)
 
     def upgrade(self) -> bool:
         return geopackage.upgrade(self.path)
@@ -349,6 +355,13 @@ class PostgisStorage(Storage):
         if meta:  # bara en riktig plan (annars ska t.ex. load_plan se en tom meta och neka)
             meta.update(self.read_schema_meta())
         return meta
+
+    def write_meta(self, key: str, value: str) -> None:
+        """Sätter en uppgift i planens metadata, i ett enda steg. Kastar ``PostgisError``."""
+        table = f"{quote(self.schema)}.{quote(model.META_TABLE)}"
+        self._sql(do_block(f'DELETE FROM {table} WHERE "plan" = {literal(self.plan_id)} AND "key" = {literal(key)}; '
+                           f'INSERT INTO {table} ("plan", "key", "value") VALUES '
+                           f'({literal(self.plan_id)}, {literal(key)}, {literal(value)});'))
 
     def upgrade(self) -> bool:
         schema_meta = self.read_schema_meta()

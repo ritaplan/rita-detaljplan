@@ -23,7 +23,7 @@ from ..controller import (EDIT_TABLES, HELPER_AREA, HELPER_LAYER, HELPER_POINT, 
                           PlanController)
 from ..core import catalog as cat
 from ..core import checkout as co
-from ..core import export_ngp, kommuner, settings, validation
+from ..core import export_ngp, kommuner, settings, validation, versions
 from ..core import ngp_client as ngp
 from ..core.ai_tools import PlanTools
 from ..core.undo import UndoHistory
@@ -131,6 +131,7 @@ CHECKOUT_FILE_TIP = ("Checka ut och in gäller planer i en databas. Den här pla
 CHECKIN_TIP = "Checka in: skriv planen tillbaka till databasen, släpp låset och ta bort den lokala kopian (eller kasta den)."
 INFO_TIP = ("Planens uppgifter: kommun, namn, syfte, status, beslut och handlingar, och vad som återstår före "
             "leverans.")
+NOT_REMEMBERED = ("Pluginet kunde inte spara att planen är levererad. Nästa leverans får därför samma versionsnummer. ")
 PLANBESKRIVNING_TIP = ("Tagga planbeskrivning: öppnar programmet för att tagga planbeskrivningar med den här planen. Det taggar "
                        "planbeskrivningen (Word) enligt BFS 2020:8, kopplar motiven till planens bestämmelser och kan lägga "
                        "syfte och motiv på planen.")
@@ -220,6 +221,7 @@ class PlanToolBar(QToolBar):
         self.act_planbeskrivning.setToolTip(PLANBESKRIVNING_TIP)
         self.planbeskrivning_window = None  # programmets fönster, om det är öppet
         self._tasks: list = []
+        self._mark_file = False  # filen från Leverans och export räknas som en leverans
         # markera/avmarkera alla/text: egna verktyg (inte QGIS egna). Samma knappar läggs till både här och i det
         # andra verktygsfältet (se bottom_toolbar-uppsättningen längre ned) – en QAction kan sitta i flera
         # verktygsfält samtidigt, de visar bara samma ikryssade/aktiva läge oavsett vilken av dem man klickar på.
@@ -1073,10 +1075,13 @@ class PlanToolBar(QToolBar):
         found = self.run_check()
         errors = sum(1 for i in found if i.severity == validation.ERROR)
         warnings = sum(1 for i in found if i.severity == validation.WARNING)
-        last = self.controller.last_delivery()
-        resuming = bool(last) and last.get("miljo") == settings.ngp_config().environment
+        resuming = self.controller.unfinished_delivery(settings.ngp_config().environment) is not None
+        try:
+            version = self.controller.export_version()[1].describe()
+        except ValueError:  # planområdet är inte ritat
+            version = ""
         return NgpRequest(values.get("namn") or "", kommun.namn if kommun else (values.get("kommun") or ""),
-                          kommun.kod if kommun else "", errors, warnings, resuming)
+                          kommun.kod if kommun else "", errors, warnings, resuming, version)
 
     def _ask_ngp(self, request: NgpRequest):
         """Frågar om planen ska levereras till NGP, sparas som fil eller samlas i ett arkivpaket. Returnerar UPLOAD,
@@ -1084,7 +1089,9 @@ class PlanToolBar(QToolBar):
         dialog = NgpDialog(request, settings.ngp_config, self._on_settings, self.iface.mainWindow(), self.validate,
                            controller=self.controller, request_provider=self._build_ngp_request,
                            offer_archive=self._on_archive is not None)
-        return dialog.choice() if dialog.exec() else None
+        accepted = dialog.exec()
+        self._mark_file = dialog.mark_file.isChecked()
+        return dialog.choice() if accepted else None
 
     def _ask_export_path(self, default_name: str) -> str:
         home = QgsProject.instance().homePath() or ""
@@ -1093,8 +1100,9 @@ class PlanToolBar(QToolBar):
                                               "JSON (*.json)")
         return path
 
-    def save_json(self, errors: int = 0) -> Optional[Path]:
-        """Skriver leveransen (JSON, detaljplan 4.1) till en fil. Returnerar sökvägen, eller None om avbrutet."""
+    def save_json(self, errors: int = 0, delivered: bool = False) -> Optional[Path]:
+        """Skriver leveransen (JSON, detaljplan 4.1) till en fil. Returnerar sökvägen, eller None om avbrutet. ``delivered``:
+        filen ska levereras till NGP på annat sätt, så planen räknas som levererad."""
         name = (self.controller.plan_values().get("namn") or "detaljplan").strip()
         safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_") or "detaljplan"
         path = self._ask_export_path(f"{safe}.json")
@@ -1106,6 +1114,9 @@ class PlanToolBar(QToolBar):
         except (OSError, ValueError) as exc:
             self._report(f"Kunde inte spara: {exc}", True)
             return None
+        problem = self.controller.mark_delivered(collection) if delivered else ""
+        if problem:
+            self._report(NOT_REMEMBERED + problem, True)
         provisions, geometries = export_ngp.counts(collection)
         self._report(f"Sparade planen som {Path(path).name}: {provisions} bestämmelser med {geometries} geometrier"
                      + (f". Observera {errors} fel som NGP stoppar." if errors else "."), bool(errors))
@@ -1168,21 +1179,20 @@ class PlanToolBar(QToolBar):
         found = self.run_check()
         errors = sum(1 for i in found if i.severity == validation.ERROR)
         if choice == FILE:
-            return self.save_json(errors) is not None
+            return self.save_json(errors, self._mark_file) is not None
         config = settings.ngp_config()  # kan ha ändrats via knappen Inställningar i dialogen
         problems = ([] if kommun else ["Kommunen är inte angiven i planens uppgifter."]) + config.problems()
         if problems:
             self._report("Leverans till NGP: " + " ".join(problems) + " Öppna Inställningar i NGP-dialogen.", True)
             return False
-        last = self.controller.last_delivery()
-        resuming = bool(last) and last.get("miljo") == config.environment
         try:
             collection = self.controller.export_ngp()
         except ValueError as exc:
             self._report(f"Leverans till NGP: {exc}", True)
             return False
         client = self._make_client(config)
-        existing = last.get("mottagning") if resuming else None
+        existing = self.controller.unfinished_delivery(config.environment)
+        place = versions.place_of(QgsProject.instance())  # en annan plan kan bli aktiv medan leveransen pågår
         self._report("Levererar planen till NGP i bakgrunden …", False)
 
         def work(progress):
@@ -1193,7 +1203,11 @@ class PlanToolBar(QToolBar):
                 text = str(exception) if isinstance(exception, ngp.NgpError) else f"{type(exception).__name__}: {exception}"
                 self._report(f"Leveransen till NGP misslyckades. {text}", True)
                 return
-            self.controller.remember_delivery(result.mottagningsid, result.plan_id, config.environment)
+            self.controller.remember_delivery(result.mottagningsid, result.plan_id, config.environment, result.status.typ)
+            if result.ok and config.environment != "ver":  # en leverans på prov är ingen ny version
+                problem = self.controller.mark_delivered(collection, place)
+                if problem:
+                    self._report(NOT_REMEMBERED + problem, True)
             self._report(f"Leveransen till NGP ({config.title}) fick status {result.status.typ}.", not result.ok)
             self._titled(DeliveryDialog(result, config.title,
                                         lambda: client.refresh(result.mottagningsid, result.plan_id),

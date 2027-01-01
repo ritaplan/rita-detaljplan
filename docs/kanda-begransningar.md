@@ -11,8 +11,10 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   (`spec/uppdatering-api-1.1.yaml`) och testad mot en låtsasserver, men **aldrig mot Lantmäteriets riktiga
   verifieringsmiljö**. Mediatypen `application/vnd.lm.detaljplan.v4+json` är ett antagande, och tokentjänstens adress har
   bara fungerat för sökningen (se nedan), inte provats för leverans. Kräver dessutom producentbehörighet. Att spara
-  leveransen som JSON-fil och skicka den för granskning fungerar oberoende av detta. Uppdatering av en redan publicerad plan (ny objektversion) stöds inte. En importerad plan behåller sin
-  identitet och version, så att den går att känna igen, men pluginet höjer inte versionen när du ändrar planen.
+  leveransen som JSON-fil och skicka den för granskning fungerar oberoende av detta. Att en plan som
+  levereras igen ersätter den förra, och att versionsnumret höjs så som pluginet gör, är inte heller provat mot NGP.
+  Specifikationen säger inte när versionen ska höjas. En plan som levererats med ett annat program, eller med en äldre version av
+  pluginet, räknas som levererad först när den levererade filen har importerats som *Samma plan*.
 - **Kontrollen mot JSON-schemat.** *Kontrollera planen* kontrollerar leveransfilen mot Lantmäteriets JSON-schema, men
   först när inga andra fel finns. Kontrollen är pluginets egen (inget extra paket behövs) och klarar de delar av JSON
   Schema som Lantmäteriets scheman använder. Lantmäteriets `geojson-1.1.json` följer inte med; GeoJSON-delarna
