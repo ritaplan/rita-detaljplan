@@ -198,8 +198,8 @@ class DetaljplanPlugin:
         return action
 
     # -- meddelanden --------------------------------------------------------------
-    def _info(self, text):
-        push(self.iface.messageBar(), TITLE, text, Qgis.MessageLevel.Success)
+    def _info(self, text, seconds=None):
+        push(self.iface.messageBar(), TITLE, text, Qgis.MessageLevel.Success, seconds)
 
     def _warn(self, text):
         push(self.iface.messageBar(), TITLE, text, Qgis.MessageLevel.Warning)
@@ -311,7 +311,7 @@ class DetaljplanPlugin:
             text += f" Skicka med alla filer som hör till: {', '.join(file.suffix for file in files)}."
         else:
             text += " Koordinatsystemet står inte i en DXF, så skriv det i mejlet."
-        self._info(text)
+        self._info(text, seconds=15)  # vad som ska skickas med hinner läsas
         return path
 
     def open_archive(self, parent=None):

@@ -14,11 +14,11 @@ recent: deque = deque(maxlen=20)  # (löpnummer, klockslag, sort, text)
 _count = 0
 
 
-def push(bar, title: str, text: str, level=Qgis.MessageLevel.Info) -> None:
+def push(bar, title: str, text: str, level=Qgis.MessageLevel.Info, seconds: int | None = None) -> None:
     global _count
     _count += 1
     recent.append((_count, time.strftime("%H:%M"), LEVELS.get(level, "Klart"), text))
-    messages.push(bar, title, text, level)
+    messages.push(bar, title, text, level, seconds)
 
 
 def last() -> int:
