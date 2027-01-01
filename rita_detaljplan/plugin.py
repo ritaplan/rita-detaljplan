@@ -397,8 +397,8 @@ class DetaljplanPlugin:
             return
 
         dialog = NewPlanDialog(self.iface.mainWindow())
-        dialog.setWindowTitle("Importera leverans – ny detaljplan")
-        dialog.new_plan.setVisible(True)
+        dialog.setWindowTitle("Importera leverans")
+        dialog.purpose_box.setVisible(True)
         if plan.attrs.get("kommun"):
             dialog.kommun.set_kommun(plan.attrs["kommun"])
         dialog.planbeteckning.setText(plan.attrs.get("beteckning") or plan.attrs.get("namn") or "")

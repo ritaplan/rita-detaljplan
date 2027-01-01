@@ -108,6 +108,19 @@ class KommunComboTests(PlanCase):
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS Python behövs")
 class NewPlanDialogTests(PlanCase):
+    def test_a_delivery_is_the_same_plan_unless_a_new_one_is_chosen(self):
+        from rita_detaljplan.gui.import_plan_dialog import ImportPlanDialog
+        dialog = NewPlanDialog()
+        self.addCleanup(dialog.deleteLater)
+        self.assertTrue(dialog.purpose_box.isHidden(), "valet gäller bara vid import")
+        database = ImportPlanDialog(None, {})
+        self.addCleanup(database.deleteLater)
+        for combo in (dialog.purpose, database.purpose):
+            self.assertIn("ändring av detaljplan", combo.currentText())
+            self.assertIs(combo.currentData(), False)
+            combo.setCurrentIndex(1)
+            self.assertIs(combo.currentData(), True)
+
     def test_the_digitising_mode_can_be_chosen_when_the_plan_is_created(self):
         dialog = NewPlanDialog()
         self.assertFalse(dialog.values().digitising if dialog.kommun.selected() else dialog.digitising.isChecked())

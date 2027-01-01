@@ -9,7 +9,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 - **En importerad plan förblir samma plan i NGP**
   - Planen och bestämmelserna behåller filens identitet, version och datum. Förut fick de nya, så att planen blev en annan plan i NGP
     när den levererades igen.
-  - Ska filen vara underlag till en annan plan kryssar du i *Använd leveransen som underlag till en ny plan*. Då får allt nya identiteter.
+  - I importrutan väljer du *Samma plan (ändring av detaljplan)* eller *Ny detaljplan (filen är underlag)*. Som ny detaljplan får allt
+    nya identiteter. Valet finns också när du importerar en leverans till databasen.
 - **Alla beslut följer med när en plan som har ändrats importeras**
   - Förut lästes bara det första beslutet in. Nu finns alla under *Planens uppgifter → Beslut*, där du väljer vilket du vill se eller ändra.
   - Varje bestämmelse och beslutshandling hör till samma beslut som i filen, också när planen levereras igen.

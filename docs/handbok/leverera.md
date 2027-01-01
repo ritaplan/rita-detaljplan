@@ -82,13 +82,13 @@ plan från den i stället för att rita.
 2. Välj filen.
 3. Kommun och planbeteckning föreslås från filen, och koordinatsystemet som filen anger (`koordinatsystemPlan`) är
    förvalt. Välj mapp och, vid behov, ett annat koordinatsystem som för en [ny plan](kom-igang.md#skapa-en-ny-plan).
-4. Ska filen bara vara underlag till en annan plan kryssar du i **Använd leveransen som underlag till en ny plan**.
+4. Välj under **Importera som** om det är *Samma plan (ändring av detaljplan)* eller *Ny detaljplan (filen är underlag)*.
 5. Spara planen med <img src="../../rita_detaljplan/icons/stop.svg" width="18" alt="">&nbsp;**disketten** när importen är klar. Den sparas inte automatiskt.
 
 Planområdet, användnings- och egenskapsytorna med bestämmelser, besluten och handlingarna kommer med.
 
 **Planens identitet.** Planen och bestämmelserna behåller identiteten och versionen från filen, så att planen är samma plan i NGP när du
-levererar den igen. Med krysset i steg 4 får de nya, och planen blir en egen plan.
+levererar den igen. Väljer du *Ny detaljplan* i steg 4 får de nya, och planen blir en egen plan.
 
 **Planer som har ändrats** har flera beslut. Alla kommer med, och varje bestämmelse hör till samma beslut som i filen. Du ser dem under
 [Planens uppgifter → Beslut](planens-uppgifter.md#avsnittet-beslut).
