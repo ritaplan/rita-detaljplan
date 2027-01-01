@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from qgis.core import (  # noqa: E402
     Qgis,
     QgsApplication,
+    QgsCoordinateReferenceSystem,
     QgsFillSymbol,
     QgsLayoutItemLabel,
     QgsLayoutItemMap,
@@ -57,8 +58,8 @@ LABEL_IDS = (
     ("[% format_date", "Datum"),
 )
 SCALE_BAR_IDS = {"Numeric": "Skala", "Line Ticks Up": "Skalstock"}
-# Grundkartan ritas i planens koordinatsystem: texten följer projektet i stället för att vara fast
-CRS_TEXT = ("SWEREF99 13 30", "[% @project_crs_description %]")
+# Grundkartan ritas i planens koordinatsystem: texten följer kartan i stället för att vara fast
+CRS_TEXT = ("SWEREF99 13 30", f"[% item_variables('{es.MAP_ID}')['map_crs_description'] %]")
 
 # Den stående A2-sidan (420 x 594 mm): hur långt (dx, dy i mm) varje objekt flyttas från den liggande. Kartan och
 # teckenförklaringen får sina ytor ur example_sheet (A2_MAP, A2_LEGEND).
@@ -95,7 +96,8 @@ def items(layout: QgsPrintLayout) -> list:
 
 
 def name_items(layout: QgsPrintLayout) -> None:
-    """Ger källans objekt id och gör upplysningarnas koordinatsystem dynamiskt."""
+    """Ger källans objekt id och låter upplysningarna och koordinatkryssen följa kartans
+    koordinatsystem."""
     for item in items(layout):
         if isinstance(item, QgsLayoutItemLabel):
             text = item.text()
@@ -111,6 +113,8 @@ def name_items(layout: QgsPrintLayout) -> None:
             item.setId(SCALE_BAR_IDS[item.style()])
         elif isinstance(item, QgsLayoutItemMap):
             item.setId(es.MAP_ID)
+            for grid in item.grids().asList():  # källans rutnät är låst till SWEREF 99 TM; utan eget system följer det kartan
+                grid.setCrs(QgsCoordinateReferenceSystem())
         elif isinstance(item, QgsLayoutItemPicture):
             item.setId("Norrpil")
     missing = {item_id for _, item_id in LABEL_IDS} - {item.id() for item in items(layout)}

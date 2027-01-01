@@ -15,7 +15,7 @@ from rita_detaljplan.core import example_sheet as es  # noqa: E402
 
 if HAVE_QGIS:
     import rita_detaljplan
-    from qgis.core import QgsLayoutItemMap, QgsLayoutItemPicture, QgsLayoutItemScaleBar
+    from qgis.core import QgsCoordinateReferenceSystem, QgsLayoutItemMap, QgsLayoutItemPicture, QgsLayoutItemScaleBar
     from rita_detaljplan.core import example_sheet_layout as esl
     from rita_detaljplan.core import legend_layout as ll
     from test_toolbar import GuiCase
@@ -119,10 +119,17 @@ class TemplateFileTests(unittest.TestCase):
                 for got, source in zip(items[item_id], a2[item_id]):
                     self.assertAlmostEqual(got, source * k, delta=0.05, msg=(paper, item_id))
 
-    def test_the_coordinate_system_in_the_notes_follows_the_project(self):
+    def test_the_coordinate_system_in_the_notes_follows_the_map(self):
         _, _, root = template("A2", "liggande")
         notes = next(e.get("labelText") for e in root.iter("LayoutItem") if e.get("id") == "Upplysningar")
-        self.assertIn("[% @project_crs_description %]", notes)
+        self.assertIn(f"[% item_variables('{es.MAP_ID}')['map_crs_description'] %]", notes)
+
+    def test_the_grid_has_no_coordinate_system_of_its_own(self):
+        for paper, orientation in es.formats():
+            _, _, root = template(paper, orientation)
+            grids = list(root.iter("ComposerMapGrid"))
+            self.assertEqual(len(grids), 1, (paper, orientation))
+            self.assertIsNone(grids[0].find("spatialrefsys"), (paper, orientation))
 
 
 class TitleBlockTests(unittest.TestCase):
@@ -185,6 +192,20 @@ class SheetLayoutTests(GuiCase):
         self.assertEqual(len(maps), 1)
         self.assertAlmostEqual(maps[0].scale(), self.controller.sheet_data()["scale"], delta=1)
         self.assertTrue(maps[0].extent().contains(self.layers["detaljplan"].extent()))
+
+    def test_the_grid_and_the_notes_follow_the_coordinate_system_of_the_plan(self):
+        for epsg in (3006, 3007, 3011):
+            crs = QgsCoordinateReferenceSystem(f"EPSG:{epsg}")
+            for paper, orientation in es.formats():
+                data = {**self.controller.sheet_data(), "crs": crs, "bounds": (150010, 6580010, 150110, 6580110)}
+                layout = esl.create(self.controller.project, catalog=self.catalog, paper=paper, orientation=orientation,
+                                    **data).layout
+                self.addCleanup(self.controller.project.layoutManager().removeLayout, layout)
+                map_item = layout.itemById(es.MAP_ID)
+                self.assertEqual(map_item.crs(), crs, "planens koordinatsystem, också när projektet har ett annat")
+                grid = map_item.grids().asList()[0]
+                self.assertFalse(grid.crs().isValid(), "ett rutnät utan eget koordinatsystem följer kartan")
+                self.assertIn(f"koordinatsystem {crs.description()} och", layout.itemById("Upplysningar").currentText())
 
     def test_the_legend_replaces_its_box_and_the_arrow_and_scale_bars_follow_the_map(self):
         layout = self.create().layout

@@ -2,6 +2,16 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej släppt]
+
+### Rättat
+
+- **Koordinatkryssen på plankartan följer planens koordinatsystem**
+  - I exempellayouterna ritades kryssen alltid i SWEREF 99 TM. I en plan i till exempel SWEREF 99 18 00 blev de sneda och fick koordinater
+    i fel system.
+  - Även raden om koordinatsystem under *Upplysningar* följer nu kartan i layouten.
+  - En layout som redan är skapad ändras inte. Skapa en ny exempellayout, eller välj rätt koordinatsystem för rutnätet i kartans egenskaper.
+
 ## [0.2.24] – ändring av detaljplan
 
 ### Nytt
