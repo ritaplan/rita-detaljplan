@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from qgis.core import QgsLayoutItemLabel, QgsLayoutItemMap, QgsPrintLayout, QgsProject, QgsReadWriteContext, QgsRectangle
+from qgis.core import (QgsCoordinateReferenceSystem, QgsLayoutItemLabel, QgsLayoutItemMap, QgsPrintLayout, QgsProject,
+                       QgsReadWriteContext, QgsRectangle)
 from qgis.PyQt.QtXml import QDomDocument
 
 from . import example_sheet as es
@@ -57,10 +58,11 @@ def _fill_title_block(layout: QgsPrintLayout, plan: dict, decision: dict) -> Non
 
 
 def create(project: QgsProject, plan: dict, decision: dict, rows: list, catalog, bounds: tuple, scale: float,
-           paper: str = "A2", orientation: str = es.LANDSCAPE) -> SheetResult:
+           crs: QgsCoordinateReferenceSystem, paper: str = "A2", orientation: str = es.LANDSCAPE) -> SheetResult:
     """Skapar exempellayouten i projektet ur mallen för ``paper`` och ``orientation`` och returnerar den. ``bounds`` =
-    planområdets utbredning (xmin, ymin, xmax, ymax) och ``scale`` = skalans nämnare (planens referensskala). Kastar
-    ``legend_layout.LegendError`` om mallen eller teckenförklaringen inte kan skapas."""
+    planområdets utbredning (xmin, ymin, xmax, ymax), ``scale`` = skalans nämnare (planens referensskala) och ``crs`` =
+    planens koordinatsystem, som också koordinatkryssen och upplysningarna följer. Kastar ``legend_layout.LegendError``
+    om mallen eller teckenförklaringen inte kan skapas."""
     manager = project.layoutManager()
     layout = load_template(project, paper, orientation)
     layout.setName(es.layout_name(plan, paper, orientation, [existing.name() for existing in manager.printLayouts()]))
@@ -69,7 +71,7 @@ def create(project: QgsProject, plan: dict, decision: dict, rows: list, catalog,
     if not isinstance(map_item, QgsLayoutItemMap):
         raise ll.LegendError("Mallen saknar kartan.")
     box = es.map_box(paper, orientation)
-    map_item.setCrs(project.crs())
+    map_item.setCrs(crs)
     map_item.setExtent(QgsRectangle(*es.map_extent(bounds, box, scale)))
     map_item.setScale(scale)
     if not es.fits(bounds, box, scale):
