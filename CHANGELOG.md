@@ -12,7 +12,9 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
   - Även raden om koordinatsystem under *Upplysningar* följer nu kartan i layouten.
   - En layout som redan är skapad ändras inte. Skapa en ny exempellayout, eller välj rätt koordinatsystem för rutnätet i kartans egenskaper.
 
-## [0.2.24] – ändring av detaljplan
+## [0.3.1] – ändring av detaljplan
+
+Versionen har samma innehåll som 0.2.24, som den ersätter. Numret är höjt eftersom planerna får ett nytt schema.
 
 ### Nytt
 
@@ -42,6 +44,9 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 - **Planer får schema 14**
   - Ett delat PostGIS-schema uppgraderas av den första med rätt att ändra tabellerna som öppnar en plan där. Äldre versioner av pluginet kan sedan
     inte öppna planerna, så alla som delar databasen behöver uppdatera.
+
+
+Ersatt av 0.3.1, som har samma innehåll.
 
 ## [0.2.23] – sparande räknas inte som en ändring
 
