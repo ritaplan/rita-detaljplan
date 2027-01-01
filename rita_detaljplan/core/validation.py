@@ -18,7 +18,7 @@ from typing import Iterable, Optional
 
 from qgis.core import NULL, QgsGeometry, QgsProject
 
-from . import bestammelse as bm
+from . import decisions, bestammelse as bm
 from . import catalog as cat
 from . import codelists as cl
 from . import documents as documents_module
@@ -646,6 +646,20 @@ def check_documents(data: PlanData) -> list[Issue]:
     return issues
 
 
+def check_decision_links(data: PlanData) -> list[Issue]:
+    """Har planen ändrats ska varje bestämmelse höra till ett av besluten (annars saknas den i leveransens beslut)."""
+    if len(data.beslut) < 2:
+        return []
+    numbers = {str(beslut.get("nummer")) for beslut in data.beslut}
+    loose = [row for row in data.rows if not numbers & set(decisions.split(row.get("beslut")))]
+    if not loose:
+        return []
+    first = next((a for a in data.areas if (a.table, a.identity) == (loose[0].get("tabell"), loose[0].get("yta"))), None)
+    what = "En bestämmelse hör" if len(loose) == 1 else f"{len(loose)} bestämmelser hör"
+    return [Issue(WARNING, "", f"{what} inte till något av planens beslut. Koppla under Planens uppgifter → Beslut → "
+                  "Bestämmelser….", first.table if first else "bestammelse", first.fid if first else None)]
+
+
 def check_laga_kraft(data: PlanData) -> list[Issue]:
     """Kraven som gäller när planen har status laga kraft (DP-0005, DP-0014, DP-0017)."""
     if data.plan is None or data.plan.attrs.get("status") != LAGA_KRAFT:
@@ -702,7 +716,8 @@ def check_laga_kraft(data: PlanData) -> list[Issue]:
 def validate(data: PlanData, catalog: Optional[cat.Catalog] = None) -> list[Issue]:
     """Alla avvikelser, allvarligaste först."""
     issues = (check_plan(data) + check_implementation(data) + check_geometry(data) + check_position_data(data) + check_hierarchy(data)
-              + check_rows(data, catalog) + check_documents(data) + check_laga_kraft(data))
+              + check_rows(data, catalog) + check_documents(data) + check_laga_kraft(data)
+              + check_decision_links(data))
     unique = list(dict.fromkeys(issues))  # samma sak hittad två gånger visas en gång
     return sorted(unique, key=lambda i: (SEVERITIES.index(i.severity), _TABLE_ORDER.get(i.table or "", -1),
                                          i.fid if i.fid is not None else 0, i.code, i.text))

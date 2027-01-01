@@ -4,6 +4,15 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej släppt]
 
+### Nytt
+
+- **Ändring av detaljplan: lägg till ett beslut om ändring**
+  - Under *Planens uppgifter → Beslut* finns *Lägg till ändring*. En plan kan ha flera ändringar, var och en med egna datum och egen
+    genomförandetid.
+  - Bestämmelser som du sedan lägger till eller ändrar hör till ändringen. Med *Bestämmelser…* ser du vilket beslut varje bestämmelse hör till,
+    och kan ändra det.
+  - *Kontrollera planen* säger till om en bestämmelse inte hör till något beslut.
+
 ### Rättat
 
 - **En importerad plan förblir samma plan i NGP**

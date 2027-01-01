@@ -101,8 +101,8 @@ class PlanInfoDialog(DialogWindow):
         form.addRow(_label("Plantyp", "typ"), self.typ)
         form.addRow(_label("Beteckning", "beteckning"), self.beteckning)
         self.decision = DecisionPanel(controller, self)
-        if not self.decision.several:  # har planen flera beslut står genomförandetiden vid vart och ett
-            form.addRow(_label("Genomförandetid", "genomforandetid"), self.decision.implementation)
+        form.addRow(_label("Genomförandetid", "genomforandetid"), self.decision.plan_slot)
+        self.plan_form = form
         self.quality = QualityPanel(self)
         self._required_widgets = {"kommun": self.kommun, "namn": self.namn, "syfte": self.syfte,
                                   "status": self.status, "typ": self.typ,
@@ -193,6 +193,8 @@ class PlanInfoDialog(DialogWindow):
         layout.addWidget(self.tabs)
         layout.addWidget(self.buttons)
         self.decision.changed.connect(self._update_save)
+        self.decision.decisions_changed.connect(self._place_implementation)
+        self._place_implementation()
         self.decision.changed.connect(self._refresh)
         self.status.currentTextChanged.connect(self._update_motives)
         self.decision.changed.connect(self._update_motives)
@@ -304,6 +306,10 @@ class PlanInfoDialog(DialogWindow):
         """Referensskalan som den är angiven, eller None om texten inte är en skala."""
         parsed = settings.parse_scale(self.scale.currentText())
         return None if parsed is None else settings.clamp_scale(parsed)
+
+    def _place_implementation(self) -> None:
+        """Har planen flera beslut står genomförandetiden vid vart och ett, på fliken Beslut."""
+        self.plan_form.setRowVisible(self.decision.plan_slot, not self.decision.several)
 
     def _update_save(self, *_) -> None:
         """Felskrivna värden i beslutet (datum, genomförandetid) eller en felaktig skala hindrar sparande."""

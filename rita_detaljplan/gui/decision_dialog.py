@@ -12,11 +12,13 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFormLa
 
 from ..controller import PlanController
 from ..core import codelists as cl
+from ..core import decisions as decisions_module
 from ..core import documents as documents_module
 from ..core import model
 from . import theme
 from .date_edit import DateLineEdit
 from .dialog_window import DialogWindow
+from .provision_decisions_dialog import ProvisionDecisionsDialog
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 UUID_RE = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
@@ -226,13 +228,15 @@ class DecisionPanel(QObject):
     dialog. ``apply()`` sparar dem i planen; ``changed`` sänds när något ändras."""
 
     changed = pyqtSignal()
+    decisions_changed = pyqtSignal()  # ett beslut har lagts till eller tagits bort
 
     def __init__(self, controller: PlanController, parent=None):
         super().__init__(parent)
         self.controller = controller
         self.decisions = controller.decisions()  # besluten som de sparas: det valda skrivs hit när man byter
         self.index = 0  # det valda beslutet
-        self.several = len(self.decisions) > 1
+        self.provisions = controller.provision_rows()
+        self._saved_links = {row["fid"]: row["beslut"] for row in self.provisions}
 
         self.instans = _combo(cl.KOMMUNINSTANS)
         self.beslutstyp = _combo(cl.BESLUTSTYP)
@@ -270,12 +274,29 @@ class DecisionPanel(QObject):
 
         self.which = QComboBox()
         self.which.setAccessibleName("Beslut")
-        for number, decision in enumerate(self.decisions, 1):
-            self.which.addItem(describe_decision(decision, number))
+        self.btn_amend = QPushButton("Lägg till ändring")
+        self.btn_amend.setToolTip("Lägger till ett beslut om ändring av detaljplanen. Det som planen innehåller nu hör till de "
+                                  "tidigare besluten. Bestämmelser som du sedan lägger till eller ändrar hör till ändringen.")
+        if not controller.supports_amendments():
+            self.btn_amend.setEnabled(False)
+            self.btn_amend.setToolTip("Planen är gjord med en äldre version av pluginet. Öppna den med Öppna i verktygsfältet, så "
+                                      "uppgraderas den.")
+        self.btn_drop = QPushButton("Ta bort beslutet")
+        self.btn_drop.setToolTip("Tar bort det valda beslutet. Bestämmelserna ligger kvar och hör då till det första beslutet.")
+        self.btn_links = QPushButton("Bestämmelser…")
+        self.btn_links.setToolTip("Visa och ändra vilket beslut bestämmelserna hör till.")
+        decision_buttons = QHBoxLayout()
+        for button in (self.btn_amend, self.btn_drop, self.btn_links):
+            decision_buttons.addWidget(button)
+        decision_buttons.addStretch(1)
+        # genomförandetiden står på fliken Plan, men vid beslutet när planen har flera: då har de var sin
+        self.plan_slot, self.decision_slot = QWidget(), QWidget()
+        for slot in (self.plan_slot, self.decision_slot):
+            QVBoxLayout(slot).setContentsMargins(0, 0, 0, 0)
 
         form = QFormLayout()
-        if self.several:
-            form.addRow("Beslut", self.which)
+        self.form = form
+        form.addRow("Beslut", self.which)
         form.addRow("Beslutsinstans", self.instans)
         form.addRow("Beslutstyp", self.beslutstyp)
         form.addRow("Diarienummer kommun", self.diarie_kommun)
@@ -283,8 +304,7 @@ class DecisionPanel(QObject):
         form.addRow(f"Datum påbörjat <span style='color:{theme.colour('error')}'>*</span>", self.dates["datumPaborjat"])
         form.addRow("Datum antagande", self.dates["datumAntagande"])
         form.addRow("Datum laga kraft", self.lagakraft)
-        if self.several:  # var sin genomförandetid: annars står den på fliken Plan
-            form.addRow("Genomförandetid", self.implementation)
+        form.addRow("Genomförandetid", self.decision_slot)
         form.addRow("Genomförandetiden startar", self.dates["genomforandetidStartar"])
         form.addRow("Arkividentitet kommun", self.arkiv)
         form.addRow("Föregående plans beteckning", self.foregaende)
@@ -296,6 +316,7 @@ class DecisionPanel(QObject):
         self.decision_box = QWidget()
         box_layout = QVBoxLayout(self.decision_box)
         box_layout.addWidget(decision_hint)
+        box_layout.addLayout(decision_buttons)
         box_layout.addLayout(form)
         box_layout.addWidget(self.error)
         box_layout.addStretch(1)
@@ -339,6 +360,10 @@ class DecisionPanel(QObject):
         self.list.itemSelectionChanged.connect(self._update_buttons)
         self.list.itemDoubleClicked.connect(lambda *_: self.edit_document())
         self.which.currentIndexChanged.connect(self._choose)
+        self.btn_amend.clicked.connect(self.add_amendment)
+        self.btn_drop.clicked.connect(self.drop_decision)
+        self.btn_links.clicked.connect(self.choose_links)
+        self._arrange()
         self._validate()
         self._update_buttons()
 
@@ -346,9 +371,79 @@ class DecisionPanel(QObject):
     def _choose(self, index: int) -> None:
         """Visar ett annat av planens beslut. Det som fyllts i för det förra finns kvar tills man sparar."""
         self.decisions[self.index].update(self.values())
+        self.which.setItemText(self.index, describe_decision(self.decisions[self.index], self.index + 1))
+        self._show(index)
+
+    def _show(self, index: int) -> None:
         self.index = index
         self._load(self.decisions[index])
         self._validate()
+
+    @property
+    def several(self) -> bool:
+        """Om planen har flera beslut, alltså har ändrats."""
+        return len(self.decisions) > 1
+
+    def _arrange(self) -> None:
+        """Visar listan med beslut, och genomförandetiden på sin plats, efter hur många beslut planen har."""
+        self.which.blockSignals(True)
+        self.which.clear()
+        for number, decision in enumerate(self.decisions, 1):
+            self.which.addItem(describe_decision(decision, number))
+        self.which.setCurrentIndex(self.index)
+        self.which.blockSignals(False)
+        self.form.setRowVisible(self.which, self.several)
+        self.form.setRowVisible(self.decision_slot, self.several)
+        (self.decision_slot if self.several else self.plan_slot).layout().addWidget(self.implementation)
+        self.btn_drop.setVisible(self.several)
+        self.btn_links.setVisible(self.several)
+
+    def add_amendment(self) -> None:
+        """Lägger till ett beslut om ändring. Det som inte hör till något beslut än hör till det planen antogs med."""
+        if not self.decisions:
+            self.decisions.append({})
+        self.decisions[self.index].update(self.values())
+        if not self.several:
+            self.decisions[0]["nummer"] = 1
+            for row in self.provisions:
+                row["beslut"] = "1"
+        earlier = "; ".join(str(decision["nummer"]) for decision in self.decisions)
+        for document in self.documents:  # de gamla handlingarna ska inte följa med ändringens beslut
+            if document.get("roll") == "beslutshandling" and not document.get("beslut"):
+                document["beslut"] = earlier
+        self.decisions.append({"nummer": decisions_module.next_number(self.decisions),
+                               "beslutstyp": decisions_module.AMENDMENT,
+                               "instansInomKommunen": self.decisions[0].get("instansInomKommunen")})
+        self._show(len(self.decisions) - 1)
+        self._arrange()
+        self.decisions_changed.emit()
+
+    def drop_decision(self) -> None:
+        """Tar bort det valda beslutet (inte det första). Det som hörde till det hör sedan till det första."""
+        if self.index == 0:
+            return
+        number = self.decisions.pop(self.index)["nummer"]
+        for linked in (*self.provisions, *self.documents):
+            if str(number) in decisions_module.split(linked.get("beslut")):
+                linked["beslut"] = decisions_module.without(linked["beslut"], number, self.decisions[0]["nummer"])
+        if not self.several:
+            self.decisions[0]["nummer"] = None
+            for linked in (*self.provisions, *self.documents):
+                linked["beslut"] = None
+        self._show(min(self.index, len(self.decisions) - 1))
+        self._arrange()
+        self._validate()
+        self.decisions_changed.emit()
+
+    def choose_links(self) -> None:
+        self.decisions[self.index].update(self.values())
+        choices = [(str(decision["nummer"]), describe_decision(decision, number))
+                   for number, decision in enumerate(self.decisions, 1)]
+        dialog = ProvisionDecisionsDialog(self.provisions, choices, self.decision_box)
+        if dialog.exec():
+            links = dialog.links()
+            for row in self.provisions:
+                row["beslut"] = links.get(row["fid"], row["beslut"])
 
     def adoption(self) -> dict:
         """Beslutet då planen antogs, som det är ifyllt nu: planens genomförandetid och påbörjandedatum."""
@@ -421,6 +516,8 @@ class DecisionPanel(QObject):
         problems = self.problems()
         self.error.setText("\n".join(problems))
         self.which.setEnabled(not problems)  # ett felskrivet datum ska rättas där det syns
+        self.btn_amend.setEnabled(not problems and self.controller.supports_amendments())
+        self.btn_drop.setEnabled(self.index > 0)
         self._mark_fields()
         self.changed.emit()
 
@@ -509,10 +606,10 @@ class DecisionPanel(QObject):
 
     def apply(self) -> None:
         """Sparar beslutsinformationen och handlingarna i planen (redigeringsbufferten)."""
-        if self.several:
+        links = {row["fid"]: row["beslut"] for row in self.provisions if row["beslut"] != self._saved_links[row["fid"]]}
+        if self.several or links or len(self.controller.decisions()) > 1:
             self.decisions[self.index].update(self.values())
-            for index, decision in enumerate(self.decisions):
-                self.controller.set_decision(decision, index)
+            self.controller.set_decisions(self.decisions, links)
         else:
             self.controller.set_decision(self.values())
         self.controller.set_documents(self.documents)

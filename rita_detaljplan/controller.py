@@ -27,6 +27,7 @@ from .core import (assignments, export_ngp, geopackage, model, requirements, row
                    topology, validation, variants, vertical, whole_use)
 from .core import catalog as cat
 from .core import bestammelse as bm
+from .core import decisions as decisions_module
 from .core import import_ngp as import_ngp_module
 from .core import successor as successor_module
 from .core.pdf_list import PdfList, saved_rows
@@ -611,12 +612,50 @@ class PlanController(QObject):
     def decisions(self) -> list[dict]:
         """Planens alla beslut, det då planen antogs först. ``nummer`` är det som bestämmelser och handlingar pekar på,
         och tomt om planen har ett beslut."""
-        return [{name: _stored(feature, name) for name in (*DECISION_FIELDS, "nummer")}
+        return [{**{name: _stored(feature, name) for name in (*DECISION_FIELDS, "nummer")}, "_fid": feature.id()}
                 for feature in self._decision_features()]
 
-    def set_decision(self, values: dict, index: int = 0) -> None:
-        """Sparar ett beslut i redigeringsbufferten, utan att röra planens övriga. ``index`` är platsen i ``decisions``.
-        Tomma värden blir NULL."""
+    def set_decisions(self, decisions: list[dict], links: dict[int, Optional[str]]) -> None:
+        """Sparar planens alla beslut i redigeringsbufferten. Ett beslut utan ``_fid`` är nytt, och ett sparat som inte är
+        med tas bort. ``links``: bestämmelser som ska byta beslut ({radens fid: nummer})."""
+        layer = self.layer(DECISION_TABLE)
+        if layer is None:
+            raise RuntimeError("Tabellen för beslutsinformation saknas.")
+
+        def write():
+            if not layer.isEditable():
+                layer.startEditing()
+            kept = {decision.get("_fid") for decision in decisions}
+            layer.deleteFeatures([f.id() for f in layer.getFeatures() if f.id() not in kept])
+            for decision in decisions:
+                values = {name: None if decision.get(name) in ("", None) else decision[name] for name in DECISION_FIELDS}
+                values["nummer"] = decision.get("nummer") if len(decisions) > 1 else None
+                if decision.get("_fid") is None:
+                    layer.addFeature(assignments.new_feature(layer, values))
+                else:
+                    apply_attributes(layer, [decision["_fid"]], values)
+            decisions_module.link(self.project, links)
+
+        self._modify(write)
+        self._changed()
+
+    def supports_amendments(self) -> bool:
+        """Om planens tabeller kan ha flera beslut (se ``core.decisions.supported``)."""
+        return decisions_module.supported(self.project)
+
+    def provision_rows(self) -> list[dict]:
+        """Planens bestämmelser, en per yta, med nycklarna ``fid``, ``text``, ``label``, ``kind`` (ytlager), ``size`` (ytans
+        storlek i kvadratmeter, None för linjer och punkter) och ``beslut``. I samma ordning som ``provisions``."""
+        order = {cat.USE_LAYER: 0, "egenskap_yta": 1, "egenskap_linje": 2, "egenskap_punkt": 3}
+        sizes = {(table, _clean(f["objektidentitet"])): f.geometry().area() for table in (cat.USE_LAYER, "egenskap_yta")
+                 if (layer := self.layer(table)) is not None for f in layer.getFeatures()}
+        found = [{"fid": row["_fid"], "text": rows.display_text_with_units(row), "label": row.get("beteckning") or "",
+                  "kind": row.get("tabell"), "size": sizes.get((row.get("tabell"), row.get("yta"))),
+                  "beslut": row.get("beslut")} for row in assignments.read_rows(self.project)]
+        return sorted(found, key=lambda p: (order.get(p["kind"], 9), p["label"].lower(), p["text"].lower()))
+
+    def set_decision(self, values: dict) -> None:
+        """Sparar beslutet då planen antogs i redigeringsbufferten, utan att röra planens övriga. Tomma värden blir NULL."""
         layer = self.layer(DECISION_TABLE)
         if layer is None:
             raise RuntimeError("Tabellen för beslutsinformation saknas.")
@@ -626,8 +665,8 @@ class PlanController(QObject):
             if not layer.isEditable():
                 layer.startEditing()
             existing = self._decision_features()
-            if index < len(existing):
-                apply_attributes(layer, [existing[index].id()], clean)
+            if existing:
+                apply_attributes(layer, [existing[0].id()], clean)
             elif any(value is not None for value in clean.values()):
                 layer.addFeature(assignments.new_feature(layer, clean))
 

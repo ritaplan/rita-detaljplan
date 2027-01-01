@@ -535,6 +535,131 @@ class ImportRoundTripTests(ExportCase):
         self.assertEqual(documents["planeringsunderlag"]["huvudomrade"], "utredningar")
 
 
+class AmendmentTests(ExportCase):
+    """En ändring av detaljplan som görs i pluginet: beslutet, och vilka bestämmelser och handlingar som hör till det."""
+
+    def amend(self, **values):
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        panel = DecisionPanel(self.controller)
+        panel.add_amendment()
+        panel.diarie_kommun.setText("KS 2026/9")
+        for key, text in values.items():
+            getattr(panel, key).setText(text)
+        panel.apply()
+        return panel
+
+    def links(self):
+        return [row["beslut"] for row in self.controller.provision_rows()]
+
+    def decisions(self):
+        plan = next(f["properties"] for f in self.export()["features"] if f["properties"]["feature:typ"] == "detaljplan")
+        return plan["beslutsinformation"]
+
+    def test_everything_in_the_plan_belongs_to_the_adoption_when_an_amendment_is_added(self):
+        before = self.decisions()
+        self.amend()
+        first, second = self.decisions()
+        self.assertEqual([first], before)
+        self.assertEqual((second["beslutstyp"], second["diarienummerKommun"]), ("antagande om ändring", "KS 2026/9"))
+        self.assertFalse(second.get("planbestammelse"))
+        self.assertFalse(second.get("beslutshandling"))
+
+    def test_the_amended_plan_is_valid_against_the_schema(self):
+        self.amend()
+        self.assertEqual(CHECKER.problems(self.export()), [])
+
+    def test_a_new_provision_belongs_to_the_amendment(self):
+        self.amend()
+        entry = next(e for e in self.catalog.search(layer="anvandning_yta")
+                     if e.anvandningsform == "Kvartersmark" and e.id != self.use_entry.id)
+        row = self.controller.add_bestammelse("anvandning_yta", self.left.id(), entry, filled(entry))
+        self.assertEqual(self.links().count("2"), 1)
+        stored = next(r for r in self.controller.provision_rows() if r["fid"] == row["_fid"])
+        self.assertEqual(stored["beslut"], "2")
+        self.assertEqual(len(self.decisions()[1]["planbestammelse"]), 1)
+
+    def test_a_changed_provision_moves_to_an_ongoing_amendment_but_not_to_one_in_force(self):
+        fid = self.controller.provision_rows()[0]["fid"]
+        self.amend(lagakraft="2026-05-01")
+        self.controller.set_bestammelse_height(fid, 0, 10)
+        self.assertEqual(set(self.links()), {"1"}, "en rättelse")
+        self.amend()  # en andra ändring, som pågår
+        self.controller.set_bestammelse_height(fid, 0, 10)
+        self.assertEqual(set(self.links()), {"1"}, "samma höjd är ingen ändring")
+        self.controller.set_bestammelse_height(fid, 0, 12)
+        self.assertEqual(sorted(self.links()), ["1", "1", "1", "3"])
+
+    def test_a_changed_text_moves_to_the_amendment_but_a_new_motive_does_not(self):
+        self.amend()
+        row = next(r for r in self.controller.provision_rows() if r["kind"] == "anvandning_yta")
+        values = filled(self.use_entry)
+        self.controller.update_bestammelse(row["fid"], self.use_entry, values, motiv="Ett annat motiv")
+        self.assertEqual(set(self.links()), {"1"})
+        other = next(e for e in self.catalog.search(layer="anvandning_yta")
+                     if e.anvandningsform == "Kvartersmark" and e.id != self.use_entry.id)
+        self.controller.update_bestammelse(row["fid"], other, filled(other))
+        self.assertEqual(self.links().count("2"), 1)
+
+    def test_an_unsaved_amendment_changes_nothing(self):
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        panel = DecisionPanel(self.controller)
+        panel.add_amendment()
+        self.assertEqual(len(self.controller.decisions()), 1)
+        self.assertEqual(set(self.links()), {None})
+
+    def test_dropping_the_amendment_restores_the_plan(self):
+        before = self.decisions()
+        self.amend()
+        fid = self.controller.provision_rows()[0]["fid"]
+        self.controller.set_bestammelse_height(fid, 0, 10)
+        self.controller.set_bestammelse_height(fid, None, None)
+        self.assertIn("2", self.links())
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        panel = DecisionPanel(self.controller)
+        panel.which.setCurrentIndex(1)
+        panel.drop_decision()
+        self.assertFalse(panel.several)
+        panel.apply()
+        self.assertEqual(set(self.links()), {None})
+        self.assertEqual(self.decisions(), before)
+
+    def test_the_links_are_shown_and_changed_in_the_dialog(self):
+        from rita_detaljplan.gui.provision_decisions_dialog import ProvisionDecisionsDialog
+        self.amend()
+        rows_ = self.controller.provision_rows()
+        dialog = ProvisionDecisionsDialog(rows_, [("1", "Första"), ("2", "Andra")])
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.list.topLevelItem(0).text(2), "Första")
+        dialog.list.topLevelItem(0).setSelected(True)
+        dialog.link_selected()
+        self.assertEqual(dialog.links(), {rows_[0]["fid"]: "2"})
+        self.assertEqual(dialog.list.topLevelItem(0).text(2), "Andra")
+        dialog.filter.setText("finns inte alls")
+        self.assertEqual(dialog.list.selectedItems(), [])
+
+    def test_a_loose_provision_is_reported(self):
+        from rita_detaljplan.core import decisions, validation
+        self.amend()
+        self.assertEqual(validation.check_decision_links(validation.collect(self.controller.project)), [])
+        decisions.link(self.controller.project, {self.controller.provision_rows()[0]["fid"]: None})
+        issues = validation.check_decision_links(validation.collect(self.controller.project))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("En bestämmelse", issues[0].text)
+
+    def test_the_implementation_time_follows_the_number_of_decisions(self):
+        from rita_detaljplan.gui.plan_info_dialog import PlanInfoDialog
+        dialog = PlanInfoDialog(self.controller)
+        self.addCleanup(dialog.deleteLater)
+        panel = dialog.decision
+        self.assertIs(panel.implementation.parentWidget(), panel.plan_slot)
+        self.assertTrue(dialog.plan_form.isRowVisible(panel.plan_slot))
+        panel.add_amendment()
+        self.assertIs(panel.implementation.parentWidget(), panel.decision_slot)
+        self.assertFalse(dialog.plan_form.isRowVisible(panel.plan_slot))
+        dialog.accept()
+        self.assertEqual([d["genomforandetid"] for d in self.controller.decisions()], [5, None])
+
+
 class DecisionExportTests(ExportCase):
     def decision(self):
         return self.plan()["beslutsinformation"]

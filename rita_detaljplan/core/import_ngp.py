@@ -21,6 +21,7 @@ from qgis.PyQt.QtCore import QDateTime, Qt
 
 from . import bestammelse as bm
 from . import catalog as cat
+from .decisions import ADOPTION
 from . import export_ngp, vertical
 
 USE_TYPE = "användningsbestämmelse"
@@ -29,7 +30,6 @@ ADMIN_TYPE = cat.ADMINISTRATIVE_TYPE  # följer med som en egenskapsyta med den 
 
 
 UUID_RE = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
-NEW_PLAN = "antagande av ny detaljplan"
 
 
 class ImportError_(ValueError):
@@ -380,7 +380,7 @@ def _decisions(properties: dict) -> list[dict]:
     antogs kommer först: det är planens genomförandetid, påbörjandedatum med mera."""
     found = [info for info in properties.get("beslutsinformation") or []
              if isinstance(info, dict) and (any(_decision(info).values()) or info.get("beslutshandling"))]
-    return sorted(found, key=lambda info: info.get("beslutstyp") != NEW_PLAN)
+    return sorted(found, key=lambda info: info.get("beslutstyp") != ADOPTION)
 
 
 def _numbers(decisions: list[dict]) -> dict[str, str]:
