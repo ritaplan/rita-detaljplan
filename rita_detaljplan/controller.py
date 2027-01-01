@@ -224,6 +224,12 @@ class Candidate:
     title: str  # t.ex. "Användningsområde · BC · 4 500 m²"
 
 
+def _stored(feature, name: str):
+    """Fältets värde, eller None om kolumnen saknas: ett äldre projekt (.qgz) som öppnas direkt i QGIS uppgraderas inte,
+    och en plan i en databas uppgraderas bara av den som får ändra tabellerna."""
+    return _clean(feature[name]) if feature.fields().indexOf(name) >= 0 else None
+
+
 class PlanController(QObject):
     changed = pyqtSignal()  # något som påverkar knapparnas läge har ändrats
 
@@ -600,12 +606,12 @@ class PlanController(QObject):
         """Besluten i ordning, det då planen antogs först."""
         layer = self.layer(DECISION_TABLE)
         features = list(layer.getFeatures()) if layer is not None else []
-        return sorted(features, key=lambda f: _clean(f["nummer"]) or 0)
+        return sorted(features, key=lambda f: _stored(f, "nummer") or 0)
 
     def decisions(self) -> list[dict]:
         """Planens alla beslut, det då planen antogs först. ``nummer`` är det som bestämmelser och handlingar pekar på,
         och tomt om planen har ett beslut."""
-        return [{name: _clean(feature[name]) for name in (*DECISION_FIELDS, "nummer")}
+        return [{name: _stored(feature, name) for name in (*DECISION_FIELDS, "nummer")}
                 for feature in self._decision_features()]
 
     def set_decision(self, values: dict, index: int = 0) -> None:
@@ -647,7 +653,7 @@ class PlanController(QObject):
         layer = self.layer(DOCUMENT_TABLE)
         result = []
         for feature in (layer.getFeatures() if layer is not None else []):
-            row = {name: _clean(feature[name]) for name in DOCUMENT_FIELDS}
+            row = {name: _stored(feature, name) for name in DOCUMENT_FIELDS}
             row["_fid"] = feature.id()
             result.append(row)
         return result
