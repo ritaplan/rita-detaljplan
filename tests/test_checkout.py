@@ -36,6 +36,7 @@ class FakePg:
         self.sql = []
         self.fail_on = None
         self.checkins = []
+        self.owner = True  # äger tabellerna och får alltså uppgradera dem
 
     def uri(self):
         return "dbname='planer' host=localhost port=5432 user='eric' sslmode=disable"
@@ -46,6 +47,11 @@ class FakePg:
             raise RuntimeError("syntaxfel nära " + self.fail_on)
         if sql.startswith('SELECT "key", "value"'):
             return [[k, v] for k, v in self.meta.items()]
+        if sql.startswith("DO $dp$ BEGIN SET LOCAL lock_timeout"):  # uppgradera schemat
+            if not self.owner:
+                raise RuntimeError("must be owner of table bestammelse")
+            self.meta["schema_version"] = str(model.SCHEMA_VERSION)
+            return []
         if sql.startswith("DO $dp$ BEGIN LOCK TABLE") and "kan inte skrivskyddas" in sql:  # skrivskydda planen
             if "checkout" in self.meta:
                 raise RuntimeError("Planen är utcheckad och kan inte skrivskyddas. Checka in den eller bryt låset först.")
@@ -367,6 +373,21 @@ class CheckOutTests(CheckoutCase):
         self.assertEqual(co.local_path(self.project), path)
         self.assertEqual(self.project.readEntry(DB_SCOPE, "checkout_token")[0], co.read_lock(self.plan).token)
 
+    def test_an_older_schema_is_upgraded_before_the_plan_is_checked_out(self):
+        self.conn.meta["schema_version"] = "12"
+        co.check_out(self.project, self.copies)
+        self.assertEqual(self.conn.meta["schema_version"], str(model.SCHEMA_VERSION))
+
+    def test_a_plan_that_could_not_be_checked_in_again_is_not_checked_out(self):
+        for version, message in (("12", "äger tabellerna"), (str(model.SCHEMA_VERSION + 1), "Uppdatera pluginet")):
+            with self.subTest(version=version):
+                self.conn.owner = False
+                self.conn.meta["schema_version"] = version
+                with self.assertRaisesRegex(co.CheckoutError, message):
+                    co.check_out(self.project, self.copies)
+                self.assertIsNone(co.read_lock(self.plan))
+                self.assertEqual(co.state(self.project), co.DATABASE)
+
     def test_a_plan_locked_by_someone_else_is_not_copied(self):
         self.conn.meta["checkout"] = other_lock().to_json()
         with self.assertRaises(co.LockedError):
@@ -450,6 +471,26 @@ class CheckInTests(CheckoutCase):
         self.assertTrue(layer.addFeature(feature))
         pump()
         return feature
+
+    def test_a_plan_checked_out_with_an_older_version_upgrades_the_schema_when_checked_in(self):
+        self.out()
+        self.conn.meta["schema_version"] = "12"
+        co.check_in(self.project)
+        self.assertEqual(self.conn.meta["schema_version"], str(model.SCHEMA_VERSION))
+        self.assertEqual(len(self.conn.checkins), 1)
+
+    def test_when_the_schema_cannot_be_upgraded_the_copy_and_the_lock_are_kept(self):
+        path = self.out()
+        self.conn.owner = False
+        for version, message in (("12", "äger tabellerna"), (str(model.SCHEMA_VERSION + 1), "Uppdatera pluginet")):
+            with self.subTest(version=version):
+                self.conn.meta["schema_version"] = version
+                with self.assertRaisesRegex(co.CheckoutError, message):
+                    co.check_in(self.project)
+                self.assertEqual(self.conn.checkins, [])
+                self.assertIsNotNone(co.read_lock(self.plan))
+                self.assertTrue(path.exists())
+                self.assertEqual(co.state(self.project), co.LOCAL)
 
     def test_checking_in_writes_one_transaction_with_every_table_and_releases_the_lock(self):
         path = self.out()

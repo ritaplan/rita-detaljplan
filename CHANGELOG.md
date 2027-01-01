@@ -2,6 +2,23 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.3.3] – säkrare uppgradering av en delad databas
+
+### Rättat
+
+- **Uppgraderingen av en delad databas är provad mot en riktig PostGIS-databas**
+  - Ett schema från 0.2.23 med åtta planer uppgraderades utan att något i planerna ändrades.
+  - Öppnade man ett sparat projekt direkt i QGIS, innan databasen var uppgraderad, gick planen att checka ut men inte att checka in igen.
+    Nu uppgraderas databasen först. Har du inte rätt till det får du veta det innan planen checkas ut.
+  - En plan som checkades ut med en äldre version går att checka in. Måste databasansvarig uppgradera först är din kopia och låset kvar.
+  - Har någon lämnat en fråga öppen mot databasen ger uppgraderingen upp efter tio sekunder. Förut väntade QGIS utan gräns, och alla andra
+    som läste planerna fick också vänta.
+- **Databasen är nyare än pluginet**
+  - Meddelandet säger att du ska uppdatera pluginet. Förut stod det att planen var för gammal och att du skulle skapa en ny.
+  - En sådan plan går inte att checka ut eller in, så att det som den nyare versionen har lagt till inte försvinner.
+- **Kortare felmeddelanden från databasen**
+  - Bara databasens eget meddelande visas. Förut följde hela SQL-satsen med, vid en incheckning hela planen.
+
 ## [0.3.2] – leverera en ändrad plan igen till NGP
 
 ### Nytt

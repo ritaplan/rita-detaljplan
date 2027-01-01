@@ -423,6 +423,7 @@ def check_out(project: QgsProject, directory: Optional[Path] = None) -> Path:
     if any((find_layer(project, d.name) is not None and find_layer(project, d.name).isEditable()) for d in model.LAYERS):
         raise CheckoutError("Avsluta redigeringen (spara eller kasta ändringarna) först.")
     try:
+        plan.require_current()  # före låset: en plan som inte går att checka in igen ska inte checkas ut
         lock = acquire_lock(plan)
     except PostgisError as exc:
         raise CheckoutError(str(exc)) from exc
@@ -578,6 +579,10 @@ def check_in(project: QgsProject) -> tuple[Path, bool]:
     layers = {d.name: find_layer(project, d.name) for d in model.LAYERS}
     if any(layer is None or layer.isEditable() for layer in layers.values()):
         raise CheckoutError("Avsluta redigeringen (spara eller kasta ändringarna) först.")
+    try:
+        plan.require_current()  # planen kan ha checkats ut med en äldre version av pluginet
+    except PostgisError as exc:
+        raise CheckoutError(f"Kunde inte checka in planen: {exc}") from exc
     epsg = int(plan.read_meta().get("epsg") or geopackage.read_meta(path).get("epsg"))
     tables = []
     for number, layer_def in enumerate(model.LAYERS):
