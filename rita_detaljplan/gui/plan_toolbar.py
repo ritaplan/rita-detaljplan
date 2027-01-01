@@ -88,7 +88,7 @@ SHORTCUT_DRAW_NAMES = {
     "egenskap_punkt": "Rita egenskapspunkter", HELPER_LAYER: "Rita hjälplinjer", HELPER_AREA: "Rita hjälpytor",
     HELPER_POINT: "Rita hjälppunkter",
 }
-IMPORT_TIP = ("Importera geometrier: kopierar ytor, linjer och punkter från ett annat lager eller en datakälla (DWG/DXF, "
+IMPORT_TIP = ("Importera geometrier: kopierar ytor, linjer och punkter från ett annat lager eller en datakälla (DXF, "
               "Shape, GeoPackage, WFS …) till Hjälplager, utan attribut. Ge dem sedan en bestämmelse med "
               "Planbestämmelser.")
 FILL_USE_TIP ="Fyll resten: klicka i den del av planområdet som saknar användning för att fylla den."

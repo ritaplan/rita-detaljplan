@@ -185,7 +185,7 @@ ikon och ritar med det du valde senast.
 3. Objektet **flyttas** till rätt planlager: en hjälpyta blir en användnings- eller egenskapsyta, en hjälplinje blir
    en egenskapslinje och en hjälppunkt en egenskapspunkt.
 
-Har du höjder i en inmätning eller DWG kan du alltså importera dem som hjälppunkter (se nedan) och sedan ge dem
+Har du höjder i en inmätning eller ritning kan du alltså importera dem som hjälppunkter (se nedan) och sedan ge dem
 höjdbestämmelsen en i taget.
 
 Samma regler gäller som när du ritar, så ytan kan klippas. Går det inte, till exempel för att ytan ligger utanför
@@ -194,16 +194,16 @@ bestämmelse på en gång.
 
 ## Importera geometrier
 
-Har du underlag i ett annat format, till exempel en DWG från en konsult, kan du hämta in geometrierna till
+Har du underlag i ett annat format, till exempel en DXF från en konsult, kan du hämta in geometrierna till
 hjälplagren.
 
 1. Klicka på <img src="../../rita_detaljplan/icons/import_geometry.svg" width="18" alt="">&nbsp;**Importera geometrier** (lådan med pil nedåt) eller välj **Rita Detaljplan → Importera geometrier…**.
-2. Välj ett lager som redan finns i QGIS, eller lägg till en datakälla i dialogen: GeoPackage, Shape, DWG/DXF,
+2. Välj ett lager som redan finns i QGIS, eller lägg till en datakälla i dialogen: GeoPackage, Shape, DXF,
    databaser, WFS med flera.
 3. Kryssa i **Bara markerade objekt** om du bara vill ta med det du markerat i källan.
 4. Starta importen.
 
-<!-- BILD: importera-geometrier.png | Dialogen Importera geometrier med en DWG-fil vald -->
+<!-- BILD: importera-geometrier.png | Dialogen Importera geometrier med en DXF-fil vald -->
 
 Det här händer:
 
@@ -211,6 +211,17 @@ Det här händer:
 - Ytor hamnar i *Hjälpytor*, linjer i *Hjälplinjer* och punkter i *Hjälppunkter*.
 - Geometrin omvandlas till planens koordinatsystem, kurvor görs raka och höjdvärden tas bort.
 - Källan ändras inte.
+
+### Ritningar från CAD
+
+- **Be helst om DXF.** En DWG går bara att lägga till i dialogen om den är sparad i formatet AutoCAD 2000.
+- **Har du bara en DWG** kan du prova QGIS egen import, *Projekt → Importera/exportera → Importera lager från DWG/DXF*, och sedan
+  välja lagren därifrån i dialogen. Den läser format till och med AutoCAD 2013, men inte AutoCAD 2018. Be annars avsändaren att spara
+  om filen.
+- **Gränser blir linjer.** En gräns som är ritad som linjer eller en sluten polylinje hamnar i *Hjälplinjer*, inte i *Hjälpytor*, och
+  kan då inte få en användning. Rita ytan med snappning mot linjen.
+- **Kontrollera läget.** En DXF anger inget koordinatsystem. Välj rätt system för lagret i QGIS innan du importerar, annars antas
+  filen ligga i planens.
 
 Spara med <img src="../../rita_detaljplan/icons/stop.svg" width="18" alt="">&nbsp;**Avsluta redigering**, eller ta bort dem igen med [**Ångra**](#ångra).
 
