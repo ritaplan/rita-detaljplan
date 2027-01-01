@@ -68,7 +68,8 @@ def copy_rows(project: QgsProject, table: str, from_identity: str, to_identity: 
         if not rows_lyr.isEditable() and not rows_lyr.startEditing():
             break
         attributes = {**{k: row.get(k) for k in _ROW_KEYS}, "tabell": table, "yta": to_identity,
-                      "ordning": row.get("ordning"), **{k: row.get(k) for k in _HEIGHT_KEYS}}
+                      "ordning": row.get("ordning"), model.BESLUT.name: row.get(model.BESLUT.name),
+                      **{k: row.get(k) for k in _HEIGHT_KEYS}}
         if rows_lyr.addFeature(_new_row_feature(rows_lyr, attributes)):
             copied += 1
     return copied

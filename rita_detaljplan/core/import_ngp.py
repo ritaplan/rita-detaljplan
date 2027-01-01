@@ -12,10 +12,12 @@ Modulen ändrar ingenting: den bara läser och bygger geometrier.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from typing import Any, Optional
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsPointXY, QgsProject
+from qgis.PyQt.QtCore import QDateTime, Qt
 
 from . import bestammelse as bm
 from . import catalog as cat
@@ -24,6 +26,10 @@ from . import export_ngp, vertical
 USE_TYPE = "användningsbestämmelse"
 PROPERTY_TYPE = "egenskapsbestämmelse"
 ADMIN_TYPE = cat.ADMINISTRATIVE_TYPE  # följer med som en egenskapsyta med den gamla katalogposten, se ``carried``
+
+
+UUID_RE = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
+NEW_PLAN = "antagande av ny detaljplan"
 
 
 class ImportError_(ValueError):
@@ -43,6 +49,8 @@ class ImportedProvision:
     vertikal_avgransning: Optional[str] = None  # uppåt/nedåt för en yta utan höjdvärde
     administrative: bool = False  # en administrativ bestämmelse (``feature:typ`` i filen)
     regulates_plan: Optional[str] = None  # reglerarDetaljplan: en annan plan, eller planen själv (se ``source_identity``)
+    identity: dict = field(default_factory=dict)  # objektidentitet, objektversion och versionGiltigFran, se ``_identity``
+    beslut: Optional[str] = None  # numren på besluten bestämmelsen hör till, när planen har flera
 
 
 @dataclass
@@ -58,13 +66,19 @@ class ImportedArea:
 class ImportedPlan:
     attrs: dict[str, Any]  # kommun, namn, syfte, status, typ, beteckning …: skrivs som planlagrets attribut
     geometry: QgsGeometry
-    decision: Optional[dict] = None  # första beslutsinformationen, i beslutsinformation-tabellens form
+    decisions: list[dict] = field(default_factory=list)  # besluten, i beslutsinformation-tabellens form
     documents: list[dict] = field(default_factory=list)  # dokument-tabellens form
     areas: list[ImportedArea] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     source_identity: Optional[str] = None  # planens identitet i filen (en bestämmelse kan reglera planen själv)
     epsg: Optional[int] = None  # koordinatsystemet planen är ritad i enligt filen (koordinatsystemPlan), om det anges
     reprojected: set = field(default_factory=set)  # koordinatsystem (EPSG-koder) i filen som räknades om till målet
+    identity: dict = field(default_factory=dict)  # planens identitet och version i filen, se ``_identity``
+
+    @property
+    def decision(self) -> Optional[dict]:
+        """Beslutet då planen antogs (det första)."""
+        return self.decisions[0] if self.decisions else None
 
 
 # -- geometri ---------------------------------------------------------------------------------
@@ -228,6 +242,22 @@ def build_area(descriptions: list[dict], limit: Optional[str] = None, target: Op
     return build_geometry(descriptions, target, moved), extent, notes
 
 
+def _identity(properties: dict) -> dict:
+    """Objektets identitet och version, så att en plan som läses in och levereras igen är samma plan i NGP. Tom om filens
+    identitet saknas eller inte är ett UUID: då får objektet en ny."""
+    identity = properties.get("objektidentitet")
+    if not isinstance(identity, str) or not UUID_RE.fullmatch(identity):
+        return {}
+    values: dict[str, Any] = {"objektidentitet": identity}
+    version = properties.get("objektversion")
+    if isinstance(version, int) and not isinstance(version, bool) and version > 0:
+        values["objektversion"] = version
+    valid_from = QDateTime.fromString(str(properties.get("versionGiltigFran") or ""), Qt.DateFormat.ISODateWithMs)
+    if valid_from.isValid():
+        values["versionGiltigFran"] = valid_from
+    return values
+
+
 # -- planbestämmelseobjekt ----------------------------------------------------------------------
 def _provision(properties: dict, extent: Optional[vertical.Extent] = None) -> ImportedProvision:
     motiv = ((properties.get("planbestammelsebeskrivning") or {}).get("motiv") or "").strip() or None
@@ -245,6 +275,7 @@ def _provision(properties: dict, extent: Optional[vertical.Extent] = None) -> Im
         borjar_galla_efter=properties.get("borjarGallaEfter"),
         administrative=properties.get("feature:typ") == ADMIN_TYPE,
         regulates_plan=properties.get("reglerarDetaljplan") or None,
+        identity=_identity(properties),
     )
 
 
@@ -344,6 +375,32 @@ def _decision(info: dict) -> dict:
     return values
 
 
+def _decisions(properties: dict) -> list[dict]:
+    """Besluten i filen som säger något (ett tomt beslut, {} eller bara tomma listor, gör inte det). Beslutet då planen
+    antogs kommer först: det är planens genomförandetid, påbörjandedatum med mera."""
+    found = [info for info in properties.get("beslutsinformation") or []
+             if isinstance(info, dict) and (any(_decision(info).values()) or info.get("beslutshandling"))]
+    return sorted(found, key=lambda info: info.get("beslutstyp") != NEW_PLAN)
+
+
+def _numbers(decisions: list[dict]) -> dict[str, str]:
+    """Bestämmelsens identitet -> numren på besluten som räknar upp den. Tom om planen har ett beslut."""
+    numbers: dict[str, list[str]] = {}
+    if len(decisions) > 1:
+        for number, info in enumerate(decisions, 1):
+            for identity in info.get("planbestammelse") or []:
+                found = numbers.setdefault(str(identity), [])
+                if str(number) not in found:
+                    found.append(str(number))
+    return {identity: "; ".join(found) for identity, found in numbers.items()}
+
+
+def _join_numbers(*values: Optional[str]) -> Optional[str]:
+    """Beslutens nummer ur flera fält ("1; 2"), vart och ett en gång."""
+    numbers = {part.strip() for value in values if value for part in value.split(";")}
+    return "; ".join(sorted(numbers, key=int)) or None
+
+
 def _document_reference(reference: dict) -> dict:
     date_event = reference.get("datum") or {}
     links = reference.get("referens") or []
@@ -364,9 +421,8 @@ def _documents(properties: dict) -> list[dict]:
     description = (properties.get("planbeskrivning") or {}).get("planbeskrivning")
     if description:
         documents.append({"roll": "planbeskrivning", **_document_reference(description)})
-    for beslut in properties.get("beslutsinformation") or []:
-        if not isinstance(beslut, dict):
-            continue
+    decisions = _decisions(properties)
+    for number, beslut in enumerate(decisions, 1):
         handlingar = beslut.get("beslutshandling") or []
         if isinstance(handlingar, dict):  # en ensam handling, inte i en lista som schemat anger
             handlingar = [handlingar]
@@ -374,8 +430,15 @@ def _documents(properties: dict) -> list[dict]:
             if not isinstance(handling, dict):
                 continue
             reference = handling.get("dokument") or {}
-            documents.append({"roll": "beslutshandling", "innehall": "; ".join(handling.get("innehall") or []) or None,
-                              **_document_reference(reference)})
+            document = {"roll": "beslutshandling", "innehall": "; ".join(handling.get("innehall") or []) or None,
+                        **_document_reference(reference)}
+            same = next((d for d in documents if {**d, "beslut": None} == {**document, "beslut": None}), None)
+            if len(decisions) > 1 and same is not None:  # samma handling i flera beslut: en rad som hör till dem
+                same["beslut"] = _join_numbers(same.get("beslut"), str(number))
+                continue
+            if len(decisions) > 1:
+                document["beslut"] = str(number)
+            documents.append(document)
     for underlag in properties.get("planeringsunderlag") or []:
         reference = underlag.get("underlag") or {}
         documents.append({"roll": "planeringsunderlag", "huvudomrade": underlag.get("huvudomrade"),
@@ -414,15 +477,14 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
         epsg=next((code for code in (epsg_of(d) for d in attrs.get("plangeometri") or []) if code), None),
         documents=_documents(attrs),
         source_identity=attrs.get("objektidentitet"),
+        identity=_identity(attrs),
     )
-    # ett tomt beslut ({} eller bara tomma listor) säger ingenting: det första beslutet med innehåll gäller
-    decisions = [info for info in attrs.get("beslutsinformation") or []
-                 if isinstance(info, dict) and (any(_decision(info).values()) or info.get("beslutshandling"))]
-    if decisions:
-        plan.decision = _decision(decisions[0])
-        if len(decisions) > 1:
-            plan.warnings.append(f"Planen har {len(decisions)} beslut i leveransen; bara det första importeras "
-                                 "(en rad kan redigeras här).")
+    decisions = _decisions(attrs)
+    plan.decisions = [_decision(info) for info in decisions]
+    if len(decisions) > 1:
+        for number, values in enumerate(plan.decisions, 1):
+            values["nummer"] = number
+    numbers = _numbers(decisions)
     if plan.geometry is None or plan.geometry.isEmpty():
         raise ImportError_("Detaljplanen saknar en giltig plangeometri.")
 
@@ -466,7 +528,11 @@ def parse(collection: dict, target: Optional[int] = None) -> ImportedPlan:
             # avgränsningen får finnas på linjer och punkter (DP-0015) och behålls, men pluginet lagrar bara höjder på ytor
             flattened[table] = flattened.get(table, 0) + 1
         provision = _provision(properties, extent)
-        if provision in area.provisions:  # samma bestämmelse två gånger på samma mark: en räcker
+        provision.beslut = numbers.get(str(properties.get("objektidentitet")))
+        bare = replace(provision, identity={}, beslut=None)
+        same = next((p for p in area.provisions if replace(p, identity={}, beslut=None) == bare), None)
+        if same is not None:  # samma bestämmelse två gånger på samma mark: en räcker
+            same.beslut = _join_numbers(same.beslut, provision.beslut)
             text = provision.formulering.strip() or "utan formulering"
             text = text if len(text) <= 70 else text[:67].rstrip() + "…"
             duplicates[text] = duplicates.get(text, 0) + 1

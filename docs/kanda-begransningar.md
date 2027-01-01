@@ -11,7 +11,8 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
   (`spec/uppdatering-api-1.1.yaml`) och testad mot en låtsasserver, men **aldrig mot Lantmäteriets riktiga
   verifieringsmiljö**. Mediatypen `application/vnd.lm.detaljplan.v4+json` är ett antagande, och tokentjänstens adress har
   bara fungerat för sökningen (se nedan), inte provats för leverans. Kräver dessutom producentbehörighet. Att spara
-  leveransen som JSON-fil och skicka den för granskning fungerar oberoende av detta. Uppdatering av en redan publicerad plan (ny objektversion) stöds inte.
+  leveransen som JSON-fil och skicka den för granskning fungerar oberoende av detta. Uppdatering av en redan publicerad plan (ny objektversion) stöds inte. En importerad plan behåller sin
+  identitet och version, så att den går att känna igen, men pluginet höjer inte versionen när du ändrar planen.
 - **Kontrollen mot JSON-schemat.** *Kontrollera planen* kontrollerar leveransfilen mot Lantmäteriets JSON-schema, men
   först när inga andra fel finns. Kontrollen är pluginets egen (inget extra paket behövs) och klarar de delar av JSON
   Schema som Lantmäteriets scheman använder. Lantmäteriets `geojson-1.1.json` följer inte med; GeoJSON-delarna
@@ -61,12 +62,14 @@ Pluginet har automatiska tester (se [Utveckling](utveckling.md)), men flera dela
 
 ## Funktioner som saknas
 
-- Ändringsplaner och import från andra system än Lantmäteriets JSON (Geosecma och Sokigo Focus levererar det formatet).
+- **Ändring av en detaljplan.** En plan som redan har ändrats kan importeras med alla sina beslut, redigeras och levereras, men det går inte
+  att lägga till ett beslut om ändring i pluginet. Har planen flera beslut hör en bestämmelse som du lägger till inte till något av dem, och
+  kontrollen säger inte till om det. Ett beslut tappar kopplingen till bestämmelser som inte finns med i filen, till exempel sådana som har upphävts.
+- Import från andra system än Lantmäteriets JSON (Geosecma och Sokigo Focus levererar det formatet).
 - **Import från andra verktyg** är provad med 2000 publicerade planer ur NGP (december 2026), men inte med filer direkt
   från Sokigo Focus Detaljplan, Sokigo Gaida eller Aveki myCarta Plan: NGP säger inte vilket verktyg en plan gjordes i.
   Kopplingen mellan egenskap och användning räknas om ur geometrin, så den kan bli en annan än filens
-  `reglerarAnvandningsbestammelse` när en egenskapsyta går över flera användningar. Bara det första beslutet med
-  innehåll importeras. Allmän plats ovanpå kvartersmark (t.ex. gata över garage) godtas när bestämmelserna har höjder som
+  `reglerarAnvandningsbestammelse` när en egenskapsyta går över flera användningar. Allmän plats ovanpå kvartersmark (t.ex. gata över garage) godtas när bestämmelserna har höjder som
   inte överlappar. I många planer i NGP står höjden bara i formuleringens text, eller så anges bara riktningen (uppåt
   eller nedåt) utan höjd. Pluginet tolkar inte text och gissar ingen höjd: bestämmelserna behålls som de står, och
   kontrollen visar ytan som fel tills höjderna är angivna.

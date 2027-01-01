@@ -31,8 +31,12 @@ class NewPlanValues:
     plan: str = ""  # PostGIS: planens identifierare inom schemat
     digitising: bool = False  # digitaliseringsläge: en äldre plan som ska digitaliseras
     catalog_version: str = ""  # katalogversion (datum, se ``catalog.VERSIONS``); "" = den senaste
+    new_plan: bool = False  # en importerad leverans är underlag till en ny plan och får en ny identitet
 
 
+NEW_PLAN_TEXT = "Använd leveransen som underlag till en ny plan"
+NEW_PLAN_TIP = ("Utan kryss behåller planen sin identitet: levererar du den till NGP gäller leveransen samma plan. Med kryss får "
+                "planen och bestämmelserna nya identiteter, och den blir en egen plan i NGP.")
 CATALOG_VERSION_TIP = ("Vilken version av Boverkets planbestämmelsekatalog planen ritas med. Bara de bestämmelser som "
                        "gällde då visas när du tilldelar bestämmelser. Välj den senaste för en ny plan; en äldre version "
                        "behövs när du arbetar vidare på en plan som påbörjades med en äldre katalog. Går att ändra "
@@ -122,6 +126,10 @@ class NewPlanDialog(CoverWindow):
         self.digitising = QCheckBox("Jag digitaliserar en äldre plan")
         self.digitising.setToolTip("Digitaliseringsläge för en äldre plan: motiv till planbestämmelserna krävs inte, och tolkningsbestämmelserna (Boverkets bestämmelser för äldre planer) visas direkt när du tilldelar bestämmelser. Slå av läget innan en ny plan levereras: NGP kräver motiv för planer påbörjade efter 2021.")
 
+        self.new_plan = QCheckBox(NEW_PLAN_TEXT)
+        self.new_plan.setToolTip(NEW_PLAN_TIP)
+        self.new_plan.setVisible(False)  # bara vid import av en leverans
+
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Skapa")
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Avbryt")
@@ -137,6 +145,7 @@ class NewPlanDialog(CoverWindow):
         fields.addLayout(labelled("Mapp", self.folder))
         fields.addLayout(side_by_side(labelled("Koordinatsystem", self.crs), labelled("Katalogversion", self.catalog_version)))
         fields.addWidget(self.digitising)
+        fields.addWidget(self.new_plan)
         fields.addStretch(1)
         self.set_content(fields, self.buttons)
 
@@ -210,4 +219,5 @@ class NewPlanDialog(CoverWindow):
             plan=self.plan.text().strip() if self.is_postgis() else "",
             digitising=self.digitising.isChecked(),
             catalog_version=self.catalog_version.currentData() or "",
+            new_plan=self.new_plan.isChecked(),
         )

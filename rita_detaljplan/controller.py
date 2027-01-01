@@ -46,7 +46,7 @@ DECISION_FIELDS = ("instansInomKommunen", "diarienummerKommun", "diarienummerFul
                    "datumAntagande", "datumLagakraft", "genomforandetid", "genomforandetidStartar",
                    "arkividentitetKommun", "foregaendePlansBeteckning", "berordDomsMalnummer")
 DOCUMENT_FIELDS = ("roll", "innehall", "huvudomrade", "underlagstyp", "namn", "kortnamn", "datum", "handelse", "lank",
-                   "referensIdentitet", "specifikReferens")
+                   "referensIdentitet", "specifikReferens", "beslut")
 HELPER_TABLES = (HELPER_POINT, HELPER_LAYER, HELPER_AREA)  # hjälplagren, översta först
 EDIT_TABLES = (*AREA_TABLES, *HELPER_TABLES, assignments.ROWS_TABLE, DECISION_TABLE, DOCUMENT_TABLE)
 SPLIT_BELOW = {PLAN_LAYER: (cat.USE_LAYER, "egenskap_yta", "egenskap_linje"),  # delas en yta delas dessa också
@@ -591,13 +591,26 @@ class PlanController(QObject):
 
     # -- beslut och handlingar (tabellerna beslutsinformation och dokument) ----------------------
     def decision_values(self) -> dict:
-        """Planens beslutsinformation (en rad): fältvärden, tomma är None. Tom dict-lik med None om inget är ifyllt."""
-        layer = self.layer(DECISION_TABLE)
-        feature = next(iter(layer.getFeatures()), None) if layer is not None else None
-        return {name: (_clean(feature[name]) if feature is not None else None) for name in DECISION_FIELDS}
+        """Beslutet då planen antogs: fältvärden, tomma är None. Bara None om inget är ifyllt. En plan som ändrats har
+        fler beslut, se ``decisions``."""
+        decisions = self.decisions()
+        return {name: decisions[0][name] if decisions else None for name in DECISION_FIELDS}
 
-    def set_decision(self, values: dict) -> None:
-        """Sparar beslutsinformationen (en rad) i redigeringsbufferten. Tomma värden blir NULL."""
+    def _decision_features(self) -> list:
+        """Besluten i ordning, det då planen antogs först."""
+        layer = self.layer(DECISION_TABLE)
+        features = list(layer.getFeatures()) if layer is not None else []
+        return sorted(features, key=lambda f: _clean(f["nummer"]) or 0)
+
+    def decisions(self) -> list[dict]:
+        """Planens alla beslut, det då planen antogs först. ``nummer`` är det som bestämmelser och handlingar pekar på,
+        och tomt om planen har ett beslut."""
+        return [{name: _clean(feature[name]) for name in (*DECISION_FIELDS, "nummer")}
+                for feature in self._decision_features()]
+
+    def set_decision(self, values: dict, index: int = 0) -> None:
+        """Sparar ett beslut i redigeringsbufferten, utan att röra planens övriga. ``index`` är platsen i ``decisions``.
+        Tomma värden blir NULL."""
         layer = self.layer(DECISION_TABLE)
         if layer is None:
             raise RuntimeError("Tabellen för beslutsinformation saknas.")
@@ -606,14 +619,28 @@ class PlanController(QObject):
         def write():
             if not layer.isEditable():
                 layer.startEditing()
-            existing = next(iter(layer.getFeatures()), None)
-            if existing is not None:
-                apply_attributes(layer, [existing.id()], clean)
+            existing = self._decision_features()
+            if index < len(existing):
+                apply_attributes(layer, [existing[index].id()], clean)
             elif any(value is not None for value in clean.values()):
                 layer.addFeature(assignments.new_feature(layer, clean))
 
         self._modify(write)
         self._changed()
+
+    def _add_decisions(self, decisions: list[dict]) -> None:
+        """Lägger till besluten ur en importerad plan. Har planen flera har de redan sina nummer."""
+        layer = self.layer(DECISION_TABLE)
+
+        def write():
+            if not layer.isEditable():
+                layer.startEditing()
+            for values in decisions:
+                layer.addFeature(assignments.new_feature(
+                    layer, {name: None if values.get(name) in ("", None) else values[name]
+                            for name in (*DECISION_FIELDS, "nummer")}))
+
+        self._modify(write)
 
     def documents(self) -> list[dict]:
         """Handlingar och underlag (tabellen dokument), med nyckeln ``_fid``."""
@@ -653,7 +680,8 @@ class PlanController(QObject):
 
     def legend_data(self) -> tuple:
         """(rader, beslut) som teckenförklaringen byggs av: planens bestämmelser och beslutsinformationen."""
-        return validation.collect(self.project).rows, self.decision_values()
+        decisions = self.decisions()
+        return validation.collect(self.project).rows, {**self.decision_values(), "senare": decisions[1:]}
 
     def sheet_data(self) -> dict:
         """Det exempellayouten för plankartan behöver (se ``core.example_sheet_layout.create``): planens uppgifter,
@@ -788,21 +816,29 @@ class PlanController(QObject):
         bestämmelser som är administrativa (annars katalogen som följer med pluginet)."""
         return export_ngp.export_plan(validation.collect(self.project), catalog)
 
-    def import_ngp(self, collection: dict, catalog: cat.Catalog) -> "ImportSummary":
+    def import_ngp(self, collection: dict, catalog: cat.Catalog, new_plan: bool = False) -> "ImportSummary":
         """Importerar en leverans i Lantmäteriets JSON-format (samma form som ``export_ngp`` skriver, se
         ``core.import_ngp``) till den här (tomma) planen: planområdet, ytorna och deras bestämmelser,
         beslutsinformationen och handlingarna. Bestämmelser vars katalogreferens inte finns i ``catalog`` hoppas över
         (ytan skapas ändå, utan den bestämmelsen) – se resultatets varningar. Startar en redigeringssession om ingen
-        redan pågår; importen sparas som vanligt med disketten."""
+        redan pågår; importen sparas som vanligt med disketten.
+
+        Planen och bestämmelserna behåller filens identitet, så att planen är samma plan i NGP när den levereras igen.
+        ``new_plan``: filen är underlag till en annan plan, och allt får nya identiteter."""
         if self.summary().plans:
             raise RuntimeError("Planen har redan ett planområde. Importera till en ny, tom detaljplan.")
         target = self.layer(PLAN_LAYER).crs().postgisSrid() or None
         plan = import_ngp_module.parse(collection, target)
+        if new_plan:
+            plan.identity = {}
+            for area in plan.areas:
+                for provision in area.provisions:
+                    provision.identity = {}
         if not self.editing:
             self.start_editing()
         warnings = list(plan.warnings)
         plan_layer = self.layer(PLAN_LAYER)
-        plan_attrs = {key: value for key, value in plan.attrs.items() if value is not None}
+        plan_attrs = {key: value for key, value in {**plan.attrs, **plan.identity}.items() if value is not None}
         plan_fid = self._modify(lambda: self._add_area(PLAN_LAYER, plan.geometry))
         self._modify(lambda: apply_attributes(plan_layer, [plan_fid], plan_attrs))
         # Ytorna skapas i ett eget varv, innan några bestämmelser tilldelas: en egenskap kräver att dess användning
@@ -821,14 +857,14 @@ class PlanController(QObject):
                 area.provisions.remove(provision)
                 had_fold = True
                 folded += 1
-                if plan.decision is None:
-                    plan.decision = {}
+                if not plan.decisions:
+                    plan.decisions.append({})
                 decision = plan.decision
                 if decision.get("genomforandetid") in (None, ""):
                     decision["genomforandetid"] = months
                     note = (f"Genomförandetiden ({months} månader) fanns inte i planens uppgifter och fördes dit i "
                             "stället för att läggas som egen bestämmelse.")
-                elif decision["genomforandetid"] == months:
+                elif any(other.get("genomforandetid") == months for other in plan.decisions):
                     note = (f"Genomförandetiden ({months} månader) står redan i planens uppgifter och läggs därför "
                             "inte som egen bestämmelse, så att den inte visas två gånger.")
                 else:
@@ -853,6 +889,7 @@ class PlanController(QObject):
         admin_texts: dict[str, int] = {}
         kept = 0  # bestämmelser ur dagens katalog som inte följer pluginets regler och behölls som de står i filen
         kept_texts: dict[str, int] = {}
+        identities: set[str] = set()  # bestämmelsernas identiteter ur filen: samma två gånger blir en ny andra gången
         plan_identity = self.layer(PLAN_LAYER).getFeature(plan_fid)["objektidentitet"]
         # användningarna först: en egenskap kräver att användningen under den redan har sin bestämmelse
         for area, fid in sorted(zip(plan.areas, fids), key=lambda pair: pair[0].table != cat.USE_LAYER):
@@ -967,16 +1004,24 @@ class PlanController(QObject):
                                                           ("reglerarDetaljplan", plan_ref
                                                            if area.table in cat.PROPERTY_LAYERS else None))
                         if value is not None}
+                if provision.beslut:
+                    extra["beslut"] = provision.beslut
+                if provision.identity and provision.identity["objektidentitet"] not in identities:
+                    identities.add(provision.identity["objektidentitet"])
+                    extra.update(provision.identity)
                 if extra:
                     row_fid = row["_fid"]
                     self._modify(lambda extra=extra, row_fid=row_fid: apply_attributes(
                         assignments.rows_layer(self.project), [row_fid], extra))
-        if plan.decision:
-            self.set_decision(plan.decision)
+        if plan.decisions:
+            self._add_decisions(plan.decisions)
         if plan.documents:
             self.set_documents(plan.documents)
         self._changed()
         notes = []
+        if len(plan.decisions) > 1:
+            notes.append(f"Planen har {len(plan.decisions)} beslut. Alla finns under Planens uppgifter → Beslut, och "
+                         "varje bestämmelse hör till samma beslut som i filen.")
         if plan.reprojected:
             names = ", ".join(f"EPSG:{code}" for code in sorted(plan.reprojected))
             notes.append(f"Geometrin i filen ligger i {names} och räknades om till planens koordinatsystem "

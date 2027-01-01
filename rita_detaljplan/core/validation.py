@@ -36,6 +36,7 @@ NARROW_HALF_WIDTH = 0.25  # m: ytor som försvinner när de krymps så mycket ä
 NEAR_NEW = 0.5  # m (DP-Krav-0011): planer påbörjade efter 2021
 NEAR_OLD = 2.0  # m (DP-Krav-0012): planer påbörjade före 2022
 LAGA_KRAFT = "laga kraft"
+REPEAL = "antagande om upphävande"
 NEW_PLAN_FROM = date(2022, 1, 1)
 # uppgifter i beslutsinformationen som en äldre plan ofta saknar (före PBL 1987 fanns ingen genomförandetid): en varning
 OLD_PLAN_MAY_LACK = ("diarienummerKommun", "genomforandetidStartar")
@@ -668,17 +669,21 @@ def check_laga_kraft(data: PlanData) -> list[Issue]:
                                 "kvalitetsbeskrivning (krävs vid laga kraft).",
                                 area.table if area else "bestammelse", area.fid if area else None))
     new = is_new_plan(data)
-    for beslut in data.beslut:
+    for position, beslut in enumerate(sorted(data.beslut, key=lambda b: b.get("nummer") or 0), 1):
+        what = f"Beslut {position} ({beslut.get('beslutstyp') or 'utan beslutstyp'})" if len(data.beslut) > 1 \
+            else "Beslutsinformationen"
         for name, label in (("diarienummerKommun", "diarienummer"), ("beslutstyp", "beslutstyp"),
                             ("datumAntagande", "datum för antagande"), ("datumLagakraft", "datum för laga kraft"),
                             ("genomforandetidStartar", "när genomförandetiden startar")):
             if _blank(beslut.get(name)):
+                if name == "genomforandetidStartar" and beslut.get("beslutstyp") == REPEAL:
+                    continue  # det som upphävs får ingen genomförandetid (PBL 4 kap. 22 §)
                 if not new and name in OLD_PLAN_MAY_LACK:
-                    issues.append(Issue(WARNING, "DP-0017", f"Beslutsinformationen saknar {label}. Planen är äldre "
+                    issues.append(Issue(WARNING, "DP-0017", f"{what} saknar {label}. Planen är äldre "
                                         "(påbörjad före 2022), och uppgiften finns ofta inte för en plan som "
                                         "digitaliserats i efterhand.", "beslutsinformation"))
                 else:
-                    issues.append(Issue(ERROR, "DP-0017", f"Beslutsinformationen saknar {label} (krävs vid laga "
+                    issues.append(Issue(ERROR, "DP-0017", f"{what} saknar {label} (krävs vid laga "
                                         "kraft).", "beslutsinformation"))
     if data.digitising:
         issues.append(Issue(INFO, "", "Digitaliseringsläget är på: motiv till planbestämmelserna krävs inte här. NGP kräver "

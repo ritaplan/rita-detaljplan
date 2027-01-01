@@ -110,7 +110,7 @@ class ModelMatchesSchema(unittest.TestCase):
         self.assertLessEqual({"beteckning", "beteckningsindex", "tabell", "yta"}, self._names(model.BESTAMMELSE))
 
     def test_beslutsinformation_fields(self):
-        allowed = _props("beslutsinformation") | {"detaljplan"}
+        allowed = _props("beslutsinformation") | PLUGIN_ONLY | {"detaljplan"}
         unknown = self._names(model.BESLUTSINFORMATION) - allowed
         self.assertFalse(unknown, sorted(unknown))
         # handlingar, grundkarta och bestämmelsereferenser lagras i andra tabeller

@@ -398,6 +398,7 @@ class DetaljplanPlugin:
 
         dialog = NewPlanDialog(self.iface.mainWindow())
         dialog.setWindowTitle("Importera leverans – ny detaljplan")
+        dialog.new_plan.setVisible(True)
         if plan.attrs.get("kommun"):
             dialog.kommun.set_kommun(plan.attrs["kommun"])
         dialog.planbeteckning.setText(plan.attrs.get("beteckning") or plan.attrs.get("namn") or "")
@@ -432,7 +433,7 @@ class DetaljplanPlugin:
             self.toolbar.show()
         adopted = self._adopt_as_project_file(qgz)
         try:
-            summary = self.controller.import_ngp(collection, self._catalog())
+            summary = self.controller.import_ngp(collection, self._catalog(), v.new_plan)
         except (import_ngp_module.ImportError_, RuntimeError) as exc:
             self._error(f"Kunde inte importera leveransen: {exc}")
             return

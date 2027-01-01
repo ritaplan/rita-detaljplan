@@ -92,6 +92,10 @@ Motivet gäller alla ytor som har bestämmelsen. Lägger du samma bestämmelse p
 Beslutsinformationen: instans, beslutstyp, diarienummer och datum för påbörjat, antagande och laga kraft.
 Datum för påbörjat är obligatoriskt.
 
+Har planen importerats med flera beslut, för att den har ändrats, väljer du överst vilket beslut du vill se eller ändra. Varje beslut har då sin
+egen genomförandetid, som står här i stället för i avsnittet Plan. Beslutet då planen antogs står först. Under *Handlingar* kan du välja vilket
+beslut en beslutshandling hör till. Det går inte att lägga till ett nytt beslut ännu.
+
 ## Avsnittet Handlingar
 
 Här anger du planbeskrivning, beslutshandlingar (plankarta, protokoll) och planeringsunderlag, med namn, datum,

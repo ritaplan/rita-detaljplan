@@ -449,7 +449,8 @@ class DatabaseManagerTests(PlanCase):
         catalog = object()
         conn.plan_meta["dp_a"]["ny_plan"] = {"kommun": "Eskilstuna"}  # som när importen har lagt in planen
         run = self.import_delivery(dialog, conn, lambda: catalog)
-        run.assert_called_once_with(self.dir / "plan.json", "a", "dp_a", "ny_plan", "Eskilstuna", "0482", 3006, catalog, conn)
+        run.assert_called_once_with(self.dir / "plan.json", "a", "dp_a", "ny_plan", "Eskilstuna", "0482", 3006, catalog, conn,
+                                    False)
         self.assertIn("Importerade plan.json som ny_plan i schemat dp_a: 4 bestämmelser på 3 ytor.", dialog.notice.text())
         self.assertIn("en bestämmelse hoppades över", dialog.error.text(), "det som hoppades över visas")
 

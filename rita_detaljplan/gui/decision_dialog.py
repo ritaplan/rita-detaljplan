@@ -62,7 +62,8 @@ def _text(value) -> str:
 class DocumentDialog(DialogWindow):
     """En handling: planbeskrivning, beslutshandling (plankarta, protokoll) eller planeringsunderlag."""
 
-    def __init__(self, parent=None, values: Optional[dict] = None):
+    def __init__(self, parent=None, values: Optional[dict] = None, decisions: Optional[list[dict]] = None):
+        """``decisions``: planens beslut, om det är flera. Då går det att välja vilket en beslutshandling hör till."""
         super().__init__(parent)
         self.setWindowTitle("Handling")
         self.setMinimumWidth(460)
@@ -80,6 +81,10 @@ class DocumentDialog(DialogWindow):
             self.innehall_boxes[name] = box
             innehall_layout.addWidget(box)
         innehall_layout.addStretch(1)
+        self.beslut = QComboBox()
+        self.beslut.addItem("Alla beslut", None)
+        for number, decision in enumerate(decisions or [], 1):
+            self.beslut.addItem(describe_decision(decision, number), str(decision.get("nummer") or number))
         self.huvudomrade = _combo(cl.HUVUDOMRADE)
         self.underlagstyp = _combo(cl.UNDERLAGSTYP)
         self.namn = QLineEdit()
@@ -99,6 +104,8 @@ class DocumentDialog(DialogWindow):
         form = QFormLayout()
         form.addRow("Typ av handling *", self.roll)
         form.addRow("Innehåll (beslutshandling), ett eller flera", self.innehall)
+        if decisions:
+            form.addRow("Hör till beslut", self.beslut)
         form.addRow("Huvudområde (underlag)", self.huvudomrade)
         form.addRow("Underlagstyp", self.underlagstyp)
         form.addRow("Namn *", self.namn)
@@ -130,10 +137,14 @@ class DocumentDialog(DialogWindow):
         self._validate()
 
     def _load(self, values: dict) -> None:
+        several = values.get("beslut")
+        if several and self.beslut.findData(several) < 0:  # handlingen hör till flera av besluten, ur en importerad plan
+            self.beslut.addItem("Beslut " + _text(several).replace(";", ","), several)
         for name in documents_module.contents(values.get("innehall")):
             self.innehall_boxes[name].setChecked(True)
         for combo, key in ((self.roll, "roll"), (self.huvudomrade, "huvudomrade"),
-                           (self.underlagstyp, "underlagstyp"), (self.handelse, "handelse")):
+                           (self.underlagstyp, "underlagstyp"), (self.handelse, "handelse"),
+                           (self.beslut, "beslut")):
             index = combo.findData(values.get(key))
             if index >= 0:
                 combo.setCurrentIndex(index)
@@ -182,6 +193,7 @@ class DocumentDialog(DialogWindow):
         return {
             "roll": role,
             "innehall": documents_module.join(self.selected_contents()) if role == "beslutshandling" else None,
+            "beslut": self.beslut.currentData() if role == "beslutshandling" else None,
             "huvudomrade": self.huvudomrade.currentData() if role == "planeringsunderlag" else None,
             "underlagstyp": self.underlagstyp.currentData() if role == "planeringsunderlag" else None,
             "namn": self.namn.text().strip(),
@@ -192,6 +204,15 @@ class DocumentDialog(DialogWindow):
             "referensIdentitet": self.identitet.text().strip() or None,
             "specifikReferens": self.specifik.text().strip() or None,
         }
+
+
+def describe_decision(decision: dict, number: int) -> str:
+    """Beslutet på en rad: nummer, typ och när det fick laga kraft eller antogs."""
+    text = f"{number}. {_text(decision.get('beslutstyp')).capitalize() or 'Beslut utan typ'}"
+    for key, label in (("datumLagakraft", "laga kraft"), ("datumAntagande", "antaget")):
+        if decision.get(key):
+            return f"{text}, {label} {_text(decision[key])[:10]}"
+    return text
 
 
 def describe_document(document: dict) -> str:
@@ -209,7 +230,9 @@ class DecisionPanel(QObject):
     def __init__(self, controller: PlanController, parent=None):
         super().__init__(parent)
         self.controller = controller
-        current = controller.decision_values()
+        self.decisions = controller.decisions()  # besluten som de sparas: det valda skrivs hit när man byter
+        self.index = 0  # det valda beslutet
+        self.several = len(self.decisions) > 1
 
         self.instans = _combo(cl.KOMMUNINSTANS)
         self.beslutstyp = _combo(cl.BESLUTSTYP)
@@ -245,7 +268,14 @@ class DecisionPanel(QObject):
         self.error.setStyleSheet(theme.text_style("error"))
         self.error.setWordWrap(True)
 
+        self.which = QComboBox()
+        self.which.setAccessibleName("Beslut")
+        for number, decision in enumerate(self.decisions, 1):
+            self.which.addItem(describe_decision(decision, number))
+
         form = QFormLayout()
+        if self.several:
+            form.addRow("Beslut", self.which)
         form.addRow("Beslutsinstans", self.instans)
         form.addRow("Beslutstyp", self.beslutstyp)
         form.addRow("Diarienummer kommun", self.diarie_kommun)
@@ -253,6 +283,8 @@ class DecisionPanel(QObject):
         form.addRow(f"Datum påbörjat <span style='color:{theme.colour('error')}'>*</span>", self.dates["datumPaborjat"])
         form.addRow("Datum antagande", self.dates["datumAntagande"])
         form.addRow("Datum laga kraft", self.lagakraft)
+        if self.several:  # var sin genomförandetid: annars står den på fliken Plan
+            form.addRow("Genomförandetid", self.implementation)
         form.addRow("Genomförandetiden startar", self.dates["genomforandetidStartar"])
         form.addRow("Arkividentitet kommun", self.arkiv)
         form.addRow("Föregående plans beteckning", self.foregaende)
@@ -295,7 +327,7 @@ class DecisionPanel(QObject):
         documents_layout.addWidget(self.list, 1)
         documents_layout.addLayout(buttons)
 
-        self._load(current)
+        self._load(controller.decision_values())
         self._reload_documents()
         for edit in (*self.dates.values(), self.lagakraft):
             edit.textChanged.connect(self._validate)
@@ -306,15 +338,25 @@ class DecisionPanel(QObject):
         self.btn_remove.clicked.connect(self.remove_document)
         self.list.itemSelectionChanged.connect(self._update_buttons)
         self.list.itemDoubleClicked.connect(lambda *_: self.edit_document())
+        self.which.currentIndexChanged.connect(self._choose)
         self._validate()
         self._update_buttons()
 
     # -- beslut ----------------------------------------------------------------------------
+    def _choose(self, index: int) -> None:
+        """Visar ett annat av planens beslut. Det som fyllts i för det förra finns kvar tills man sparar."""
+        self.decisions[self.index].update(self.values())
+        self.index = index
+        self._load(self.decisions[index])
+        self._validate()
+
+    def adoption(self) -> dict:
+        """Beslutet då planen antogs, som det är ifyllt nu: planens genomförandetid och påbörjandedatum."""
+        return self.values() if self.index == 0 else self.decisions[0]
+
     def _load(self, values: dict) -> None:
         for combo, key in ((self.instans, "instansInomKommunen"), (self.beslutstyp, "beslutstyp")):
-            index = combo.findData(values.get(key))
-            if index >= 0:
-                combo.setCurrentIndex(index)
+            combo.setCurrentIndex(max(combo.findData(values.get(key)), 0))
         self.diarie_kommun.setText(_text(values.get("diarienummerKommun")))
         self.diarie_fullmaktige.setText(_text(values.get("diarienummerFullmaktige")))
         for key, edit in self.dates.items():
@@ -376,7 +418,9 @@ class DecisionPanel(QObject):
                                    else MAX_IMPLEMENTATION_MONTHS)
 
     def _validate(self, *_) -> None:
-        self.error.setText("\n".join(self.problems()))
+        problems = self.problems()
+        self.error.setText("\n".join(problems))
+        self.which.setEnabled(not problems)  # ett felskrivet datum ska rättas där det syns
         self._mark_fields()
         self.changed.emit()
 
@@ -437,8 +481,11 @@ class DecisionPanel(QObject):
         self.btn_edit.setEnabled(selected)
         self.btn_remove.setEnabled(selected)
 
+    def _choices(self) -> Optional[list[dict]]:
+        return self.decisions if self.several else None
+
     def add_document(self) -> None:
-        dialog = DocumentDialog(self.documents_box)
+        dialog = DocumentDialog(self.documents_box, decisions=self._choices())
         if dialog.exec():
             self.documents.append(dialog.values())
             self._reload_documents()
@@ -448,7 +495,7 @@ class DecisionPanel(QObject):
         index = self._selected()
         if index is None:
             return
-        dialog = DocumentDialog(self.documents_box, self.documents[index])
+        dialog = DocumentDialog(self.documents_box, self.documents[index], self._choices())
         if dialog.exec():
             self.documents[index] = {**self.documents[index], **dialog.values()}
             self._reload_documents()
@@ -462,5 +509,10 @@ class DecisionPanel(QObject):
 
     def apply(self) -> None:
         """Sparar beslutsinformationen och handlingarna i planen (redigeringsbufferten)."""
-        self.controller.set_decision(self.values())
+        if self.several:
+            self.decisions[self.index].update(self.values())
+            for index, decision in enumerate(self.decisions):
+                self.controller.set_decision(decision, index)
+        else:
+            self.controller.set_decision(self.values())
         self.controller.set_documents(self.documents)

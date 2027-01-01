@@ -101,7 +101,8 @@ class PlanInfoDialog(DialogWindow):
         form.addRow(_label("Plantyp", "typ"), self.typ)
         form.addRow(_label("Beteckning", "beteckning"), self.beteckning)
         self.decision = DecisionPanel(controller, self)
-        form.addRow(_label("Genomförandetid", "genomforandetid"), self.decision.implementation)
+        if not self.decision.several:  # har planen flera beslut står genomförandetiden vid vart och ett
+            form.addRow(_label("Genomförandetid", "genomforandetid"), self.decision.implementation)
         self.quality = QualityPanel(self)
         self._required_widgets = {"kommun": self.kommun, "namn": self.namn, "syfte": self.syfte,
                                   "status": self.status, "typ": self.typ,
@@ -252,8 +253,9 @@ class PlanInfoDialog(DialogWindow):
         return "<br>".join(part for part in (self.checklist.text(), self.checklist_right.text()) if part)
 
     def checklist_items(self) -> list[requirements.Requirement]:
-        datum_paborjat = self.decision.dates["datumPaborjat"].text().strip() or None
-        return self.controller.requirements(self.values(), self.decision.months(), datum_paborjat,
+        adoption = self.decision.adoption()
+        return self.controller.requirements(self.values(), adoption.get("genomforandetid") or 0,
+                                            adoption.get("datumPaborjat"),
                                             self.decision.documents, self.quality.values(), self.motives.counts(),
                                             digitising=self.digitising.isChecked())
 
@@ -265,6 +267,8 @@ class PlanInfoDialog(DialogWindow):
         by_field = {}
         requirements_now = self.checklist_items()
         for index, keys in enumerate(TAB_KEYS):  # avsnitt utan krav får ingen bock
+            if self.decision.several:
+                keys = (*keys, "genomforandetid") if index == 2 else [k for k in keys if k != "genomforandetid"]
             wanted = [req.ok for req in requirements_now if req.key in keys]
             self.tabs.set_done(index, bool(wanted) and all(wanted))
         for req in requirements_now:
@@ -276,7 +280,8 @@ class PlanInfoDialog(DialogWindow):
         self.checklist.setText("<br>".join(lines[:half]))
         self.checklist_right.setText("<br>".join(lines[half:]))
         for key, widget in self._required_widgets.items():
-            mark_required(widget, not by_field.get(key, True))
+            elsewhere = key == "genomforandetid" and self.decision.index > 0  # kravet gäller det första beslutet
+            mark_required(widget, not by_field.get(key, True) and not elsewhere)
 
     def _update_motives(self, *_) -> None:
         """Motiven krävs vid laga kraft: då markeras saknade motiv (och fliken) tills de är ifyllda."""

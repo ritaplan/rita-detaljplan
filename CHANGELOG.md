@@ -2,6 +2,25 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej släppt]
+
+### Rättat
+
+- **En importerad plan förblir samma plan i NGP**
+  - Planen och bestämmelserna behåller filens identitet, version och datum. Förut fick de nya, så att planen blev en annan plan i NGP
+    när den levererades igen.
+  - Ska filen vara underlag till en annan plan kryssar du i *Använd leveransen som underlag till en ny plan*. Då får allt nya identiteter.
+- **Alla beslut följer med när en plan som har ändrats importeras**
+  - Förut lästes bara det första beslutet in. Nu finns alla under *Planens uppgifter → Beslut*, där du väljer vilket du vill se eller ändra.
+  - Varje bestämmelse och beslutshandling hör till samma beslut som i filen, också när planen levereras igen.
+  - Teckenförklaringen skriver ut genomförandetiden för varje beslut, och kontrollen säger vilket beslut en uppgift saknas i.
+
+### Ändrat
+
+- **Planer får schema 13**
+  - Ett delat PostGIS-schema uppgraderas av den första med rätt att ändra tabellerna som öppnar en plan där. Äldre versioner av pluginet kan sedan
+    inte öppna planerna, så alla som delar databasen behöver uppdatera.
+
 ## [0.2.23] – sparande räknas inte som en ändring
 
 ### Rättat

@@ -51,9 +51,10 @@ def read_delivery(path: Path) -> tuple[dict, import_ngp_module.ImportedPlan]:
 
 
 def import_delivery(path: Path, connection_name: str, schema: str, plan_id: str, kommun: str, kommunkod: str, epsg: int,
-                    catalog: cat.Catalog, connection=None) -> DeliveryImported:
+                    catalog: cat.Catalog, connection=None, new_plan: bool = False) -> DeliveryImported:
     """Lägger leveransen i ``path`` som en ny plan i databasen. Kommun, kommunkod och koordinatsystem anges här eftersom
     de inte följer med leveransen. Bestämmelser som inte finns i ``catalog`` hoppas över (se ``summary.warnings``).
+    ``new_plan``: planen får en ny identitet (se ``PlanController.import_ngp``).
     Kastar ``TransferError`` eller ``PostgisError``; då är databasen som förut."""
     collection, _plan = read_delivery(path)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -63,7 +64,7 @@ def import_delivery(path: Path, connection_name: str, schema: str, plan_id: str,
         controller = PlanController(problems.append, lambda _text: None, project=project)
         try:
             load_plan(gpkg, project)
-            summary = controller.import_ngp(collection, catalog)
+            summary = controller.import_ngp(collection, catalog, new_plan)
             problems += controller.stop_editing(save=True)
         except (RuntimeError, ValueError) as exc:
             raise TransferError(f"Kunde inte bygga planen av {Path(path).name}: {exc}") from exc

@@ -387,17 +387,109 @@ class ExportTests(ExportCase):
 class ImportRoundTripTests(ExportCase):
     """Importerar planens egen export till en ny, tom plan (rita_detaljplan.core.import_ngp)."""
 
-    def imported(self):
+    def imported(self, collection=None, new_plan=False):
         from rita_detaljplan.controller import PlanController
-        collection = self.export()
+        collection = collection or self.export()
         gpkg, _ = create_plan_project(self.dir, "imported", "Eskilstuna", "0484", 3006)
         project = QgsProject()
         layers = load_plan(gpkg, project)
         errors, warnings = [], []
         controller = PlanController(errors.append, warnings.append, project=project)
         self.addCleanup(controller.detach)
-        summary = controller.import_ngp(collection, self.catalog)
+        summary = controller.import_ngp(collection, self.catalog, new_plan)
         return controller, layers, summary, errors, warnings
+
+    @staticmethod
+    def identities(collection):
+        return {(p["objektidentitet"], p["objektversion"], p["versionGiltigFran"])
+                for p in (feature["properties"] for feature in collection["features"])}
+
+    def versioned(self):
+        """Planens export, som om den hämtats ur NGP: version 3 från ett tidigare datum."""
+        collection = self.export()
+        for feature in collection["features"]:
+            feature["properties"].update(objektversion=3, versionGiltigFran="2024-05-02T10:20:30Z")
+        return collection
+
+    def changed_plan(self):
+        """Planen som den ser ut när den ändrats: ett andra beslut som gäller en av bestämmelserna."""
+        collection = self.versioned()
+        properties = next(f["properties"] for f in collection["features"] if f["properties"]["feature:typ"] == "detaljplan")
+        first = properties["beslutsinformation"][0]
+        moved = first["planbestammelse"].pop()
+        properties["beslutsinformation"].append({
+            **first, "beslutstyp": "antagande om ändring", "diarienummerKommun": "KS 2026/9", "planbestammelse": [moved],
+            "beslutshandling": [{"innehall": ["beslutsprotokoll"], "dokument": {"namn": "Protokoll ändring"}}]})
+        return collection, properties["beslutsinformation"], moved
+
+    @staticmethod
+    def decided(collection):
+        """Det som kopplar besluten till bestämmelser och handlingar, utan ordning inom beslutet."""
+        plan = next(f["properties"] for f in collection["features"] if f["properties"]["feature:typ"] == "detaljplan")
+        return [(info["diarienummerKommun"], info["beslutstyp"], sorted(info["planbestammelse"]),
+                 sorted(h["dokument"]["namn"] for h in info["beslutshandling"])) for info in plan["beslutsinformation"]]
+
+    def test_plan_and_provisions_keep_their_identity_and_version(self):
+        source = self.versioned()
+        controller, *_ = self.imported(source)
+        self.assertEqual(self.identities(controller.export_ngp(self.catalog)), self.identities(source))
+
+    def test_a_new_plan_gets_new_identities(self):
+        source = self.versioned()
+        controller, *_ = self.imported(source, new_plan=True)
+        before, after = self.identities(source), self.identities(controller.export_ngp(self.catalog))
+        self.assertEqual(len(after), len(before))
+        self.assertFalse({i for i, *_ in before} & {i for i, *_ in after})
+        self.assertEqual({version for _, version, _ in after}, {1})
+
+    def test_several_decisions_survive_import_and_export(self):
+        source, _, _ = self.changed_plan()
+        controller, _, summary, errors, warnings = self.imported(source)
+        self.assertEqual((errors, warnings), ([], []))
+        self.assertEqual(self.decided(controller.export_ngp(self.catalog)), self.decided(source))
+        self.assertTrue(any("2 beslut" in note for note in summary.notes), summary.notes)
+
+    def test_saving_keeps_the_decisions(self):
+        source, _, _ = self.changed_plan()
+        controller, *_ = self.imported(source)
+        self.assertEqual(controller.stop_editing(save=True), [])
+        self.assertEqual(self.decided(controller.export_ngp(self.catalog)), self.decided(source))
+
+    def test_a_decision_is_edited_without_touching_the_other(self):
+        from rita_detaljplan.gui.decision_dialog import DecisionPanel
+        source, _, _ = self.changed_plan()
+        controller, *_ = self.imported(source)
+        panel = DecisionPanel(controller)
+        self.assertEqual(panel.which.count(), 2)
+        panel.which.setCurrentIndex(1)
+        self.assertEqual(panel.diarie_kommun.text(), "KS 2026/9")
+        panel.diarie_kommun.setText("KS 2026/10")
+        panel.which.setCurrentIndex(0)
+        self.assertEqual(panel.diarie_kommun.text(), "KS 2023/45")
+        self.assertEqual(panel.adoption()["genomforandetid"], 5)
+        panel.apply()
+        self.assertEqual([d["diarienummerKommun"] for d in controller.decisions()], ["KS 2023/45", "KS 2026/10"])
+        expected = self.decided(source)
+        expected[1] = ("KS 2026/10", *expected[1][1:])
+        self.assertEqual(self.decided(controller.export_ngp(self.catalog)), expected)
+
+    def test_the_implementation_time_moves_to_the_decision_tab_when_there_are_several(self):
+        from rita_detaljplan.gui.plan_info_dialog import PlanInfoDialog
+        source, _, _ = self.changed_plan()
+        controller, *_ = self.imported(source)
+        dialog = PlanInfoDialog(controller)
+        self.addCleanup(dialog.deleteLater)
+        before = [(r.key, r.ok) for r in dialog.checklist_items()]
+        dialog.decision.which.setCurrentIndex(1)
+        self.assertEqual([(r.key, r.ok) for r in dialog.checklist_items()], before, "kraven gäller det första beslutet")
+
+    def test_the_legend_tells_the_implementation_times_apart(self):
+        from rita_detaljplan.core import legend
+        source, _, _ = self.changed_plan()
+        controller, *_ = self.imported(source)
+        note = legend.implementation_section(controller.legend_data()[1]).note
+        self.assertIn("KS 2026/9", note)
+        self.assertNotIn("hela planområdet", note)
 
     def test_nothing_is_skipped_and_no_warnings_are_raised(self):
         _, _, summary, errors, warnings = self.imported()

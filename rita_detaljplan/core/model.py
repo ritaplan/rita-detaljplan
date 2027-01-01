@@ -20,10 +20,10 @@ from . import codelists as cl
 
 SPEC_VERSION = "4.1"
 MEDIATYP = "application/vnd.lm.detaljplan.v4+json"
-SCHEMA_VERSION = 12  # schemaversion (3: ytor + bestämmelsetabell; 4: + hjälplinjer; 5: + textens läge; 6: + ordning;
+SCHEMA_VERSION = 13  # schemaversion (3: ytor + bestämmelsetabell; 4: + hjälplinjer; 5: + textens läge; 6: + ordning;
 # 7: + textens bredd och sekundär egenskapsgräns; 8: PostGIS-schemat delas mellan flera planer, se storage.py;
 # 9: + hjälpytor och hjälppunkter; 10: + egenskapspunkter; 11: + höjd (underkant och överkant) på bestämmelserna;
-# 12: + textens vinkel)
+# 12: + textens vinkel; 13: + flera beslut: beslutens nummer, och vilket beslut en bestämmelse och en handling hör till)
 
 # Fälttyper
 TEXT, INT, REAL, DATE, DATETIME, BOOL = "text", "int", "real", "date", "datetime", "bool"
@@ -136,6 +136,13 @@ DETALJPLAN = LayerDef(
     ),
 )
 
+# En plan som ändrats har flera beslut. De numreras, och bestämmelserna och beslutshandlingarna pekar på sitt beslut med
+# numret. Har planen ett beslut är alla tre tomma: då hör allt till det. Bara för pluginet: i leveransen räknar varje
+# beslut upp sina bestämmelser (``planbestammelse``) och handlingar (``beslutshandling``).
+NUMMER = FieldDef("nummer", INT, "Beslutets nummer", comment="Ordning bland planens beslut. Sätts av pluginet.")
+BESLUT = FieldDef("beslut", TEXT, "Hör till beslut",
+                  comment="Numret på beslutet (flera separeras med semikolon). Tomt om planen bara har ett beslut.")
+
 BESLUTSINFORMATION = LayerDef(
     name="beslutsinformation",
     alias="Beslutsinformation",
@@ -157,13 +164,14 @@ BESLUTSINFORMATION = LayerDef(
         FieldDef("foregaendePlansBeteckning", TEXT, "Föregående plans beteckning",
                  comment="Flera värden separeras med semikolon."),
         FieldDef("berordDomsMalnummer", TEXT, "Berörd doms målnummer", comment="Flera värden separeras med semikolon."),
+        NUMMER,
     ),
 )
 
 # Kolumner som bara pluginet använder (ingår inte i leveransen till NGP).
 PLUGIN_ONLY_FIELDS = ("tabell", "yta", "beteckning", "beteckningsindex", "bestammelsekod", "anvandningsform", "farg",
                       "symbol", "avviker", "bestammelser", "label_x", "label_y", "label_w", "label_rot", "sekundar", "ordning",
-                      "hojdUnderkant", "hojdOverkant")
+                      "hojdUnderkant", "hojdOverkant", "nummer", "beslut")
 
 
 # Textens läge på plankartan när användaren flyttat den (tomt = automatisk placering). Bara för pluginet.
@@ -255,6 +263,7 @@ BESTAMMELSE = LayerDef(
         FieldDef("borjarGallaEfter", INT, "Börjar gälla efter (månader)", comment="Endast användningsbestämmelser."),
         FieldDef("sekundarEgenskapsgrans", BOOL, "Sekundär egenskapsgräns", comment="Endast egenskapsbestämmelser."),
         FieldDef("reglerarDetaljplan", TEXT, "Reglerar detaljplan (UUID)", length=36),
+        BESLUT,
     ),
 )
 
@@ -318,6 +327,7 @@ DOKUMENT = LayerDef(
         FieldDef("referensIdentitet", TEXT, "Referensidentitet (UUID)", length=36,
                  comment="Sätts när dokumentet laddats upp till NGP."),
         FieldDef("specifikReferens", TEXT, "Specifik referens", comment="Flera värden separeras med semikolon."),
+        BESLUT,
     ),
 )
 
@@ -351,6 +361,9 @@ RELATIONS = (
 )
 
 META_TABLE = "dp_meta"
+
+# Kolumnerna som kom med schema 13: (tabell, fält)
+DECISION_LINKS = ((BESLUTSINFORMATION, NUMMER), (BESTAMMELSE, BESLUT), (DOKUMENT, BESLUT))
 
 
 def layer_by_name(name: str) -> LayerDef:
