@@ -4,6 +4,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+## [0.3.8] – skriv måtten direkt när du ritar
+
 ### Nytt
 
 - **Skriv måtten direkt när du ritar**
