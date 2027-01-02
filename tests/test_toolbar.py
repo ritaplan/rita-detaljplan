@@ -1233,7 +1233,9 @@ class CadDockActionNamesTests(GuiCase):
     def setUp(self):
         super().setUp()
         self.dock = QgsAdvancedDigitizingDockWidget(self.canvas, None)
-        self.addCleanup(self.dock.deleteLater)
+        # direkt, före kartan: panelen lyssnar på projektets snappning och använder då kartan, så en kvarglömd panel
+        # kraschar nästa test som ändrar snappningen
+        self.addCleanup(sip.delete, self.dock)
 
     def test_the_parallel_and_perpendicular_actions_exist_with_icons(self):
         for name in ("mParallelAction", "mPerpendicularAction", "mFloaterAction"):
