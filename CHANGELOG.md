@@ -4,6 +4,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+## [0.3.7] – ritverktyg med kortkommandon i kartans nederkant
+
 ### Nytt
 
 - **Ritverktyg i kartans nederkant**
