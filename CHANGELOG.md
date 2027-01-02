@@ -4,6 +4,16 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+### Nytt
+
+- **Ritverktyg i kartans nederkant**
+  - Raden ersätter det flytande verktygsfältet och har fler av QGIS verktyg: rektangel, cirkel, ellips, månghörning, kurva,
+    flytta, kopiera, rotera, skala, omforma, fasa eller avrunda hörn, parallellförskjut, ta bort hål och mät.
+  - Besläktade verktyg delar knapp, och knappen visar det du använde sist.
+- **Kortkommandon för ritverktygen**
+  - Varje verktyg visar sitt kortkommando i menyn, och du kan ändra det direkt där.
+  - Verktygen får kortkommandon från början, till exempel `F` för Flytta. Tangenter som redan används lämnas i fred.
+
 ### Ändrat
 
 - **Pluginet installeras bara från zip-filen**

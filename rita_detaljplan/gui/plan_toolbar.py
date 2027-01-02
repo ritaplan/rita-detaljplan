@@ -38,8 +38,8 @@ from .pdf_list_window import PdfListWindow
 from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .delivery_dialog import DeliveryDialog
+from .edit_bar import EditBar, Tool
 from .check_shield import CheckShield
-from . import draw_panel
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
 from .icons import icon
@@ -50,6 +50,7 @@ from .plan_check_panel import PlanCheckPanel
 from .richtext import plain
 from .select_tool import SelectTool
 from .tool_groups import ToolButton, ToolGroups
+from .tool_shortcuts import ToolShortcuts
 from .topology_panel import TopologyPanel
 from .topology_preview import TopologyPreview
 from .undo_actions import UndoActions
@@ -82,8 +83,20 @@ HELPER_MORE_BUTTONS = (
 HELPER_NAMES = {HELPER_LAYER: "Hjälplinje", HELPER_AREA: "Hjälpyta", HELPER_POINT: "Hjälppunkt"}
 
 # Namn i QGIS kortkommandodialog (Inställningar → Kortkommandon) för pluginets verktyg. Inga förvalda genvägar: användaren
-# väljer själv, så inget krockar med QGIS egna eller andra tilläggs genvägar.
+# väljer själv, så inget krockar med QGIS egna eller andra tilläggs genvägar. Undantaget är ritverktygen längst ned i kartan.
 SHORTCUT_PREFIX = "Rita Detaljplan: "
+# Ritverktygens förval, efter namnet i menyn. Kurva, Frihand, Spårning, Mät avstånd och Mät area har redan egna i QGIS.
+# Upptaget medan man ritar, fast det inte syns i QGIS kortkommandodialog: A, C, D, P, X och Y (Avancerad digitalisering),
+# O och Skift+R (brytpunktsverktyget).
+EDIT_SHORTCUTS = {
+    "Markera": "V", "Avmarkera alla": "Shift+V", "Raka linjer": "L", "Rektangel": "B", "Cirkel": "Shift+B", "Ellips": "E",
+    "Månghörning": "Shift+E", "Brytpunkter": "N", "Omforma": "Shift+N", "Fasa eller avrunda hörn": "U", "Flytta": "F",
+    "Kopiera": "Shift+F", "Rotera": "W", "Skala": "Shift+W", "Parallellförskjut": "G", "Dela": "K", "Slå ihop": "J",
+    "Trimma och förläng": "Shift+K", "Lägg till hål": "H", "Ta bort hål": "Shift+H", "Parallell": "I",
+    "Vinkelrätt": "Shift+I", "Mät vinkel": "Ctrl+Shift+K",
+}
+# de av QGIS verktyg som saknas i QGIS kortkommandodialog
+UNLISTED = ("Rektangel", "Cirkel", "Ellips", "Månghörning", "Parallell", "Vinkelrätt")
 SHORTCUT_DRAW_NAMES = {
     PLAN_LAYER: "Rita planområdet", cat.USE_LAYER: "Rita användningsområden", "egenskap_yta": "Rita egenskapsområden",
     SECONDARY_BUTTON: "Rita sekundära egenskapsområden", "egenskap_linje": "Rita egenskapslinjer",
@@ -173,7 +186,9 @@ class PlanToolBar(QToolBar):
         self._status_cache = None  # (nyckel, text), se _cached_status_text
         self._refresh_suspended = 0  # se refresh_suspended
         self._shortcuts: list[QAction] = []  # se register_shortcuts
+        self._proxies: dict[QAction, QAction] = {}  # verktyg -> ombudet i QGIS kortkommandodialog
         self._shortcut_manager = self._shortcut_parent = None
+        self._shortcuts_given = False
         self._refresh_pending = False
         self._shown_plan: Optional[str] = None
         self._plan_timer = QTimer(self)  # en gång per plan: lagren läggs till ett i taget
@@ -229,7 +244,7 @@ class PlanToolBar(QToolBar):
         self._tasks: list = []
         self._mark_file = False  # filen från Leverans och export räknas som en leverans
         # markera/avmarkera alla: egna verktyg (inte QGIS egna). Samma knappar läggs till både här och i det
-        # panelen Ritverktyg (se _fill_draw_panel) – en QAction kan sitta i flera
+        # raden med ritverktyg (se _fill_edit_bar) – en QAction kan sitta i flera
         # verktygsfält samtidigt, de visar bara samma ikryssade/aktiva läge oavsett vilken av dem man klickar på.
         self.act_select = QAction(icon("select.svg"), "Markera", self)
         self.act_select.setCheckable(True)
@@ -353,9 +368,19 @@ class PlanToolBar(QToolBar):
         # _after_select) i stället för "alla lager"-varianten.
         self.act_vertex = self.iface.actionVertexToolActiveLayer()
 
-        self.draw_panel = draw_panel.DrawPanel(iface.iconSize(), iface.mainWindow())
-        self._fill_draw_panel()
-        draw_panel.attach(iface, self.draw_panel)
+        # Ritverktygen flyter längst ned i kartan (se edit_bar.py). Raden är barn till kartduken, så den försvinner inte med
+        # verktygsfältet: en kvarglömd rad med sitt händelsefilter på kartduken har kraschat testsviten.
+        self.edit_bar = EditBar(iface.mapCanvas(), iface.iconSize())
+        self._fill_edit_bar()
+        canvas, bar = iface.mapCanvas(), self.edit_bar
+
+        def remove_edit_bar():
+            if not sip.isdeleted(bar):
+                if not sip.isdeleted(canvas):
+                    canvas.removeEventFilter(bar)
+                sip.delete(bar)  # inte deleteLater: det kräver ett varv till av händelseslingan
+
+        self.destroyed.connect(remove_edit_bar)
 
         self.refresh()
 
@@ -377,24 +402,40 @@ class PlanToolBar(QToolBar):
         self.groups.add("Leverera", self.act_validate, self.act_deliver, self.act_planbeskrivning)
         self.groups.add("AI", self.act_ai)
 
-    def _fill_draw_panel(self) -> None:
-        """Ritverktygens grupper. Markera finns både här och uppe, eftersom det väljer lagret som de andra verktygen
-        arbetar i. Alla verktyg utom Markera och Avmarkera alla är QGIS egna."""
-        qgis, panel = self._main_window_action, self.draw_panel
-        panel.add_section("Markera", (self.act_select, self.act_deselect, qgis("mActionDeleteSelected")))
-        panel.add_section("Rita med", (qgis("mActionDigitizeWithSegment"), qgis("mActionDigitizeWithCurve"),
-                                       self._shape_action("rectangle-from-3-points-distance"),
-                                       self._shape_action("circle-by-a-center-point-and-another-point")),
-                          (self._shape_action("rectangle-from-extent"), self._shape_action("circle-from-2-points"),
-                           self._shape_action("ellipse-center-2-points"),
-                           self._shape_action("regular-polygon-from-center-point"),
-                           self._shape_action("circular-string-by-radius"), qgis("mActionStreamDigitize")))
-        panel.add_section("Ändra", (self.act_vertex, qgis("mActionMoveFeature"), self.act_split, self.act_merge),
-                          (qgis("mActionMoveFeatureCopy"), qgis("mActionRotateFeature"), qgis("mActionScaleFeature"),
-                           qgis("mActionReshapeFeatures"), self.act_trim, qgis("mActionOffsetCurve"),
-                           qgis("mActionChamferFillet"), self.act_add_ring, qgis("mActionDeleteRing")))
-        panel.add_section("Rithjälp", (self.act_trace, self.act_parallel, self.act_perpendicular))
-        panel.add_section("Mät", (qgis("mActionMeasure"), qgis("mActionMeasureArea"), qgis("mActionMeasureAngle")))
+    def _fill_edit_bar(self) -> None:
+        """Ritverktygens grupper. Uppe i verktygsfältet ligger det som hör till planen och bestämmelserna, här det som ändrar
+        formen på något ritat. Markera finns på båda ställena, eftersom det väljer lagret som de andra verktygen arbetar i.
+        Alla verktyg utom Markera och Avmarkera alla är QGIS egna."""
+        def tool(action, name, **more):
+            action = self._main_window_action(action) if isinstance(action, str) else action
+            return Tool(action, name, **more) if action is not None else None
+
+        def shape(identity, name):
+            return tool(self._shape_action(identity), name)
+
+        self.edit_bar.add_group(
+            [tool(self.act_select, "Markera"), tool(self.act_deselect, "Avmarkera alla", once=True),
+             tool("mActionDeleteSelected", "Ta bort markerade", once=True, fixed="Delete")])
+        self.edit_bar.add_group(
+            [tool("mActionDigitizeWithSegment", "Raka linjer"), tool("mActionDigitizeWithCurve", "Kurva"),
+             tool("mActionStreamDigitize", "Frihand"), shape("rectangle-from-3-points-distance", "Rektangel"),
+             shape("circle-by-a-center-point-and-another-point", "Cirkel"), shape("ellipse-center-2-points", "Ellips"),
+             shape("regular-polygon-from-center-point", "Månghörning")])
+        self.edit_bar.add_group(
+            [tool(self.act_vertex, "Brytpunkter"), tool("mActionReshapeFeatures", "Omforma"),
+             tool("mActionChamferFillet", "Fasa eller avrunda hörn")],
+            [tool("mActionMoveFeature", "Flytta"), tool("mActionMoveFeatureCopy", "Kopiera"),
+             tool("mActionRotateFeature", "Rotera"), tool("mActionScaleFeature", "Skala"),
+             tool("mActionOffsetCurve", "Parallellförskjut")],
+            [tool(self.act_split, "Dela"), tool(self.act_merge, "Slå ihop", once=True),
+             tool(self.act_trim, "Trimma och förläng")],
+            [tool(self.act_add_ring, "Lägg till hål"), tool("mActionDeleteRing", "Ta bort hål")])
+        self.edit_bar.add_group(
+            [tool(self.act_trace, "Spårning")],
+            [tool(self.act_parallel, "Parallell"), tool(self.act_perpendicular, "Vinkelrätt")])
+        self.edit_bar.add_group(
+            [tool("mActionMeasure", "Mät avstånd"), tool("mActionMeasureArea", "Mät area"),
+             tool("mActionMeasureAngle", "Mät vinkel")])
 
     def _shape_action(self, identity: str) -> Optional[QAction]:
         """En av formerna i QGIS verktygsfält Digitalisering Former. Knapparna där saknar namn men bär formens id."""
@@ -453,6 +494,7 @@ class PlanToolBar(QToolBar):
         named += [("Fyll användning", self.act_fill_use), ("Fyll egenskap", self.act_fill_property),
                   ("Importera geometrier", self.act_import), ("Planbestämmelser", self.act_assign),
                   ("Kopiera bestämmelser", self.act_copy), ("AI-assistent", self.act_ai)]
+        named += [(tool.name, tool.action) for tool in self.edit_bar.tools if tool.name in UNLISTED]
         return named
 
     def register_shortcuts(self, manager=None) -> list[QAction]:
@@ -473,10 +515,23 @@ class PlanToolBar(QToolBar):
             parent.addAction(proxy)  # en åtgärd behöver sitta i ett fönster för att dess genväg ska fungera
             if manager.registerAction(proxy, ""):
                 self._shortcuts.append(proxy)
+                self._proxies[action] = proxy
             else:
                 parent.removeAction(proxy)
                 sip.delete(proxy)
+        tools = self.edit_bar.tools
+        self.edit_bar.shortcuts = ToolShortcuts(manager, lambda: self._proxies,
+                                                lambda: {tool.action: tool.name for tool in tools})
         return list(self._shortcuts)
+
+    def _give_shortcuts(self) -> None:
+        """Ritverktygens förvalda kortkommandon. De sätts första gången man redigerar en plan: när pluginet laddas känner QGIS
+        kortkommandodialog ännu inte till QGIS egna verktyg, och den som inte ritar planer får inga nya kortkommandon."""
+        if self._shortcuts_given or self.edit_bar.shortcuts is None:
+            return
+        self._shortcuts_given = True
+        self.edit_bar.shortcuts.give_defaults((tool.name, tool.action, EDIT_SHORTCUTS[tool.name])
+                                              for tool in self.edit_bar.tools if tool.name in EDIT_SHORTCUTS)
 
     def unregister_shortcuts(self) -> None:
         """Tar bort genvägarna (och därmed deras plats i kortkommandodialogen)."""
@@ -488,6 +543,7 @@ class PlanToolBar(QToolBar):
             except (RuntimeError, AttributeError):  # redan borttagen
                 pass
         self._shortcuts.clear()
+        self._proxies.clear()
 
     @contextmanager
     def refresh_suspended(self):
@@ -533,7 +589,9 @@ class PlanToolBar(QToolBar):
         self.act_import.setToolTip(IMPORT_TIP if import_ok else _unless_plan(has_plan, NEEDS_EDITING))
         self._refresh_assign_actions(has_plan, editing, has_use=bool(light and editing and light.has_use))
         self._show_status(self._cached_status_text(where) if has_plan else "")
-        self.draw_panel.follow_plan(has_plan)
+        if editing:
+            self._give_shortcuts()
+        self.edit_bar.follow_editing(editing)
         if self._plan_key() != self._shown_plan:
             self._shown_plan = self._plan_key()
             self._drop_pdf_window()  # listan hör till planen
@@ -544,7 +602,7 @@ class PlanToolBar(QToolBar):
         verktygsfältet byggdes. Qt gör ingenting om storleken redan stämmer."""
         size = self.iface.iconSize()
         self.setIconSize(size)
-        self.draw_panel.set_icon_size(size)
+        self.edit_bar.set_icon_size(size)
 
     def _refresh_checkout_button(self, where: str, has_plan: bool) -> None:
         """Knappen syns alltid men är grå när planen ligger i en lokal fil (eller ingen plan är öppen): då finns inget
@@ -852,7 +910,7 @@ class PlanToolBar(QToolBar):
 
     def _cad_action(self, name: str):
         """Hämtar en av QGIS egna, redan färdiga knappar i CAD-panelen (t.ex. ``mParallelAction``), så att våra
-        egna knappar (se ``_fill_draw_panel``) pekar på exakt samma ``QAction`` i stället för att bygga om dess
+        egna knappar (se ``_fill_edit_bar``) pekar på exakt samma ``QAction`` i stället för att bygga om dess
         beteende: samma ikon, samma verktygstips, samma ikryssade läge – oavsett var man klickar den."""
         dock = self.iface.cadDockWidget()
         return dock.findChild(QAction, name) if dock is not None else None
@@ -1018,6 +1076,7 @@ class PlanToolBar(QToolBar):
 
     def theme_changed(self, *_) -> None:
         """QGIS har bytt tema: färgerna följer med utan omstart."""
+        self.edit_bar.follow_theme()
         if self.assistant is not None:
             self.assistant.follow_theme()
         if self.check_panel is not None:

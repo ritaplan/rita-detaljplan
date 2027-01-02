@@ -106,38 +106,52 @@ Knapparna ligger i grupper, med ett streck mellan. En knapp med en liten pil har
 
 Egenskap och hjälplager visar det verktyg du valde sist.
 
-### Det flytande verktygsfältet
+### Ritverktygen i kartans nederkant
 
-Ett andra verktygsfält flyter halvgenomskinligt längst ned i kartfönstret, ungefär som i ett CAD-program. Det syns bara
-medan du redigerar. Du kan dölja det helt med **Rita Detaljplan → Rita Detaljplan – fler verktyg**.
+Längst ned i kartan ligger en rad med verktygen som formar det du ritar, ungefär som i ett CAD-program. Den syns bara medan
+du redigerar. Du kan dölja den helt med **Rita Detaljplan → Ritverktyg**.
 
-<!-- BILD: flytande-verktygsfalt.png | Det flytande verktygsfältet längst ned i kartfönstret under redigering -->
+<!-- BILD: ritverktyg.png | Raden med ritverktyg i kartans nederkant, med menyn för Flytta öppen -->
 
-Här finns verktygen som ändrar formen på det du har ritat. Allt som hör till planen och bestämmelserna ligger i det övre
-verktygsfältet.
+Uppe väljer du **vad** du ritar, till exempel ett egenskapsområde. I raden väljer du **hur**, till exempel som en rektangel.
+Besläktade verktyg delar knapp, och knappen visar det verktyg du använde sist. Klicka på det lilla hörnet på knappen för att
+se de andra. Du kan också högerklicka på knappen eller hålla den nedtryckt.
 
-- <img src="../../rita_detaljplan/icons/select.svg" width="18" alt="">&nbsp;**Markera** och <img src="../../rita_detaljplan/icons/deselect.svg" width="18" alt="">&nbsp;**Avmarkera alla**, samma knappar som ovan. Markera väljer
-  också vilket lager som de andra verktygen arbetar i.
-- **Brytpunkter**, **Dela objekt**, **Slå ihop valda objekt**, **Lägg till hål** och **Trimma/Förläng objekt**.
-- **Spårning**, **Parallell** och **Vinkelrätt**, som hjälper till medan du ritar.
+| Verktyg | Kortkommando från början |
+|---|---|
+| Markera, Avmarkera alla | `V`, `Skift+V` |
+| Ta bort markerade | inget |
+| Raka linjer, Kurva, Frihand | `L`, `Ctrl+Skift+G`, `R` |
+| Rektangel, Cirkel | `B`, `Skift+B` |
+| Ellips, Månghörning | `E`, `Skift+E` |
+| Brytpunkter, Omforma, Fasa eller avrunda hörn | `N`, `Skift+N`, `U` |
+| Flytta, Kopiera | `F`, `Skift+F` |
+| Rotera, Skala | `W`, `Skift+W` |
+| Parallellförskjut | `G` |
+| Dela, Slå ihop, Trimma och förläng | `K`, `J`, `Skift+K` |
+| Lägg till hål, Ta bort hål | `H`, `Skift+H` |
+| Spårning, Parallell, Vinkelrätt | `T`, `I`, `Skift+I` |
+| Mät avstånd, Mät area, Mät vinkel | `Ctrl+Skift+M`, `Ctrl+Skift+J`, `Ctrl+Skift+K` |
 
-Alla utom Markera och Avmarkera alla är QGIS egna verktyg, samma knappar som i QGIS egna verktygsfält.
+Den form du valde sist gäller också när du lägger till ett hål. Välj **Raka linjer** om hålet ska ha raka kanter.
 
-### Tangentbordsgenvägar
+Kurva, Frihand, Spårning, Mät avstånd och Mät area har samma kortkommandon som i QGIS. De övriga sätter pluginet första
+gången du redigerar en plan. Ett verktyg som redan har ett kortkommando behåller det, och en tangent som är upptagen hoppas
+över.
 
-Alla pluginets verktyg går att styra från tangentbordet. Det gör att du kan växla mellan att rita, markera och sätta
-planbestämmelser utan att flytta musen till verktygsfältet.
+### Kortkommandon
 
-1. Öppna **Inställningar → Kortkommandon…** (*Settings → Keyboard Shortcuts*) i QGIS.
-2. Skriv *Rita Detaljplan* i sökrutan. Där finns varje verktyg under namn som **Rita Detaljplan: Rita användningsområden**,
-   **Rita Detaljplan: Planbestämmelser**, **Rita Detaljplan: Markera**, **Rita Detaljplan: Börja rita planbestämmelser** med
-   flera.
-3. Välj ett verktyg, klicka på **Ändra** och tryck den tangentkombination du vill ha.
+Kortkommandot står till höger på varje rad i ritverktygens menyer, och du kan ändra det där:
 
-Ett tryck gör samma sak som ett klick på knappen: ritverktyg och andra växlingsknappar slås på och av, och en knapp som är
-grå (till exempel för att ingen plan är öppen) gör ingenting. Inga genvägar är förvalda, så inget krockar med QGIS egna
-genvägar eller andra tillägg. Genvägarna sparas i din QGIS-profil. Undvik enkla bokstäver utan Ctrl, Alt eller Skift, som
-också skrivs i formulär och tabeller i QGIS.
+1. Öppna menyn och klicka på kortkommandot. Saknas det, peka på raden och klicka på **+ Kortkommando**.
+2. Tryck den tangent eller tangentkombination du vill ha. `Esc` avbryter och `Backsteg` tar bort kortkommandot.
+3. Är tangenten upptagen står det av vilket verktyg. Välj **Flytta hit** om du vill ha den här i stället.
+
+Resten av pluginets verktyg har inga kortkommandon från början. Du ger dem egna i QGIS: öppna **Inställningar →
+Kortkommandon…** (*Settings → Keyboard Shortcuts*) och skriv *Rita Detaljplan* i sökrutan. Det du väljer i ritverktygens menyer
+sparas på samma ställe, i din QGIS-profil.
+
+Ett kortkommando gör samma sak som ett klick på knappen. Är knappen grå händer ingenting.
 
 ## Pluginets fönster
 

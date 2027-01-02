@@ -16,17 +16,20 @@ if HAVE_QGIS:
     import rita_detaljplan
     from qgis.core import QgsPointXY, QgsSettings
     from qgis.gui import QgsAdvancedDigitizingDockWidget, QgsMapCanvas, QgsMapToolCapture
-    from qgis.PyQt.QtCore import QSize, Qt
+    from qgis.PyQt import sip
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent, QSize, Qt
+    from qgis.PyQt.QtGui import QKeyEvent, QKeySequence
     from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMenu, QMessageBox, QToolBar, QToolButton
     from rita_detaljplan.core.recent_plans import RecentPlans
     from rita_detaljplan.controller import PlanController
     from rita_detaljplan.core import assignments
     from rita_detaljplan.core.catalog_store import CatalogError, CatalogService
-    from rita_detaljplan.gui import draw_panel
+    from rita_detaljplan.gui import edit_bar
     from rita_detaljplan.gui.assign_panel import AssignPanel, entry_text
     from rita_detaljplan.gui.assign_tool import AssignTool
-    from rita_detaljplan.gui.plan_toolbar import DRAW_BUTTONS, PlanToolBar
-    from rita_detaljplan.gui.icons import ICONS
+    from rita_detaljplan.gui.plan_toolbar import DRAW_BUTTONS, EDIT_SHORTCUTS, PlanToolBar
+    from rita_detaljplan.gui.icons import ICONS, icon
+    from rita_detaljplan.gui.tool_shortcuts import GIVEN
     from test_catalog_store import FakeApi
 
 
@@ -43,15 +46,15 @@ class GuiCase(PlanCase):
         self.iface = mock.MagicMock()
         self.iface.mainWindow.return_value = None
         self.iface.mapCanvas.return_value = self.canvas
-        # setIconSize (PlanToolBar och DrawPanel) kräver en riktig QSize, av samma skäl som QAction nedan.
+        # setIconSize (PlanToolBar och EditBar) kräver en riktig QSize, av samma skäl som QAction nedan.
         self.iface.iconSize.return_value = QSize(28, 28)
         # Parallell/Vinkelrätt (se PlanToolBar._cad_action) hämtas via dock.findChild(QAction, namn): två skilda,
         # riktiga knappnamn ska ge två skilda låtsasobjekt (annars blir de av misstag samma objekt i testerna,
         # eftersom en MagicMock annars ger samma find_child.return_value oavsett vilket namn man frågar efter).
         # Riktiga ``QAction``-objekt (inte MagicMock): PyQt kräver en riktig QAction i t.ex. setDefaultAction och
         # accepterar inte en MagicMock(spec=QAction) trots att den ser ut som en för Pythons egen isinstance().
-        self._cad_actions = {"mParallelAction": QAction("Parallell", self.canvas),
-                             "mPerpendicularAction": QAction("Vinkelrätt", self.canvas),
+        self._cad_actions = {"mParallelAction": QAction(icon("line.svg"), "Parallell", self.canvas),
+                             "mPerpendicularAction": QAction(icon("line.svg"), "Vinkelrätt", self.canvas),
                              "mFloaterAction": QAction("Floater settings", self.canvas),
                              "mEnableAction": QAction("Enable advanced digitizing tools", self.canvas)}
         for action in self._cad_actions.values():
@@ -126,8 +129,7 @@ class ToolBarTests(GuiCase):
         self.iface.iconSize.return_value = QSize(40, 40)
         self.toolbar.refresh()
         self.assertEqual(self.toolbar.iconSize(), QSize(40, 40))
-        button = self.toolbar.draw_panel.button_for(self.toolbar.act_vertex)
-        self.assertEqual(button.iconSize(), QSize(56, 56))  # de vanligaste verktygen är 1,4 gånger så stora
+        self.assertEqual(self.toolbar.edit_bar.button_for(self.toolbar.act_vertex).iconSize(), QSize(40, 40))
 
     def test_the_icon_files_exist_and_are_valid_svg(self):
         import xml.etree.ElementTree as ET
@@ -808,6 +810,8 @@ class ShortcutTests(GuiCase):
     def setUp(self):
         super().setUp()
         from qgis.gui import QgsShortcutsManager
+        for layer in self.layers.values():
+            layer.rollBack()  # ingen redigering pågår: ritverktygen har inte fått sina kortkommandon än
         # en egen hanterare med egen inställningsplats: testet ska varken bero på eller skriva i användarens sparade genvägar
         self.manager = QgsShortcutsManager(None, "/rita_detaljplan_test_shortcuts/")
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
@@ -876,7 +880,8 @@ class ShortcutTests(GuiCase):
         self.assertEqual(set(SHORTCUT_DRAW_NAMES), set(self.toolbar.draw_actions), "alla ritverktyg har en genväg")
 
     def test_no_shortcut_keys_are_chosen_for_the_user(self):
-        # inga förvalda genvägar: de skulle kunna krocka med QGIS egna eller andra tilläggs
+        # inga förvalda genvägar när pluginet laddas: de skulle kunna krocka med QGIS egna eller andra tilläggs. Ritverktygen
+        # får sina första gången man redigerar (se EditBarTests).
         for proxy in self.shortcuts:
             self.assertTrue(proxy.shortcut().isEmpty(), proxy.text())
 
@@ -915,24 +920,29 @@ class ShortcutTests(GuiCase):
         self.assertEqual([a for a in self.manager.listActions() if a.text().startswith("Rita Detaljplan: ")], [])
 
 
-class DrawPanelTests(GuiCase):
-    """Panelen Ritverktyg: QGIS egna verktyg i grupper som går att fälla ihop, med ett huvudfönster att hämta dem ur."""
+class EditBarTests(GuiCase):
+    """Ritverktygen längst ned i kartan: knapparna, menyn och kortkommandona, med ett huvudfönster att hämta QGIS verktyg ur."""
 
-    FOUND = ("mActionDeleteSelected", "mActionDigitizeWithSegment", "mActionMoveFeature", "mActionRotateFeature",
-             "mActionMergeFeatures", "mActionTrimExtendFeature", "EnableTracingAction", "mActionMeasure")
+    FOUND = ("mActionDeleteSelected", "mActionDigitizeWithSegment", "mActionStreamDigitize", "mActionMoveFeature",
+             "mActionRotateFeature", "mActionMergeFeatures", "mActionTrimExtendFeature", "EnableTracingAction",
+             "mActionMeasure")
 
     def setUp(self):
         super().setUp()
+        from qgis.gui import QgsShortcutsManager
         for layer in self.layers.values():
             layer.rollBack()
-        QgsSettings().remove(draw_panel.KEY.rstrip("/"))
-        self.addCleanup(lambda: QgsSettings().remove(draw_panel.KEY.rstrip("/")))
+        self.forget()
+        self.addCleanup(self.forget)
         self.window = QMainWindow()
         self.addCleanup(self.window.deleteLater)
+        self.manager = QgsShortcutsManager(None, "/detaljplan_test_edit_bar/")
         self.qgis = {}
         for name in self.FOUND:
-            self.qgis[name] = QAction(name, self.window)
-            self.qgis[name].setObjectName(name)
+            self.qgis[name] = action = QAction(name, self.window)
+            action.setObjectName(name)
+            action.setCheckable(name not in ("mActionDeleteSelected", "mActionMergeFeatures"))
+            self.manager.registerAction(action, "R" if name == "mActionStreamDigitize" else "")
         shapes = QToolBar(self.window)
         shapes.setObjectName("mShapeDigitizeToolBar")
         self.shape_button = QToolButton(shapes)
@@ -942,86 +952,198 @@ class DrawPanelTests(GuiCase):
         self.iface.mainWindow.return_value = self.window
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
         self.addCleanup(self.toolbar.deleteLater)
-        self.panel = self.toolbar.draw_panel
+        self.toolbar.register_shortcuts(self.manager)
+        self.addCleanup(self.toolbar.unregister_shortcuts)
+        self.bar = self.toolbar.edit_bar
 
-    def section(self, title):
-        return next(s for s in self.panel.sections if s.title == title)
+    @staticmethod
+    def forget():
+        for key in (GIVEN.rstrip("/"), edit_bar.VISIBLE, "detaljplan_test_edit_bar"):
+            QgsSettings().remove(key)
 
-    def test_the_tools_are_grouped_by_what_they_do_and_missing_ones_are_left_out(self):
+    def menu(self, action):
+        menu = self.bar.open_menu(self.bar.button_for(action))
+        self.addCleanup(lambda: sip.isdeleted(menu) or menu.close())
+        return menu
+
+    def row(self, menu, action):
+        return next(row for row in menu.rows if row.tool.action is action)
+
+    def press(self, menu, key, modifier=Qt.KeyboardModifier.NoModifier if HAVE_QGIS else None):
+        menu.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, key, modifier))
+
+    def keys(self, action):
+        return self.bar.shortcuts.sequence(action).toString()
+
+    def test_pointing_at_a_row_updates_the_keys(self):
+        menu = self.menu(self.qgis["mActionMoveFeature"])
+        QCoreApplication.sendEvent(menu.rows[0], QEvent(QEvent.Type.Enter))
+        self.assertTrue(menu._hovered.isActive())
+
+    # -- knapparna ---------------------------------------------------------------------------
+    def test_related_tools_share_a_button_and_missing_ones_are_left_out(self):
         t, q = self.toolbar, self.qgis
-        self.assertEqual([(s.title, s.actions_shown) for s in self.panel.sections], [
-            ("Markera", [t.act_select, t.act_deselect, q["mActionDeleteSelected"]]),
-            ("Rita med", [q["mActionDigitizeWithSegment"], self.circle]),
-            ("Ändra", [t.act_vertex, q["mActionMoveFeature"], t.act_split, q["mActionMergeFeatures"],
-                       q["mActionRotateFeature"], q["mActionTrimExtendFeature"], t.act_add_ring]),
-            ("Rithjälp", [q["EnableTracingAction"], t.act_parallel, t.act_perpendicular]),
-            ("Mät", [q["mActionMeasure"]])])
+        self.assertEqual([button.tools for button in self.bar.buttons], [
+            [t.act_select, t.act_deselect, q["mActionDeleteSelected"]],
+            [q["mActionDigitizeWithSegment"], q["mActionStreamDigitize"], self.circle],
+            [t.act_vertex],
+            [q["mActionMoveFeature"], q["mActionRotateFeature"]],
+            [t.act_split, q["mActionMergeFeatures"], q["mActionTrimExtendFeature"]],
+            [t.act_add_ring],
+            [q["EnableTracingAction"]],
+            [t.act_parallel, t.act_perpendicular],
+            [q["mActionMeasure"]]])
 
-    def test_choosing_a_shape_here_tells_the_qgis_button_that_sets_the_shape(self):
+    def test_the_button_shows_the_tool_chosen_last_but_not_one_that_acts_at_once(self):
+        button = self.bar.button_for(self.qgis["mActionMoveFeature"])
+        self.assertIs(button.defaultAction(), self.qgis["mActionMoveFeature"])
+        self.qgis["mActionRotateFeature"].trigger()
+        self.qgis["mActionRotateFeature"].setChecked(False)
+        self.assertIs(button.defaultAction(), self.qgis["mActionRotateFeature"])
+        self.toolbar.act_select.setEnabled(True)
+        self.toolbar.act_deselect.setEnabled(True)
+        self.toolbar.act_deselect.trigger()
+        self.assertIs(self.bar.button_for(self.toolbar.act_select).defaultAction(), self.toolbar.act_select)
+
+    def test_choosing_a_shape_tells_the_qgis_button_that_sets_the_shape(self):
         chosen = []
         self.shape_button.triggered.connect(chosen.append)
-        self.panel.button_for(self.circle).click()
+        self.circle.trigger()
         self.assertEqual(chosen, [self.circle])
 
-    def test_a_group_without_tools_is_not_shown(self):
-        before = len(self.panel.sections)
-        self.panel.add_section("Tom", (None, None))
-        self.assertEqual(len(self.panel.sections), before)
-
     def test_text_and_fill_are_only_in_the_upper_toolbar(self):
-        t = self.toolbar
+        t, here = self.toolbar, [tool.action for tool in self.bar.tools]
         for action in (t.act_label, t.act_hide_labels, t.act_fill_use, t.act_fill_property):
             self.assertIn(action, t.groups.tools)
-            self.assertNotIn(action, self.panel.tools)
+            self.assertNotIn(action, here)
+        for action in (t.act_select, t.act_deselect):  # Markera väljer lagret som verktygen här arbetar i
+            self.assertIn(action, t.groups.tools)
+            self.assertIn(action, here)
 
-    def test_select_and_deselect_are_in_both_places(self):
-        for action in (self.toolbar.act_select, self.toolbar.act_deselect):
-            self.assertIn(action, self.panel.tools)
-            self.assertIn(action, self.toolbar.groups.tools)
-
-    def test_a_button_is_the_action_itself_and_shows_only_the_icon(self):
-        button = self.panel.button_for(self.toolbar.act_split)
-        self.assertEqual(button.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.toolbar.act_split.setEnabled(False)
-        self.assertFalse(button.isEnabled())
-
-    def test_the_buttons_wrap_to_the_width_of_the_panel(self):
-        grid = self.section("Ändra").large
-        grid.resize(2 * grid._cell + 5, 200)
-        grid._arrange()
-        self.assertEqual(grid._grid.itemAtPosition(0, 1).widget(), grid.buttons[1])
-        self.assertEqual(grid._grid.itemAtPosition(1, 0).widget(), grid.buttons[2])
-
-    def test_a_folded_group_is_remembered(self):
-        section = self.section("Mät")
-        self.assertTrue(section.large.isVisibleTo(section))
-        section.header.click()
-        self.assertFalse(section.large.isVisibleTo(section))
-        again = draw_panel.Section("Mät", [self.qgis["mActionMeasure"]], [], QSize(24, 24))
-        self.assertFalse(again.header.isChecked())
-
-    def test_the_panel_is_docked_to_the_left_and_follows_the_plan(self):
-        self.assertEqual(self.window.dockWidgetArea(self.panel), Qt.DockWidgetArea.LeftDockWidgetArea)
-        self.assertFalse(self.panel.isHidden(), "en plan är öppen")
-        self.panel.follow_plan(False)
-        self.assertTrue(self.panel.isHidden())
-        self.panel.follow_plan(True)
-        self.assertFalse(self.panel.isHidden())
-
-    def test_a_panel_the_user_closed_stays_closed_until_opened_again(self):
-        self.window.show()  # Qt stänger bara en panel som syns
-        self.panel.close()
+    # -- raden -----------------------------------------------------------------------------------
+    def test_the_bar_shows_while_editing_unless_the_user_has_turned_it_off(self):
+        self.assertTrue(self.bar.isHidden())
+        self.toolbar.start()
+        pump()
+        self.assertFalse(self.bar.isHidden())
+        self.bar.act_visible.setChecked(False)
         self.toolbar.refresh()
-        self.assertTrue(self.panel.isHidden())
-        self.panel.toggleViewAction().trigger()
+        self.assertTrue(self.bar.isHidden())
+        self.bar.act_visible.setChecked(True)
+        self.assertFalse(self.bar.isHidden())
+        with mock.patch.object(self.toolbar, "_ask_save", return_value=QMessageBox.StandardButton.Discard):
+            self.toolbar.stop()
+        pump()
+        self.assertTrue(self.bar.isHidden())
+
+    def test_the_bar_stays_centred_at_the_bottom_of_the_map(self):
+        from qgis.PyQt.QtGui import QResizeEvent
+        old = self.canvas.size()
+        self.canvas.resize(1600, 500)
+        self.bar.eventFilter(self.canvas, QResizeEvent(self.canvas.size(), old))
+        self.assertIs(self.bar.parent(), self.canvas)
+        self.assertEqual(self.bar.x(), (1600 - self.bar.width()) // 2)
+        self.assertEqual(self.bar.geometry().bottom() + 1 - edit_bar.SHADOW, 500 - edit_bar.MARGIN)
+
+    # -- kortkommandon -------------------------------------------------------------------------------
+    def test_the_tools_get_free_keys_when_a_plan_is_first_edited(self):
+        rotate, stream = self.qgis["mActionRotateFeature"], self.qgis["mActionStreamDigitize"]
+        self.assertEqual(self.keys(rotate), "", "inte förrän man redigerar")
+        self.toolbar.start()
+        pump()
+        self.assertEqual(self.keys(rotate), "W")
+        self.assertEqual(self.keys(stream), "R", "QGIS egna är kvar")
+        self.assertEqual(self.keys(self.circle), "Shift+B", "genom sitt ombud")
+        self.assertEqual(self.keys(self.toolbar.act_select), "V")
+
+    def test_a_key_that_is_taken_or_already_chosen_is_left_alone(self):
+        other = QAction("Ett annat tillägg", self.window)
+        self.manager.registerAction(other, "W")
+        self.manager.setObjectKeySequence(self.qgis["mActionMoveFeature"], "Ctrl+Alt+F8")
+        self.toolbar.start()
+        pump()
+        self.assertEqual(other.shortcut().toString(), "W")
+        self.assertEqual(self.keys(self.qgis["mActionRotateFeature"]), "")
+        self.assertEqual(self.keys(self.qgis["mActionMoveFeature"]), "Ctrl+Alt+F8")
+
+    def test_a_removed_key_does_not_come_back(self):
+        rotate = self.qgis["mActionRotateFeature"]
+        self.toolbar.start()
+        pump()
+        self.bar.shortcuts.set(rotate, QKeySequence())
+        self.toolbar._shortcuts_given = False  # som efter en omstart
         self.toolbar.refresh()
-        self.assertFalse(self.panel.isHidden())
+        self.assertEqual(self.keys(rotate), "")
+
+    def test_the_default_keys_are_unique_and_not_used_by_qgis_while_drawing(self):
+        keys = list(EDIT_SHORTCUTS.values())
+        self.assertEqual(len(keys), len(set(keys)))
+        for key in keys:
+            self.assertEqual(QKeySequence(key).toString(), key)
+            if not key.startswith("Ctrl+"):
+                self.assertNotIn(key[-1], "ACDPXYORST", key)
+
+    # -- menyn -----------------------------------------------------------------------------------------
+    def test_the_menu_shows_name_and_key_and_runs_the_tool(self):
+        self.toolbar.start()
+        pump()
+        rotate = self.qgis["mActionRotateFeature"]
+        menu = self.menu(rotate)
+        self.assertEqual([row.label.text() for row in menu.rows], ["Flytta", "Rotera"])
+        self.assertEqual(self.row(menu, rotate).keys.texts(), ["W"])
+        self.row(menu, rotate).chosen.emit()
+        self.assertTrue(rotate.isChecked())
+
+    def test_a_key_is_set_in_the_menu(self):
+        rotate = self.qgis["mActionRotateFeature"]
+        menu = self.menu(rotate)
+        menu.listen(self.row(menu, rotate))
+        self.assertEqual(self.row(menu, rotate).keys.texts(), ["Tryck tangenter…"])
+        self.press(menu, Qt.Key.Key_Shift, Qt.KeyboardModifier.ShiftModifier)  # bara en hjälptangent: väntar vidare
+        self.press(menu, Qt.Key.Key_Q, Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(self.keys(rotate), "Shift+Q")
+        menu.listen(self.row(menu, rotate))
+        self.press(menu, Qt.Key.Key_Escape)
+        self.assertEqual(self.keys(rotate), "Shift+Q", "Esc ändrar inget")
+        menu.listen(self.row(menu, rotate))
+        self.press(menu, Qt.Key.Key_Backspace)
+        self.assertEqual(self.keys(rotate), "")
+
+    def test_a_taken_key_is_only_moved_when_the_user_says_so(self):
+        rotate, stream = self.qgis["mActionRotateFeature"], self.qgis["mActionStreamDigitize"]
+        menu = self.menu(rotate)
+        menu.listen(self.row(menu, rotate))
+        self.press(menu, Qt.Key.Key_R)
+        self.assertEqual(menu.note.text(), "R används av Frihand.")
+        self.assertEqual((self.keys(rotate), self.keys(stream)), ("", "R"))
+        menu.cancel_button.click()
+        self.assertEqual((self.keys(rotate), self.keys(stream)), ("", "R"))
+        menu.listen(self.row(menu, rotate))
+        self.press(menu, Qt.Key.Key_R)
+        menu.move_button.click()
+        self.assertEqual((self.keys(rotate), self.keys(stream)), ("R", ""))
+
+    def test_enter_and_delete_cannot_be_chosen(self):
+        rotate = self.qgis["mActionRotateFeature"]
+        menu = self.menu(rotate)
+        menu.listen(self.row(menu, rotate))
+        for key in (Qt.Key.Key_Return, Qt.Key.Key_Delete, Qt.Key.Key_Space):
+            self.press(menu, key)
+        self.assertEqual(self.keys(rotate), "")
+
+    def test_delete_is_shown_but_cannot_be_changed(self):
+        delete = self.qgis["mActionDeleteSelected"]
+        menu = self.menu(delete)
+        row = self.row(menu, delete)
+        self.assertEqual(row.keys.texts(), ["Delete"])
+        menu.listen(row)
+        self.assertEqual(row.keys.texts(), ["Delete"])
 
 
 class CadAndMainWindowActionTests(GuiCase):
     """P/E och Spåra/Trimma/Slå ihop: QAction-objekten som pekar in i QGIS egna CAD-panel och huvudfönster,
-    testade direkt (``.trigger()``/``_main_window_action``). Parallell/Vinkelrätt har egna knappar i
-    panelen Ritverktyg – se :class:`DrawPanelTests` – men testas här via samma ``QAction`` för att
+    testade direkt (``.trigger()``/``_main_window_action``). Parallell/Vinkelrätt har egna knappar
+    längst ned i kartan – se :class:`EditBarTests` – men testas här via samma ``QAction`` för att
     slippa upprepa uppspelningen av CAD-panelens mock."""
 
     def setUp(self):
@@ -1690,9 +1812,9 @@ class PluginTests(GuiCase):
         self.assertFalse(hasattr(self.plugin, "command_dock"))
         self.assertIs(self.plugin.toolbar.controller, self.plugin.controller)
 
-    def test_the_menu_shows_and_hides_the_drawing_panel(self):
+    def test_the_menu_shows_and_hides_the_drawing_tools(self):
         toggle = next(a for a in self.plugin.actions if a.text() == "Ritverktyg")
-        self.assertIs(toggle, self.plugin.toolbar.draw_panel.toggleViewAction())
+        self.assertIs(toggle, self.plugin.toolbar.edit_bar.act_visible)
 
     def test_the_menu_opens_the_ngp_settings_dialog(self):
         self.assertIn("Inställning anslutning NGP…", [a.text() for a in self.plugin.actions])

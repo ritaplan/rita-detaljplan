@@ -24,7 +24,6 @@ from .core.project import (activate_plan_group, collapse_plan_group, create_plan
 from .gui.dialog_window import InputDialog as QInputDialog, MessageBox as QMessageBox
 from .gui.file_choice import FileDialog as QFileDialog  # filrutan, som AI-assistenten kan besvara
 from .gui.about_dialog import AboutDialog
-from .gui.dock import remove_panel
 from .gui.icons import icon
 from .gui.import_dialog import ImportDialog
 from .gui.import_report_dialog import ImportReportDialog
@@ -121,7 +120,7 @@ class DetaljplanPlugin:
         # samma åtgärd visas i QGIS lista över verktygsfält: den behåller verktygsfältets namn, Rita Detaljplan
         self.iface.addPluginToMenu(MENU, tools)
         self.actions.append(tools)
-        more_tools = self.toolbar.draw_panel.toggleViewAction()
+        more_tools = self.toolbar.edit_bar.act_visible
         self.iface.addPluginToMenu(MENU, more_tools)
         self.actions.append(more_tools)
         self._add_action("Uppdatera planbestämmelsekatalogen…", self.update_catalog, icon("refresh.svg"))
@@ -156,7 +155,6 @@ class DetaljplanPlugin:
             self.toolbar.close_assistant()
             self.toolbar.undo_actions.close()
             self.toolbar.unregister_shortcuts()
-            remove_panel(self.iface, self.toolbar.draw_panel)
             main_window = self.iface.mainWindow()
             if main_window is not None:
                 main_window.removeToolBar(self.toolbar)
