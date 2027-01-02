@@ -131,8 +131,7 @@ class NgpDialog(DialogWindow):
                                    "med bevarandemetadata för långtidsbevarande, enligt Boverkets specifikation. "
                                    "Inget levereras till NGP.")
         self.boundary = QRadioButton("Spara planområdesgränsen")
-        self.boundary_info = _muted("Bara gränsen, som Shape eller DXF med namnet DETALJPLANEGRÄNS. Lantmäteriet vill ha den när "
-                                    "planen har fått laga kraft.")
+        self.boundary_info = _muted("Bara gränsen, som Shape eller DXF med namnet DETALJPLANEGRÄNS.")
         self.dxf = QRadioButton("Spara plankartan som DXF")
         self.dxf_info = _muted("För AutoCAD och andra CAD-program, med plankartans färger, linjer, mönster och beteckningar.")
         self.upload = QRadioButton("Leverera till NGP")
