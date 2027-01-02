@@ -11,7 +11,7 @@ Klicka på <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">
 **Har planen fel** frågar pluginet innan den levereras till NGP eller läggs i ett arkivpaket. Välj **Kontrollera planen** för att se och rätta
 felen (se [Kontrollera planen](kontrollera.md)), eller fortsätt ändå. Har planen bara varningar kommer ingen fråga.
 
-[![Film: Leverans och export (2 min)](https://ritaplan.xyz/film/detaljplan/leverera.jpg)](https://ritaplan.xyz/film/detaljplan/leverera.mp4)
+[![Film: Leverans och export (2 min)](https://ritaplan.xyz/film/detaljplan/leverans-och-export.jpg)](https://ritaplan.xyz/film/detaljplan/leverans-och-export.mp4)
 
 <!-- BILD: leverans-och-export.png | Dialogen Leverans och export med de fem valen -->
 

@@ -80,6 +80,8 @@ Tips:
 - Spela in i 1920 × 1080 och håll filmerna korta, helst under 3 minuter. Hellre flera korta än en lång.
 - Exportera som MP4 (H.264) så fungerar filmen i alla webbläsare.
 - Undertexter hjälper den som inte kan lyssna och gör filmen sökbar.
+- Ge en ny version av en film ett nytt filnamn och byt länken. Webbläsaren sparar filmer i sju dagar, så under samma namn
+  fortsätter den som redan har tittat att se den gamla.
 
 ## Platshållare som återstår
 
