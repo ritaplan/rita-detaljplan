@@ -2,6 +2,15 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.3.6] – färre knappar i verktygsfältet längst ned
+
+### Ändrat
+
+- **Det flytande verktygsfältet längst ned i kartan**
+  - Fältet har nu bara verktygen som ändrar formen på det du har ritat, i tre grupper med streck mellan: Markera och Avmarkera
+    alla, sedan Brytpunkter, Dela, Slå ihop, Lägg till hål och Trimma/Förläng, och sist Spårning, Parallell och Vinkelrätt.
+  - Text, Dölj texter, Fyll användning och Fyll egenskap finns bara i det övre verktygsfältet.
+
 ## [0.3.5] – planområdesgräns och DXF i Leverans och export
 
 ### Nytt

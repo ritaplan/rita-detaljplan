@@ -228,7 +228,7 @@ class PlanToolBar(QToolBar):
         self.planbeskrivning_window = None  # programmets fönster, om det är öppet
         self._tasks: list = []
         self._mark_file = False  # filen från Leverans och export räknas som en leverans
-        # markera/avmarkera alla/text: egna verktyg (inte QGIS egna). Samma knappar läggs till både här och i det
+        # markera/avmarkera alla: egna verktyg (inte QGIS egna). Samma knappar läggs till både här och i det
         # andra verktygsfältet (se bottom_toolbar-uppsättningen längre ned) – en QAction kan sitta i flera
         # verktygsfält samtidigt, de visar bara samma ikryssade/aktiva läge oavsett vilken av dem man klickar på.
         self.act_select = QAction(icon("select.svg"), "Markera", self)
@@ -259,8 +259,7 @@ class PlanToolBar(QToolBar):
         for button in DRAW_BUTTONS:
             add_draw_button(*button)
 
-        # fyll användning/egenskap: egna verktyg (inte QGIS egna). Samma knappar läggs till både här och i det
-        # andra verktygsfältet (se bottom_toolbar-uppsättningen längre ned), som markera/avmarkera/text ovan.
+        # fyll användning/egenskap: egna verktyg (inte QGIS egna)
         self.act_fill_use = QAction(icon("fill_use.svg"), "Fyll användning", self)
         self.act_fill_use.setCheckable(True)
         self.act_fill_use.setToolTip(FILL_USE_TIP)
@@ -361,26 +360,11 @@ class PlanToolBar(QToolBar):
         # rad med sitt event-filter kvar på kartduken orsakade krascher längre fram i testsviten (se
         # qgis-plugin-test-pitfalls). Dold som standard: visas bara när en geometri är vald att rita, se refresh.
         self.bottom_toolbar = BottomToolBar(iface.mapCanvas(), iface.iconSize())
-        self.bottom_toolbar.add_action(self.act_select)
-        self.bottom_toolbar.add_action(self.act_deselect)
-        self.bottom_toolbar.add_action(self.act_label)
-        self.bottom_toolbar.add_action(self.act_hide_labels)
-        self.bottom_toolbar.add_action(self.act_fill_use)
-        self.bottom_toolbar.add_action(self.act_fill_property)
-        self.bottom_toolbar.add_action(self.act_split)
-        self.bottom_toolbar.add_action(self.act_add_ring)
-        if self.act_merge is not None:
-            self.bottom_toolbar.add_action(self.act_merge)
-        if self.act_vertex is not None:
-            self.bottom_toolbar.add_action(self.act_vertex)
-        if self.act_trim is not None:
-            self.bottom_toolbar.add_action(self.act_trim)
-        if self.act_trace is not None:
-            self.bottom_toolbar.add_action(self.act_trace)
-        if self.act_perpendicular is not None:
-            self.bottom_toolbar.add_action(self.act_perpendicular)
-        if self.act_parallel is not None:
-            self.bottom_toolbar.add_action(self.act_parallel)
+        # Regeln: uppe ligger det som hör till planen och bestämmelserna, här det som ändrar formen på något ritat.
+        # Markera finns på båda ställena, eftersom det väljer lagret som brytpunkter, dela m.fl. arbetar i.
+        self.bottom_toolbar.add_group(self.act_select, self.act_deselect)
+        self.bottom_toolbar.add_group(self.act_vertex, self.act_split, self.act_merge, self.act_add_ring, self.act_trim)
+        self.bottom_toolbar.add_group(self.act_trace, self.act_parallel, self.act_perpendicular)
 
         canvas_for_cleanup, bottom_toolbar_for_cleanup = iface.mapCanvas(), self.bottom_toolbar
 
