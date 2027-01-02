@@ -11,7 +11,7 @@ Klicka på <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">
 Överst i en blå ruta visas hur många fel och varningar planen har, med knappen <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen…**. Den stänger
 dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kontrollera.md)).
 
-[![Film: Leverera planen till en fil och till NGP (2 min)](https://ritaplan.xyz/film/detaljplan/leverera.jpg)](https://ritaplan.xyz/film/detaljplan/leverera.mp4)
+[![Film: Leverans och export (2 min)](https://ritaplan.xyz/film/detaljplan/leverera.jpg)](https://ritaplan.xyz/film/detaljplan/leverera.mp4)
 
 <!-- BILD: leverans-och-export.png | Dialogen Leverans och export med de fem valen -->
 
