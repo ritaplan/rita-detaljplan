@@ -32,6 +32,7 @@ if HAVE_QGIS:
     from rita_detaljplan.gui.cad_panel import CadPanel
     from rita_detaljplan.gui.icons import ICONS, icon
     from rita_detaljplan.gui.edit_bar import SHADOW
+    from rita_detaljplan.gui.tool_groups import ToolButton
     from rita_detaljplan.gui.tool_shortcuts import GIVEN
     from test_catalog_store import FakeApi
 
@@ -1333,6 +1334,20 @@ class CadPanelTests(CadPanelCase):
         self.cad.stop()
         self.use(self.draw_tool)
         self.assertTrue(self.dock.cadEnabled())
+
+
+class RemovedButtonTests(GuiCase):
+    def test_a_removed_button_no_longer_listens_to_the_tools_of_qgis(self):
+        # när pluginet uppdateras utan omstart finns QGIS egna verktyg kvar, men inte knapparna
+        ours, theirs = QAction("Ett", self.canvas), QAction("Två", self.canvas)
+        button = ToolButton([ours, theirs], sticky=[ours, theirs])
+        theirs.trigger()
+        self.assertIs(button.defaultAction(), theirs)
+        sip.delete(button)
+        with mock.patch("sys.excepthook") as hook:
+            theirs.trigger()
+            theirs.setText("Tre")
+        hook.assert_not_called()
 
 
 class MeasureBoxTests(CadPanelCase):

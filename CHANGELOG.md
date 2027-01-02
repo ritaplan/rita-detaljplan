@@ -20,6 +20,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Rättat
 
+- **Inget pythonfel när du väljer ett ritverktyg efter att ha uppdaterat pluginet** utan att starta om QGIS.
 - **Avancerad digitalisering slås inte längre på när du ritar i andra lager** utan att redigera en plan.
 
 ## [0.3.7] – ritverktyg med kortkommandon i kartans nederkant

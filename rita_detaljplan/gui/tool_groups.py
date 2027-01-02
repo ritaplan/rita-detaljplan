@@ -30,7 +30,8 @@ class ToolButton(QToolButton):
         for action in self.tools:
             action.changed.connect(self._show)
         for action in sticky:  # verktyg som knappen fortsätter att visa när man har valt dem
-            action.triggered.connect(lambda _checked=False, chosen=action: self._choose(chosen))
+            # Metod, inte lambda: kopplas bort när knappen tas bort. QGIS egna verktyg finns kvar när pluginet uppdateras.
+            action.triggered.connect(self._picked)
         self._show()
 
     def set_arrow_menu(self, menu: QMenu) -> None:
@@ -43,8 +44,8 @@ class ToolButton(QToolButton):
         self.setMenu(menu)
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
-    def _choose(self, action: QAction) -> None:
-        self._chosen = action
+    def _picked(self, _checked: bool = False) -> None:
+        self._chosen = self.sender()
         self._show()
 
     def _show(self) -> None:
