@@ -2,6 +2,15 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [Ej utgivet]
+
+### Ändrat
+
+- **Pluginet installeras bara från zip-filen**
+  - Det går inte längre att installera eller uppdatera via pluginets adress (pluginkällan) i QGIS. Ladda ned zip-filen från
+    GitHub och välj *Installera från ZIP*, också när du uppdaterar.
+  - Ett plugin som redan är installerat fungerar som förut.
+
 ## [0.3.6] – färre knappar i verktygsfältet längst ned
 
 ### Ändrat
