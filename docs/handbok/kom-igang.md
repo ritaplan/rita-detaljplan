@@ -125,13 +125,15 @@ medan du redigerar. Du kan dölja det helt med **Rita Detaljplan → Rita Detalj
 
 <!-- BILD: flytande-verktygsfalt.png | Det flytande verktygsfältet längst ned i kartfönstret under redigering -->
 
-Här finns:
+Här finns verktygen som ändrar formen på det du har ritat. Allt som hör till planen och bestämmelserna ligger i det övre
+verktygsfältet.
 
-- samma knappar som ovan: <img src="../../rita_detaljplan/icons/select.svg" width="18" alt="">&nbsp;**Markera**, <img src="../../rita_detaljplan/icons/deselect.svg" width="18" alt="">&nbsp;**Avmarkera alla**, <img src="../../rita_detaljplan/icons/text.svg" width="18" alt="">&nbsp;**Text**, <img src="../../rita_detaljplan/icons/labels.svg" width="18" alt="">&nbsp;**Dölj texter**, <img src="../../rita_detaljplan/icons/fill_use.svg" width="18" alt="">&nbsp;**Fyll användning** och
-  <img src="../../rita_detaljplan/icons/fill_property.svg" width="18" alt="">&nbsp;**Fyll egenskap**,
-- **Dela objekt**, **Lägg till hål**, **Slå ihop valda objekt** och **Brytpunkter**,
-- **Trimma/Förläng objekt**,
-- **Spårning**, **Parallell** och **Vinkelrätt** – samma knappar som i QGIS egna verktygsfält.
+- <img src="../../rita_detaljplan/icons/select.svg" width="18" alt="">&nbsp;**Markera** och <img src="../../rita_detaljplan/icons/deselect.svg" width="18" alt="">&nbsp;**Avmarkera alla**, samma knappar som ovan. Markera väljer
+  också vilket lager som de andra verktygen arbetar i.
+- **Brytpunkter**, **Dela objekt**, **Slå ihop valda objekt**, **Lägg till hål** och **Trimma/Förläng objekt**.
+- **Spårning**, **Parallell** och **Vinkelrätt**, som hjälper till medan du ritar.
+
+Alla utom Markera och Avmarkera alla är QGIS egna verktyg, samma knappar som i QGIS egna verktygsfält.
 
 ### Tangentbordsgenvägar
 

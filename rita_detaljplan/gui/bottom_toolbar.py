@@ -23,9 +23,9 @@ BOTTOM_MARGIN = 14  # avstånd till kartvyns nederkant, i pixlar
 
 
 class BottomToolBar(QToolBar):
-    """Ett urval av egna verktyg (Markera, Fyll osv.) och QGIS egna (Parallell, Vinkelrätt, Spårning m.fl.), som
-    flyter ovanpå kartduken. Knapparna läggs till av ``PlanToolBar`` med ``addAction`` – samma metod som ett
-    vanligt verktygsfält. Dold som standard: ``PlanToolBar`` visar den bara när en geometri är vald att rita."""
+    """Verktygen som ändrar formen på något ritat: Markera och QGIS egna (Brytpunkter, Dela, Parallell m.fl.), som
+    flyter ovanpå kartduken. Knapparna läggs till av ``PlanToolBar`` med ``add_group``, med ett streck mellan grupperna.
+    Dold som standard: ``PlanToolBar`` visar den bara medan planen redigeras."""
 
     def __init__(self, canvas, icon_size: QSize = ICON_SIZE):
         super().__init__("Rita Detaljplan – fler verktyg", canvas)
@@ -58,6 +58,17 @@ class BottomToolBar(QToolBar):
         """Lägger till en knapp för ``action`` längst till höger i raden."""
         self.addAction(action)
         self.reposition()  # bredden ändras när knappar läggs till
+
+    def add_group(self, *actions) -> None:
+        """Lägger till en grupp knappar, med ett streck före om raden redan har knappar. ``None`` (ett av QGIS verktyg
+        som inte hittades) hoppas över."""
+        found = [action for action in actions if action is not None]
+        if not found:
+            return
+        if self.actions():
+            self.addSeparator()
+        for action in found:
+            self.add_action(action)
 
     # -- placering (flytande, listlös, centrerad längst ned i kartduken) ------------------------
     def reposition(self) -> None:

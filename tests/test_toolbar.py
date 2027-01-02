@@ -730,10 +730,6 @@ class ToolBarTests(GuiCase):
         self.toolbar.refresh()
         self.assertFalse(any(self.layers[t].labelsEnabled() for t in LABEL_TABLES))
 
-    def test_the_label_button_is_in_both_toolbars(self):
-        self.assertIn(self.toolbar.act_hide_labels, self.toolbar.groups.tools)
-        self.assertIn(self.toolbar.act_hide_labels, self.toolbar.bottom_toolbar.actions())
-
     def test_unchecking_the_active_draw_button_actually_stops_the_capture_tool(self):
         # innan denna fix: knappen slutade se aktiv ut, men QGIS eget ritverktyg (actionAddFeature) fortsatte
         # fånga klick i kartan ändå – man kunde fortsätta rita trots att knappen visade "av".
@@ -937,7 +933,7 @@ class ShortcutTests(GuiCase):
 
 
 class BottomToolBarTests(GuiCase):
-    """Den flytande verktygsraden längst ned i kartvyn: t.ex. Markera, Fyll, Parallell.
+    """Den flytande verktygsraden längst ned i kartvyn: t.ex. Markera, Brytpunkter, Parallell.
 
     Ett riktigt ``QToolBar`` (se ``bottom_toolbar.py``), men barn till kartduken i stället för QGIS eget
     huvudfönster/dockningssystem: en flytande, listlös och halvgenomskinlig panel, dold tills en geometri väljs
@@ -966,25 +962,36 @@ class BottomToolBarTests(GuiCase):
         self.assertIn(self.toolbar.act_perpendicular, actions)
         self.assertIn(self.toolbar.act_parallel, actions)
 
-    def test_fill_use_and_fill_property_are_in_both_toolbars(self):
-        # egna verktyg (inte QGIS egna) – samma knappar i det övre verktygsfältet och i den nedre raden, som
-        # markera/avmarkera/text (se PlanToolBar.__init__).
-        actions = {b.defaultAction() for b in self.buttons()}
-        self.assertIn(self.toolbar.act_fill_use, actions)
-        self.assertIn(self.toolbar.act_fill_property, actions)
-        self.assertIn(self.toolbar.act_fill_use, self.toolbar.groups.tools)
-        self.assertIn(self.toolbar.act_fill_property, self.toolbar.groups.tools)
+    def groups(self):
+        groups = [[]]
+        for action in self.bar.actions():
+            if action.isSeparator():
+                groups.append([])
+            else:
+                groups[-1].append(action)
+        return groups
 
-    def test_select_deselect_and_label_are_in_both_toolbars(self):
-        # markera/avmarkera alla/text sitter i både det övre verktygsfältet (där man väljer geometri att rita)
-        # och i den nedre raden med redigeringsverktyg – samma QAction i båda, se PlanToolBar.__init__.
-        actions = {b.defaultAction() for b in self.buttons()}
-        self.assertIn(self.toolbar.act_select, actions)
-        self.assertIn(self.toolbar.act_deselect, actions)
-        self.assertIn(self.toolbar.act_label, actions)
-        self.assertIn(self.toolbar.act_select, self.toolbar.groups.tools)
-        self.assertIn(self.toolbar.act_deselect, self.toolbar.groups.tools)
-        self.assertIn(self.toolbar.act_label, self.toolbar.groups.tools)
+    def test_the_buttons_are_grouped_by_what_they_do(self):
+        # slå ihop, trimma och spårning saknas här: GuiCase har inget huvudfönster att hämta dem ur.
+        t = self.toolbar
+        self.assertEqual(self.groups(), [[t.act_select, t.act_deselect], [t.act_vertex, t.act_split, t.act_add_ring],
+                                         [t.act_parallel, t.act_perpendicular]])
+
+    def test_a_group_without_tools_gives_no_separator(self):
+        before = self.bar.actions()
+        self.bar.add_group(None, None)
+        self.assertEqual(self.bar.actions(), before)
+
+    def test_text_and_fill_are_only_in_the_upper_toolbar(self):
+        t = self.toolbar
+        for action in (t.act_label, t.act_hide_labels, t.act_fill_use, t.act_fill_property):
+            self.assertIn(action, t.groups.tools)
+            self.assertNotIn(action, self.bar.actions())
+
+    def test_select_and_deselect_are_in_both_toolbars(self):
+        for action in (self.toolbar.act_select, self.toolbar.act_deselect):
+            self.assertIn(action, self.bar.actions())
+            self.assertIn(action, self.toolbar.groups.tools)
 
     def test_vertex_tool_is_added_as_a_button(self):
         # QGIS eget verktyg för brytpunkter, riktat mot det aktiva lagret – inte ombyggt.
