@@ -33,15 +33,14 @@ class CadPanel(QObject):
         if self._dock is None:
             return
         self.box = box = MeasureBox(iface.mapCanvas(), self._dock, shape)
-        canvas = iface.mapCanvas()
 
         def remove_box():
             if not sip.isdeleted(box):
-                if not sip.isdeleted(canvas):
-                    box.remove()
-                sip.delete(box)  # inte deleteLater, se PlanToolBar och raden med ritverktyg
+                sip.delete(box)  # inte deleteLater, se PlanToolBar och raden med ritverktyg. Qt tar bort händelsefiltren själv.
 
-        self.destroyed.connect(remove_box)
+        # Tillsammans med verktygsfältet, innan Qt börjar ta bort det som ligger i det. Kartan får inte vara med här: är det den
+        # sista referensen till den rivs hela kartan mitt i verktygsfältets uppstädning, och QGIS kraschar.
+        (parent if parent is not None else self).destroyed.connect(remove_box)
         self._dock.toggleViewAction().triggered.connect(self._panel_asked_for)
         action = self._enable_action()
         if action is not None:

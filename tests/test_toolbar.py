@@ -1486,6 +1486,16 @@ class MeasureBoxTests(CadPanelCase):
             self.key(Qt.Key.Key_Return)
             self.assertEqual(sent[0], Qt.MouseButton.RightButton)
 
+    def test_neither_the_box_nor_its_cleanup_keeps_the_map_alive(self):
+        # annars rivs kartan mitt i verktygsfältets uppstädning, och QGIS kraschar
+        self.draw()
+        self.assertNotIn(self.canvas, vars(self.box).values())
+        self.assertNotIn(self.canvas, vars(self.cad).values())
+        self.cad.stop()
+        sip.delete(self.cad)
+        self.assertTrue(sip.isdeleted(self.box))
+        self.mouse(QEvent.Type.MouseMove, 210, 130)  # händelsefiltret är borta
+
     def test_it_stays_inside_the_map(self):
         self.draw()
         for x, y in ((5, 5), (395, 5), (5, 295), (395, 295)):

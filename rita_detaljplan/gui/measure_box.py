@@ -76,7 +76,7 @@ class MeasureBox(Card):
         self.setObjectName("DetaljplanMeasureBox")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # kartan får alla klick, också under rutan
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._canvas, self._dock, self._shape = canvas, dock, shape
+        self._dock, self._shape = dock, shape
         self._inside = False  # muspekaren är i kartan
         self._mouse = QPoint()
         self._points = 0
@@ -95,11 +95,10 @@ class MeasureBox(Card):
         canvas.viewport().installEventFilter(self)
         self.hide()
 
-    def remove(self) -> None:
-        """Före kartan, annars ligger händelsefiltret kvar."""
-        self._active = False
-        self._canvas.removeEventFilter(self)
-        self._canvas.viewport().removeEventFilter(self)
+    @property
+    def _canvas(self) -> QgsMapCanvas:
+        """Inte sparad i rutan, så att den inte håller kartan vid liv när QGIS stängs."""
+        return self.parentWidget()
 
     def set_active(self, active: bool) -> None:
         self._active = active
