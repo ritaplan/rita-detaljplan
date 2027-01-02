@@ -12,12 +12,8 @@ Här installerar du pluginet, skapar din första plan och lär känna verktygsf�
 
 ## Installera pluginet
 
-Du kan installera på två sätt. Det andra sättet gör att nya versioner syns direkt i QGIS.
-
 > **Orden skiljer mellan versioner av QGIS.** I QGIS 4.4 heter menyn **Insticksmoduler** i stället för **Tillägg**, och tilläggen
 > kallas insticksmoduler också i fönstret. Stegen är desamma.
-
-### Alternativ 1: från en zip-fil
 
 1. Ladda ned `rita_detaljplan-<version>.zip` från
    [Releases](https://github.com/ritaplan/rita-detaljplan/releases).
@@ -25,18 +21,9 @@ Du kan installera på två sätt. Det andra sättet gör att nya versioner syns 
 3. Peka ut zip-filen och klicka på **Installera tillägg**.
 4. Kontrollera under **Installerade** att *Rita Detaljplan* är ikryssat.
 
-### Alternativ 2: som pluginkälla
-
-1. Välj **Tillägg → Hantera och installera tillägg… → Inställningar**.
-2. Klicka på **Lägg till…** längst ned, under listan med källor (*Centralkataloger med tillägg*, i QGIS 4.4 *Arkiv för insticksmoduler*).
-3. Ange ett valfritt namn och den här adressen:
-   `https://raw.githubusercontent.com/ritaplan/rita-detaljplan/main/plugins.xml`
-4. Kryssa i **Visa även experimentella tillägg**.
-5. Gå till **Alla**, sök på *Rita Detaljplan* och klicka på **Installera experimentell tillägg**.
-
-<!-- BILD: installera-pluginkalla.png | Dialogen Hantera och installera tillägg, fliken Inställningar med pluginkällan tillagd -->
-
-> **Uppdatera** genom att installera en nyare zip-fil på samma sätt, eller via pluginkällan.
+> **Uppdatera** genom att installera en nyare zip-fil på samma sätt. Nya versioner visas inte i QGIS, så titta på
+> [Releases](https://github.com/ritaplan/rita-detaljplan/releases) då och då.
+> Har du lagt till pluginets adress som källa i QGIS kan du ta bort den. Den används inte längre.
 > Hade du det äldre pluginet *Detaljplan NGP* (mappen `detaljplan_ngp`) ska du ta bort det.
 
 När pluginet är installerat finns verktygsfältet **Rita Detaljplan** högst upp i QGIS och menyn **Rita Detaljplan**

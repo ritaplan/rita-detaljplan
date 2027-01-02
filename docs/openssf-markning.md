@@ -28,7 +28,7 @@ Dessa inställningar kräver ägarens rättigheter. Läget kontrollerades via Gi
 | Push-skydd (*Push protection*) | samma sida, under Secret Protection | **På** (påslaget 2026-11-03). Stoppar att en nyckel checkas in av misstag. |
 | Dependabot-varningar | samma sida | **På.** Meddelar om Actions med kända sårbarheter. |
 | Skyddad `main` | *Settings → Rules → Rulesets* | **På** (regeln *Protect main*, aktiv): stoppar radering och tvångspush. Kräver varken pull request eller gröna kontroller, eftersom underhållaren pushar direkt till `main`. |
-| Tvåfaktorsinloggning | Organisationen *ritaplan* | **Krävs av organisationen.** Skyddar pluginkällan som läses direkt från `main` (se [Leveranskedja](sakerhet.md#leveranskedja-och-distribution)). |
+| Tvåfaktorsinloggning | Organisationen *ritaplan* | **Krävs av organisationen.** Skyddar koden och releaserna (se [Leveranskedja](sakerhet.md#leveranskedja-och-distribution)). |
 | Privat sårbarhetsrapportering | *Settings → Advanced Security* | **På.** |
 
 ## Kraven på nivån *passing* och läget för projektet

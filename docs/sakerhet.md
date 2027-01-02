@@ -40,7 +40,7 @@ låst med en kontrollsumma, de övriga delarna inte), och skickar inga filer vid
 | Vilka beroenden finns? | Bara QGIS (med dess Python, Qt, GDAL och NumPy). Se materiallistan (SBOM) som följer med varje release. |
 | Var lagras lösenord och nycklar? | I QGIS autentiseringsdatabas, aldrig av pluginet. Databaslösenord hanteras av QGIS egna anslutningar. |
 | Finns personuppgifter? | Inga i pluginet. Vid utcheckning och skrivskydd i PostGIS lagras användarnamn och datornamn i planens metadata (fynd 2). Planbeskrivningens text kan i sig innehålla personuppgifter, men den stannar på användarens dator. |
-| Hur kommer pluginet till användaren? | Som zip-fil från GitHub Releases eller via en pluginkälla som pekar på GitHub. Zip-filens innehåll byggs reproducerbart, och en kontrollsumma och en materiallista följer med varje release (läggs dit automatiskt sedan fynd 13). |
+| Hur kommer pluginet till användaren? | Som zip-fil från GitHub Releases. Zip-filens innehåll byggs reproducerbart, och en kontrollsumma och en materiallista följer med varje release (läggs dit automatiskt sedan fynd 13). |
 | Är koden granskad? | Av underhållaren med AI-stöd, och automatiskt med CodeQL. **Inte** av en oberoende part. Ingen certifiering finns. |
 | Vem svarar vid en sårbarhet? | Underhållaren, via GitHubs privata rapportering (se [SECURITY.md](../SECURITY.md)). Målet är ett första svar inom 14 dagar. Det är en enskild person på fritiden. |
 
@@ -54,7 +54,7 @@ låst med en kontrollsumma, de övriga delarna inte), och skickar inga filer vid
 | Hemligheter | Sparas inte av pluginet, utan i QGIS autentiseringsdatabas |
 | Databasåtkomst | Via QGIS sparade anslutningar, med användarens egna databasrättigheter |
 | Öppna fynd | 6 informativa (fynd 2–5, 7 och 8). Åtgärdade: fynd 9 (medel) i 0.1.86, fynd 1, 6, 10 och 11 (låga) och fynd 12 och 13 (information) |
-| Distribution | Osignerade zip-filer med kontrollsumma och materiallista, och en pluginkälla som pekar på GitHub (se [Leveranskedja](#leveranskedja-och-distribution)) |
+| Distribution | Osignerade zip-filer med kontrollsumma och materiallista (se [Leveranskedja](#leveranskedja-och-distribution)) |
 
 ## Vad pluginet är och vilka rättigheter det har
 
@@ -189,8 +189,9 @@ Testerna kräver bara QGIS och Pythons `unittest`.
   gång i veckan), ruff (kodkontroll), en kontroll att zip-filen blir identisk vid två byggen och att koden inte fått nya
   beroenden, samt OpenSSF Scorecard. Dependabot håller de fastlåsta versionerna av dessa verktyg uppdaterade. Testsviten
   (`tests/`) körs i QGIS på Linux vid varje ändring (`tester.yml`). Windows provas lokalt före en release.
-- Pluginkällan (`plugins.xml`) läses från `main` på GitHub. Den som kan skriva till repot kan alltså få kod installerad hos
-  alla som uppdaterar via pluginkällan. Skyddet är kontot på GitHub. Läget 2026-11-25 (kontrollerat via GitHubs API): en regel för `main` stoppar radering och tvångspush, GitHubs
+- Pluginet installeras från zip-filen och uppdateras inte av sig självt. Till och med 0.3.6 gick det också att installera via en
+  pluginkälla (`plugins.xml`); den är borttagen, och filen är nu en tom lista. Den som kan skriva till repot kan ändå lägga ut
+  en ny release. Skyddet är kontot på GitHub. Läget 2026-11-25 (kontrollerat via GitHubs API): en regel för `main` stoppar radering och tvångspush, GitHubs
   hemlighetsskanning och Dependabot-varningar är på, privat rapportering av sårbarheter är på och organisationen kräver
   tvåfaktorsinloggning. Regeln kräver varken pull request eller gröna kontroller, eftersom underhållaren pushar direkt till
   `main`. Push-skyddet, som stoppar en push som innehåller en hemlighet, är påslaget. Samma inställningar gäller
@@ -334,8 +335,7 @@ Kontrollsummorna räknas på innehållet som det ligger i zip-filen. Test: `test
    inloggning och databas finns. Fortsätt med filläsarna (`planbeskrivning/pbkarna/`, `core/archive.py`), som tolkar filer
    från andra (fynd 6 och 7).
 2. **Använder ni PostGIS och har projektfiler sparade före 0.1.86:** spara om dem och byt lösenord (fynd 9).
-3. **Installera en fast, granskad version** centralt (zip-filen), och använd inte den öppna pluginkällan i
-   produktionsmiljön. Jämför filens innehåll med taggen i repot innan den godkänns.
+3. **Installera en fast, granskad version** centralt (zip-filen). Jämför filens innehåll med taggen i repot innan den godkänns.
 4. **Börja i Lantmäteriets verifieringsmiljö** (`api-ver`), inte i produktion, och kontrollera leveransen där först.
 5. **Begränsa databasrollen** som används i PostGIS-anslutningen till det schema och de tabeller som behövs, eftersom
    pluginet inte har någon egen behörighetskontroll.
