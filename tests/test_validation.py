@@ -655,15 +655,11 @@ class ToolBarValidationTests(GuiCase):
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
         self.addCleanup(self.toolbar.deleteLater)
 
-    def test_the_validation_is_opened_from_the_toolbar_and_the_ngp_dialog(self):
+    def test_the_validation_is_opened_from_the_toolbar(self):
         self.assertFalse(self.toolbar.act_validate.isEnabled(), "inget planområde än")
         self.toolbar.start()
         self.draw("detaljplan", PLAN)
         pump()
-        with mock.patch("rita_detaljplan.gui.plan_toolbar.NgpDialog") as dialog_cls:
-            dialog_cls.return_value.exec.return_value = False
-            self.toolbar.deliver()
-        self.assertEqual(dialog_cls.call_args.args[4], self.toolbar.validate)
         self.assertTrue(self.toolbar.act_validate.isEnabled())
 
     def open_panel(self):

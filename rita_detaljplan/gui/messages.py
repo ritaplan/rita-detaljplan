@@ -11,7 +11,7 @@ DURATION = {
 }
 
 
-def push(bar, title: str, text: str, level=Qgis.MessageLevel.Info) -> None:
+def push(bar, title: str, text: str, level=Qgis.MessageLevel.Info, seconds: int | None = None) -> None:
     if "<" in text or "&" in text:  # meddelandefältet tolkar HTML: text ur databasen eller en fil ska visas som den är
         text = esc(text).replace("\n", "<br>")
-    bar.pushMessage(title, text, level=level, duration=DURATION.get(level, 10))
+    bar.pushMessage(title, text, level=level, duration=seconds or DURATION.get(level, 10))

@@ -33,6 +33,9 @@ if HAVE_QGIS:
                                                          lock_text, natural_key)
     from test_toolbar import GuiCase
     from plan_case import PlanCase
+    from qgis_app import get_app
+
+    get_app()  # före alla tester: annars lägger QGIS symbology-style.db i repot, och test_release misslyckas om det körs efteråt
 
 
 class FakeConnection:

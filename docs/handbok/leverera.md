@@ -1,17 +1,19 @@
-# Leverera planen
+# Leverans och export
 
-Klicka på <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;**Leverans och export** (pilen uppåt). Dialogen har tre val:
+Klicka på <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;**Leverans och export** (pilen uppåt). Dialogen har fem val:
 
 - <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;**Leverera till NGP** – skickar planen till Nationella geodataplattformen.
 - <img src="../../rita_detaljplan/icons/file_json.svg" width="18" alt="">&nbsp;**Spara som JSON-fil** – sparar leveransen som en fil.
 - <img src="../../rita_detaljplan/icons/archive.svg" width="18" alt="">&nbsp;**Skapa arkivpaket** – se [Arkivpaket](arkivpaket.md). Det levererar ingenting till NGP.
+- <img src="../../rita_detaljplan/icons/plan.svg" width="18" alt="">&nbsp;**Spara planområdesgränsen** – bara gränsen, som Shape eller DXF. Se [Planområdesgränsen till Lantmäteriet](#planområdesgränsen-till-lantmäteriet).
+- <img src="../../rita_detaljplan/icons/export_dxf.svg" width="18" alt="">&nbsp;**Spara plankartan som DXF** – för CAD-program. Se [Plankartan som DXF](#plankartan-som-dxf).
 
-Överst i en blå ruta visas hur många fel och varningar planen har, med knappen <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen…**. Den stänger
-dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kontrollera.md)).
+**Har planen fel** frågar pluginet innan den levereras till NGP eller läggs i ett arkivpaket. Välj **Kontrollera planen** för att se och rätta
+felen (se [Kontrollera planen](kontrollera.md)), eller fortsätt ändå. Har planen bara varningar kommer ingen fråga.
 
-[![Film: Leverera planen till en fil och till NGP (2 min)](https://ritaplan.xyz/film/detaljplan/leverera.jpg)](https://ritaplan.xyz/film/detaljplan/leverera.mp4)
+[![Film: Leverans och export (2 min)](https://ritaplan.xyz/film/detaljplan/leverera.jpg)](https://ritaplan.xyz/film/detaljplan/leverera.mp4)
 
-<!-- BILD: leverans-och-export.png | Dialogen Leverans och export med de tre valen -->
+<!-- BILD: leverans-och-export.png | Dialogen Leverans och export med de fem valen -->
 
 > **Avsluta och spara redigeringen** innan du levererar.
 
@@ -20,6 +22,7 @@ dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kont
 1. Välj <img src="../../rita_detaljplan/icons/file_json.svg" width="18" alt="">&nbsp;**Spara som JSON-fil**.
 2. Ska filen levereras till NGP, till exempel via ett annat program, kryssar du i **Filen ska levereras till NGP på annat sätt**. Då blir nästa
    ändring av planen en [ny version](#leverera-en-ändrad-plan-igen). Lämna det tomt om filen bara ska granskas.
+   Har planen fel frågar pluginet först.
 3. Välj var filen ska sparas.
 
 Filen följer Lantmäteriets format för detaljplan 4.1 (`application/vnd.lm.detaljplan.v4+json`). Den kan till exempel
@@ -66,7 +69,7 @@ avstängt med en förklaring, men <img src="../../rita_detaljplan/icons/file_jso
 2. Kontrollera **miljön** och **kommunkoden** (hämtas från planens kommun).
 3. Levererar du till **Produktion** måste du kryssa i *Jag förstår att en godkänd plan publiceras i
    produktionsmiljön*.
-4. Starta leveransen.
+4. Starta leveransen. Har planen fel frågar pluginet först, eftersom fel stoppar leveransen hos NGP.
 
 Leveransen körs i bakgrunden. Pluginet registrerar en mottagning, laddar upp planen, väntar på Lantmäteriets
 validering och visar sedan status och valideringsrapport.
@@ -92,6 +95,33 @@ en äldre version av pluginet, importerar du den levererade filen som *Samma pla
 
 > Lantmäteriets specifikation säger inte när versionsnumret ska höjas. Att en ny leverans ersätter den förra står där, men det är inte provat
 > mot NGP.
+
+## Planområdesgränsen till Lantmäteriet
+
+När planen har fått laga kraft vill Lantmäteriet ha planområdesgränsen som en egen fil, i Shape, DXF eller DWG. Det står i deras
+[leveransinstruktion för digitala planleveranser](https://www.lantmateriet.se/globalassets/blanketter/leveransinstruktioner-for-digitala-planleveranser.pdf).
+Pluginet sparar den som Shape eller DXF.
+
+1. Välj <img src="../../rita_detaljplan/icons/plan.svg" width="18" alt="">&nbsp;**Spara planområdesgränsen** i dialogen.
+2. Välj format, **Shape** eller **DXF**, och var filen ska sparas.
+3. Skicka filen till Lantmäteriet tillsammans med de andra handlingarna. Skriv i mejlet vilket koordinatsystem planen har. Meddelandet
+   efter exporten säger vilket det är.
+
+| Format | Innehåll |
+|---|---|
+| **Shape** | Planområdet som en yta. Attributet *TYP* är DETALJPLANEGRÄNS, och planens namn och beteckning följer med. Skicka **alla filerna** (.shp, .shx, .dbf, .prj och .cpg), gärna i en zip. |
+| **DXF** | Gränsen som slutna linjer på lagret *DETALJPLANEGRÄNS*. Har planområdet ett hål eller flera delar blir det en linje för varje. |
+
+Inget annat ur planen följer med, eftersom Lantmäteriet bara vill ha själva gränsen.
+
+> Instruktionen säger att gränsen ska heta DETALJPLANEGRÄNS, men inte om den ska vara en linje eller en yta, eller var namnet ska stå i en
+> Shape. Filerna är inte provade hos Lantmäteriet. Är planområdesgränsen utflyttad på plankartan ska avståndet anges i mejlet.
+
+## Plankartan som DXF
+
+Välj <img src="../../rita_detaljplan/icons/export_dxf.svg" width="18" alt="">&nbsp;**Spara plankartan som DXF** när någon behöver plankartan i AutoCAD eller ett annat CAD-program. Det är samma export som
+i menyn. Vad som följer med och hur kartan visas rätt står under
+[Exportera plankartan till DXF](teckenforklaring.md#exportera-plankartan-till-dxf).
 
 ## Importera en leverans
 

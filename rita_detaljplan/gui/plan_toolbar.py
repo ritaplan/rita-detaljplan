@@ -43,16 +43,18 @@ from .check_shield import CheckShield
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
 from .icons import icon
-from .ngp_dialog import ARCHIVE, FILE, NgpDialog, NgpRequest
+from .ngp_dialog import ARCHIVE, BOUNDARY, DXF, FILE, NgpDialog, NgpRequest
 from .label_tool import LabelTool
 from .notices import push
 from .plan_check_panel import PlanCheckPanel
+from .richtext import plain
 from .select_tool import SelectTool
 from .tool_groups import ToolButton, ToolGroups
 from .topology_panel import TopologyPanel
 from .topology_preview import TopologyPreview
 from .undo_actions import UndoActions
 from .validation_panel import ValidationPanel
+from .window_driver import ours, users_choice
 
 
 SECONDARY_BUTTON = "egenskap_yta_sekundar"  # ritar i lagret egenskap_yta, men ytorna får sekundär egenskapsgräns
@@ -88,7 +90,7 @@ SHORTCUT_DRAW_NAMES = {
     "egenskap_punkt": "Rita egenskapspunkter", HELPER_LAYER: "Rita hjälplinjer", HELPER_AREA: "Rita hjälpytor",
     HELPER_POINT: "Rita hjälppunkter",
 }
-IMPORT_TIP = ("Importera geometrier: kopierar ytor, linjer och punkter från ett annat lager eller en datakälla (DWG/DXF, "
+IMPORT_TIP = ("Importera geometrier: kopierar ytor, linjer och punkter från ett annat lager eller en datakälla (DXF, "
               "Shape, GeoPackage, WFS …) till Hjälplager, utan attribut. Ge dem sedan en bestämmelse med "
               "Planbestämmelser.")
 FILL_USE_TIP ="Fyll resten: klicka i den del av planområdet som saknar användning för att fylla den."
@@ -132,6 +134,7 @@ CHECKIN_TIP = "Checka in: skriv planen tillbaka till databasen, släpp låset oc
 INFO_TIP = ("Planens uppgifter: kommun, namn, syfte, status, beslut och handlingar, och vad som återstår före "
             "leverans.")
 NOT_REMEMBERED = ("Pluginet kunde inte spara att planen är levererad. Nästa leverans får därför samma versionsnummer. ")
+ERRORS_STOP = "Fel stoppar leveransen hos NGP, så planen kommer troligen inte igenom."
 PLANBESKRIVNING_TIP = ("Tagga planbeskrivning: öppnar programmet för att tagga planbeskrivningar med den här planen. Det taggar "
                        "planbeskrivningen (Word) enligt BFS 2020:8, kopplar motiven till planens bestämmelser och kan lägga "
                        "syfte och motiv på planen.")
@@ -151,7 +154,9 @@ class PlanToolBar(QToolBar):
                  on_settings: Optional[Callable[[], None]] = None,
                  on_archive: Optional[Callable[..., object]] = None,
                  on_import: Optional[Callable[[], None]] = None,
-                 on_database: Optional[Callable[[], None]] = None):
+                 on_database: Optional[Callable[[], None]] = None,
+                 on_boundary: Optional[Callable[[], object]] = None,
+                 on_dxf: Optional[Callable[[], object]] = None):
         super().__init__("Rita Detaljplan", parent)
         self.setObjectName("DetaljplanToolBar")
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
@@ -161,6 +166,7 @@ class PlanToolBar(QToolBar):
         self.iface = iface
         self._on_settings = on_settings
         self._on_archive = on_archive
+        self._on_boundary, self._on_dxf = on_boundary, on_dxf
         self.controller = controller
         self.catalog_provider = catalog_provider
         self.status_text = ""
@@ -1067,31 +1073,55 @@ class PlanToolBar(QToolBar):
 
     # -- NGP: spara som fil eller leverera -------------------------------------------------------
     def _build_ngp_request(self) -> NgpRequest:
-        """Bygger ögonblicksbilden NgpDialog visar (kommun, kontrollresultat, om en leverans kan återupptas) – för
+        """Bygger ögonblicksbilden NgpDialog visar (kommun, version, om en leverans kan återupptas) – för
         den plan som råkar vara aktiv just nu. Anropas igen om man byter aktiv plan inne i dialogen (se
         ``NgpDialog._switch_plan``)."""
         values = self.controller.plan_values()
         kommun = kommuner.by_name(values.get("kommun"))
-        found = self.run_check()
-        errors = sum(1 for i in found if i.severity == validation.ERROR)
-        warnings = sum(1 for i in found if i.severity == validation.WARNING)
         resuming = self.controller.unfinished_delivery(settings.ngp_config().environment) is not None
         try:
             version = self.controller.export_version()[1].describe()
         except ValueError:  # planområdet är inte ritat
             version = ""
         return NgpRequest(values.get("namn") or "", kommun.namn if kommun else (values.get("kommun") or ""),
-                          kommun.kod if kommun else "", errors, warnings, resuming, version)
+                          kommun.kod if kommun else "", resuming, version)
 
     def _ask_ngp(self, request: NgpRequest):
-        """Frågar om planen ska levereras till NGP, sparas som fil eller samlas i ett arkivpaket. Returnerar UPLOAD,
-        FILE, ARCHIVE eller None."""
-        dialog = NgpDialog(request, settings.ngp_config, self._on_settings, self.iface.mainWindow(), self.validate,
+        """Frågar om planen ska levereras till NGP, sparas som fil, samlas i ett arkivpaket eller exporteras (gränsen
+        eller plankartan). Returnerar UPLOAD, FILE, ARCHIVE, BOUNDARY, DXF eller None."""
+        dialog = NgpDialog(request, settings.ngp_config, self._on_settings, self.iface.mainWindow(),
                            controller=self.controller, request_provider=self._build_ngp_request,
-                           offer_archive=self._on_archive is not None)
+                           offer_archive=self._on_archive is not None,
+                           offer_boundary=self._on_boundary is not None, offer_dxf=self._on_dxf is not None)
         accepted = dialog.exec()
         self._mark_file = dialog.mark_file.isChecked()
         return dialog.choice() if accepted else None
+
+    def confirm_despite_errors(self, action: str, consequence: str) -> bool:
+        """Kontrollerar planen innan den lämnar pluginet, och frågar om den har fel som Lantmäteriet stoppar. Returnerar True om den
+        inte har några fel eller om användaren vill fortsätta (``action``, t.ex. "Leverera ändå"). *Kontrollera planen* öppnar
+        panelen med felen i stället. Bara varningar frågar inte: de stoppar inte leveransen, och skölden visar dem."""
+        count = Counter(issue.severity for issue in self.run_check())
+        errors, warnings = count[validation.ERROR], count[validation.WARNING]
+        if not errors:
+            return True
+        box = ours(plain(QMessageBox(self.iface.mainWindow())))
+        box.setWindowTitle("Planen har fel")
+        box.setIcon(QMessageBox.Icon.Warning)
+        name = (self.controller.plan_values().get("namn") or "").strip()
+        also = f" och {warnings} {'varning' if warnings == 1 else 'varningar'}" if warnings else ""
+        box.setText(f"Planen {name or 'utan namn'} har {errors} fel{also}.")
+        box.setInformativeText(consequence)
+        check = box.addButton("Kontrollera planen", QMessageBox.ButtonRole.AcceptRole)  # den blå knappen: det man bör göra
+        proceed = box.addButton(action, QMessageBox.ButtonRole.DestructiveRole)
+        users_choice(proceed)
+        cancel = box.addButton("Avbryt", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(check)
+        box.setEscapeButton(cancel)
+        box.exec()
+        if box.clickedButton() is check:
+            self.validate()
+        return box.clickedButton() is proceed
 
     def _ask_export_path(self, default_name: str) -> str:
         home = QgsProject.instance().homePath() or ""
@@ -1167,23 +1197,29 @@ class PlanToolBar(QToolBar):
         Dialogen öppnas alltid, även om inställningarna för leverans inte är gjorda (då går filalternativet ändå).
         Man kan byta aktiv plan inne i dialogen (se ``NgpDialog``): allt nedan läses om efter att dialogen stängts,
         så att leveransen gäller den plan som råkar vara aktiv då – inte nödvändigtvis den som var aktiv när
-        dialogen öppnades. Det tredje alternativet, *Skapa arkivpaket*, öppnar dialogen för arkivpaketet (``on_archive``). Returnerar True om en
-        leverans, en fil eller ett arkivpaket skapades/startades."""
+        dialogen öppnades. Det tredje alternativet, *Skapa arkivpaket*, öppnar dialogen för arkivpaketet (``on_archive``). De två
+        sista sparar planområdesgränsen (``on_boundary``) eller plankartan som DXF (``on_dxf``). Returnerar True om en leverans, en fil eller ett arkivpaket skapades/startades."""
         choice = self._ask_ngp(self._build_ngp_request())
         if choice is None:
             return False
         if choice == ARCHIVE:
             return self._on_archive is not None and self._on_archive(self.iface.mainWindow()) is not None
+        if choice in (BOUNDARY, DXF):
+            save = self._on_boundary if choice == BOUNDARY else self._on_dxf
+            return save is not None and save() is not None
         values = self.controller.plan_values()
         kommun = kommuner.by_name(values.get("kommun"))
-        found = self.run_check()
-        errors = sum(1 for i in found if i.severity == validation.ERROR)
         if choice == FILE:
+            if self._mark_file and not self.confirm_despite_errors("Spara ändå", ERRORS_STOP):
+                return False
+            errors = sum(1 for i in self.run_check() if i.severity == validation.ERROR)
             return self.save_json(errors, self._mark_file) is not None
         config = settings.ngp_config()  # kan ha ändrats via knappen Inställningar i dialogen
         problems = ([] if kommun else ["Kommunen är inte angiven i planens uppgifter."]) + config.problems()
         if problems:
             self._report("Leverans till NGP: " + " ".join(problems) + " Öppna Inställningar i NGP-dialogen.", True)
+            return False
+        if not self.confirm_despite_errors("Leverera ändå", ERRORS_STOP):
             return False
         try:
             collection = self.controller.export_ngp()

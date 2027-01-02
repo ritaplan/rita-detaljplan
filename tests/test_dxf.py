@@ -14,7 +14,8 @@ from rita_detaljplan.core import dxf  # noqa: E402
 
 if HAVE_QGIS:
     from qgis.core import QgsGeometry
-    from rita_detaljplan.core import export_dxf, symbology
+    from osgeo import ogr
+    from rita_detaljplan.core import export_boundary, export_dxf, symbology
 
 PRICKMARK = "Marken får inte förses med byggnad/byggnadsverk"
 KORSMARK = "Marken får endast förses med viss typ av byggnadsverk"
@@ -268,6 +269,55 @@ class MenuTests(GuiCase):
                 mock.patch("rita_detaljplan.plugin.export_dxf.export") as export:
             self.assertIsNone(self.plugin.export_dxf())
         export.assert_not_called()
+
+    def save_boundary(self, name, kind=""):
+        target = self.dir / name
+        with mock.patch("rita_detaljplan.plugin.QFileDialog.getSaveFileName", return_value=(str(target), kind)):
+            return self.plugin.export_boundary()
+
+    def test_the_boundary_is_saved_as_a_shape_with_every_file_and_the_name_lantmateriet_wants(self):
+        self.add("detaljplan", "MultiPolygon(((0 0, 100 0, 100 100, 0 100, 0 0),(40 40, 60 40, 60 60, 40 60, 40 40)))",
+                 namn="Kv Åsnan", beteckning="DP 1")
+        path = self.save_boundary("grans.shp")
+        self.assertEqual([p.suffix for p in export_boundary.files_of(path)], list(export_boundary.SHAPE_PARTS))
+        source = ogr.Open(str(path))
+        layer = source.GetLayer(0)
+        feature = layer.GetNextFeature()
+        self.assertEqual((layer.GetFeatureCount(), feature["TYP"], feature["PLANNAMN"], feature["BETECKNING"]),
+                         (1, "DETALJPLANEGRÄNS", "Kv Åsnan", "DP 1"))
+        self.assertAlmostEqual(feature.GetGeometryRef().GetArea(), 9600)
+        self.assertIn("SWEREF99", layer.GetSpatialRef().GetName().replace(" ", ""))
+        self.assertTrue(any(".shx" in m for m in self.messages()), self.messages())
+
+    def test_the_boundary_as_dxf_is_one_closed_line_for_each_ring_and_nothing_else(self):
+        self.add("detaljplan", "MultiPolygon(((0 0, 100 0, 100 100, 0 100, 0 0),(40 40, 60 40, 60 60, 40 60, 40 40)))")
+        self.add("anvandning_yta", LEFT)
+        found = objects(self.save_boundary("grans.dxf").read_text(encoding="utf-8"))
+        self.assertEqual([(kind, first((kind, rest), "8"), first((kind, rest), "70")) for kind, rest in found],
+                         [("LWPOLYLINE", "DETALJPLANEGRÄNS", "129")] * 2)
+
+    def test_a_name_without_an_extension_gets_the_chosen_format_but_never_overwrites(self):
+        self.add("detaljplan", PLAN)
+        self.assertEqual(self.save_boundary("grans", "DXF (*.dxf)").name, "grans.dxf")
+        self.assertIsNone(self.save_boundary("grans", "DXF (*.dxf)"))
+        self.assertEqual(self.save_boundary("grans").name, "grans.shp")
+
+    def test_a_boundary_that_cannot_be_written_is_reported(self):
+        self.add("detaljplan", PLAN)
+        for name in ("saknas/a.shp", "saknas/a.dxf"):
+            self.assertIsNone(self.save_boundary(name))
+        self.assertEqual(sum("Kunde inte spara planområdesgränsen" in m for m in self.messages()), 2, self.messages())
+
+    def test_the_dialog_for_delivery_and_export_leads_to_both(self):
+        from rita_detaljplan.gui.ngp_dialog import BOUNDARY, DXF
+        self.add("detaljplan", PLAN)
+        toolbar = self.plugin.toolbar
+        for choice, name in ((BOUNDARY, "b.shp"), (DXF, "k.dxf")):
+            target = self.dir / name
+            with mock.patch.object(toolbar, "_ask_ngp", return_value=choice), \
+                    mock.patch("rita_detaljplan.plugin.QFileDialog.getSaveFileName", return_value=(str(target), "")):
+                self.assertTrue(toolbar.deliver())
+            self.assertTrue(target.exists())
 
 
 if __name__ == "__main__":

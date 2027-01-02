@@ -27,7 +27,7 @@ GOOD = ("validerad", "publicerad")
 
 
 def confirmation_text(config: NgpConfig, plan_name: str, kommun: str, kommunkod: str, errors: int,
-                      resuming: bool) -> str:
+                      resuming: bool, version: str = "") -> str:
     """Texten i frågan före leveransen: vart, för vem och vad som händer. Produktion varnas extra för."""
     lines = [f"Planen <b>{esc(plan_name or 'utan namn')}</b> ({esc(kommun)}, kommunkod {esc(kommunkod)}) levereras till NGP.",
              f"Miljö: <b>{esc(config.title)}</b> ({esc(config.base_url)})."]
@@ -37,6 +37,8 @@ def confirmation_text(config: NgpConfig, plan_name: str, kommun: str, kommunkod:
         lines.append(f"Planen har {errors} fel som NGP stoppar. Leveransen kommer troligen att få valideringsfel.")
     if resuming:
         lines.append("Planen laddas upp igen på den tidigare mottagningen (den gick inte igenom).")
+    if version:
+        lines.append(esc(version))
     lines.append("Leveransen kan inte ångras härifrån. Vill du fortsätta?")
     return "<br><br>".join(lines)
 

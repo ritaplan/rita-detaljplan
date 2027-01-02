@@ -124,7 +124,7 @@ def _lines(geometry: Optional[QgsGeometry]) -> Iterator[_Line]:
                 yield _Line(points)
 
 
-def _rings(geometry: QgsGeometry) -> Iterator[list[list[Point]]]:
+def rings_of(geometry: QgsGeometry) -> Iterator[list[list[Point]]]:
     """Ringarna i varje del av en yta, ytterringen först."""
     for part in geometry.asGeometryCollection():
         if part.type() == Qgis.GeometryType.Polygon:
@@ -342,7 +342,7 @@ class _Exporter:
             if symbol is None:
                 continue
             for part in symbol.symbolLayers():
-                for rings in _rings(feature.geometry()):
+                for rings in rings_of(feature.geometry()):
                     if isinstance(part, QgsSimpleFillSymbolLayer) and part.color().alpha() > 0 \
                             and part.brushStyle() != Qt.BrushStyle.NoBrush:
                         self._solid(feature, value, part, rings, is_use)
@@ -497,7 +497,7 @@ class _Exporter:
         for feature in self._features("detaljplan"):
             boundary = self.style.symbol("Planområdesgräns")
             symbology._tidy(boundary)
-            rings = [_Line(ring) for rings in _rings(feature.geometry()) for ring in rings]
+            rings = [_Line(ring) for rings in rings_of(feature.geometry()) for ring in rings]
             self.line_symbol("Planområdesgräns", boundary, rings)
         self.line_objects("egenskap_linje")
         self.point_objects("egenskap_punkt")

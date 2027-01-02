@@ -36,7 +36,7 @@ class ImportDialog(DialogWindow):
         self.layer.setFilters(Qgis.LayerFilter.HasGeometry)
         self.layer.setExceptedLayerList(excluded)  # planens egna lager
         self.layer.setAllowEmptyLayer(True, "Välj ett lager…")
-        self.layer.layerChanged.connect(lambda *_: self._update())
+        self.layer.layerChanged.connect(self._layer_changed)
         self.add_source = QPushButton("Lägg till datakälla…")
         self.add_source.setToolTip("Öppnar QGIS datakällshanterare: filer (GeoPackage, Shape, DXF …), databaser och "
                                    "webbtjänster. Lagret du lägger till väljs här.")
@@ -47,12 +47,16 @@ class ImportDialog(DialogWindow):
         row.addWidget(self.add_source)
         self.selected_only = QCheckBox("Bara markerade objekt")
         self.selected_only.toggled.connect(lambda *_: self._update())
+        self.close_lines = QCheckBox("Gör ytor av slutna gränser")
+        self.close_lines.setToolTip("En sluten linje, eller linjer som möts, blir en yta i Hjälpytor i stället för linjer. "
+                                    "Är förvalt för ritningar (DXF och DWG), där ytor ofta bara är ritade som sin gräns.")
         self.summary = plain(QLabel())
         self.summary.setWordWrap(True)
 
         form = QFormLayout()
         form.addRow("Lager", row)
         form.addRow("", self.selected_only)
+        form.addRow("", self.close_lines)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Importera")
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Avbryt")
@@ -71,7 +75,7 @@ class ImportDialog(DialogWindow):
             self.layer.setLayer(current)
         else:
             self.layer.setLayer(None)
-        self._update()
+        self._layer_changed()
 
     def _manager_action(self):
         return getattr(self.iface, "actionDataSourceManager", lambda: None)() if self.iface is not None else None
@@ -104,8 +108,21 @@ class ImportDialog(DialogWindow):
         layer = self.layer.currentLayer()
         return layer if isinstance(layer, QgsVectorLayer) else None
 
+    def _layer_changed(self, *_) -> None:
+        """Ett nytt lager är valt: slutna gränser görs till ytor om lagret är en CAD-ritning med linjer."""
+        layer = self.source()
+        self.close_lines.setChecked(layer is not None and self._has_lines(layer)
+                                    and any(name in layer.storageType().upper() for name in ("DXF", "DWG", "CAD")))
+        self._update()
+
+    @staticmethod
+    def _has_lines(layer: QgsVectorLayer) -> bool:
+        return QgsWkbTypes.geometryType(layer.wkbType()) not in (QgsWkbTypes.GeometryType.PolygonGeometry,
+                                                                 QgsWkbTypes.GeometryType.PointGeometry)
+
     def _update(self) -> None:
         layer = self.source()
+        self.close_lines.setEnabled(layer is not None and self._has_lines(layer))
         selected = layer.selectedFeatureCount() if layer is not None else 0
         self.selected_only.setEnabled(selected > 0)
         self.selected_only.setText(f"Bara markerade objekt ({selected})" if selected else "Bara markerade objekt")

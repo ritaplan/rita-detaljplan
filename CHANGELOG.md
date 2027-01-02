@@ -2,6 +2,35 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
+## [0.3.5] – planområdesgräns och DXF i Leverans och export
+
+### Nytt
+
+- **Planområdesgränsen till Lantmäteriet**
+  - Dialogen *Leverans och export* har fått valet **Spara planområdesgränsen**. Det sparar bara gränsen, som Shape eller DXF, med namnet
+    DETALJPLANEGRÄNS som Lantmäteriet vill ha när planen har fått laga kraft.
+  - En Shape innehåller planområdet som en yta, med planens namn och beteckning. En DXF innehåller gränsen som slutna linjer.
+  - Meddelandet efteråt säger vilket koordinatsystem planen har och, för Shape, vilka filer som ska skickas med.
+  - Filerna är inte provade hos Lantmäteriet.
+- **Plankartan som DXF i samma dialog**
+  - Exporten till DXF finns nu också i *Leverans och export*. Den är kvar i menyn.
+- **Ytor av slutna gränser när en ritning importeras**
+  - *Importera geometrier* har fått rutan **Gör ytor av slutna gränser**. En sluten linje, eller linjer som möts, blir en yta i
+    *Hjälpytor*, som du sedan kan ge en bestämmelse. Förut blev de hjälplinjer, och ytan fick ritas om.
+  - Rutan är ikryssad från början för DXF och DWG. Linjer som inte sluter någon yta blir hjälplinjer som förut.
+
+### Ändrat
+
+- **Planens kontroll i Leverans och export**
+  - Rutan med kontrollen är borttagen ur dialogen. Har planen fel frågar pluginet i stället när du levererar den till NGP eller skapar ett
+    arkivpaket. Du kan öppna *Kontrollera planen*, fortsätta ändå eller avbryta. Bara varningar ger ingen fråga.
+
+### Rättat
+
+- Texten om leveransen klipptes i *Leverans och export* när man kom tillbaka från inställningarna.
+- Handboken säger nu vilka DWG-filer som går att importera, och rekommenderar DXF.
+- Handbokens kapitel *Leverera planen* heter nu *Leverans och export*.
+
 ## [0.3.4] – exportera plankartan till DXF
 
 ### Nytt

@@ -18,10 +18,11 @@ if HAVE_QGIS:
     from qgis.PyQt.QtWidgets import QToolButton
     from rita_detaljplan.controller import (ASSIGN_TARGETS, HELPER_AREA, HELPER_LAYER, HELPER_POINT, HELPER_TABLES,
                                             SELECTABLE)
-    from rita_detaljplan.core import assignments, geopackage, importer, model, storage
+    from rita_detaljplan.core import assignments, dxf, geopackage, importer, model, outlines, storage
     from rita_detaljplan.core.project import (HELPER_GROUP_NAME, create_plan_project, find_layer, find_plan_group,
                                               load_plan, upgrade_symbology)
     from rita_detaljplan.gui.assign_panel import AssignPanel
+    from rita_detaljplan.gui.import_dialog import ImportDialog
     from rita_detaljplan.gui.plan_toolbar import HELPER_NAMES, PlanToolBar
     from rita_detaljplan.gui.icons import ICONS
     from test_toolbar import GuiCase
@@ -193,6 +194,63 @@ class ImporterTests(GuiCase):
         result = importer.import_geometries(source, self.targets())
         self.assertEqual((result.counts["polygon"], result.invalid, result.skipped), (1, 1, 1))
         self.assertIn("ogiltiga", result.text())
+
+    def closed(self, kind, wkts):
+        result = importer.import_geometries(source_layer(kind, wkts), self.targets(), close_lines=True)
+        return result, sorted(round(f.geometry().area(), 1) for f in self.layers["hjalpyta"].getFeatures())
+
+    def test_a_closed_line_becomes_an_area_and_is_not_kept_as_a_line(self):
+        result, areas = self.closed("LineString", ["LineString(0 0, 10 0, 10 10, 0 10, 0 0)", "LineString(50 0, 60 0)"])
+        self.assertEqual((areas, result.counts, result.outlined), ([100.0], {"polygon": 1, "line": 1, "point": 0}, 1))
+        self.assertIn("1 yta gjordes av slutna gränser", result.text())
+
+    def test_closed_lines_stay_lines_unless_asked_for(self):
+        result = importer.import_geometries(source_layer("LineString", ["LineString(0 0, 10 0, 10 10, 0 0)"]), self.targets())
+        self.assertEqual((result.counts["line"], result.outlined), (1, 0))
+
+    def test_lines_that_meet_become_an_area_and_a_line_that_sticks_out_is_kept(self):
+        result, areas = self.closed("LineString", ["LineString(0 0, 10 0)", "LineString(10 0, 10 10)", "LineString(10 10, 0 10)",
+                                                   "LineString(0 10, 0 0)", "LineString(5 10, 5 30)"])
+        self.assertEqual((areas, result.counts["line"]), ([100.0], 1))
+
+    def test_an_area_inside_another_leaves_the_outer_one_whole(self):
+        _, areas = self.closed("LineString", ["LineString(0 0, 10 0, 10 10, 0 10, 0 0)", "LineString(2 2, 4 2, 4 4, 2 4, 2 2)"])
+        self.assertEqual(areas, [4.0, 100.0])
+
+    def test_an_open_line_divides_a_closed_one(self):
+        result, areas = self.closed("LineString", ["LineString(0 0, 10 0, 10 10, 0 10, 0 0)", "LineString(3 0, 3 10)"])
+        self.assertEqual((areas, result.counts["line"]), ([30.0, 70.0, 100.0], 0))
+
+    def test_lines_with_a_gap_or_that_cross_themselves_stay_lines(self):
+        result, areas = self.closed("LineString", ["LineString(0 0, 10 0, 10 10, 0 10, 0 0.05)"])
+        self.assertEqual((areas, result.counts["line"]), ([], 1))
+
+    def test_a_boundary_around_an_imported_area_is_not_made_into_the_same_area_again(self):
+        hatch = QgsGeometry.fromWkt("Polygon((0 0, 10 0, 10 10, 0 10, 0 0))")
+        boundary = QgsGeometry.fromWkt("LineString(0 0, 10 0, 10 10, 0 10, 0 0)")
+        self.assertEqual(outlines.areas_from_lines([boundary], [hatch]), ([], []))
+
+    def test_a_drawing_has_the_choice_ticked_and_other_layers_do_not(self):
+        path = self.dir / "ritning.dxf"
+        drawing = dxf.Drawing()
+        drawing.polyline(drawing.layer("Gräns", (0, 0, 0)), [(0, 0), (20, 0), (20, 20), (0, 20)], True)
+        drawing.save(path)
+        source = QgsVectorLayer(f"{path}|layername=entities", "ritning", "ogr")
+        QgsProject.instance().addMapLayer(source)
+        lines = source_layer("LineString", ["LineString(0 0, 1 1)"])
+        QgsProject.instance().addMapLayer(lines)
+        points = source_layer("Point", ["Point(0 0)"])
+        QgsProject.instance().addMapLayer(points)
+        dialog = ImportDialog(None, [])
+        self.addCleanup(dialog.deleteLater)
+        self.addCleanup(dialog.release)
+        ticked = {}
+        for layer in (source, lines, points):
+            dialog.layer.setLayer(layer)
+            ticked[layer.name(), layer.id()] = (dialog.close_lines.isEnabled(), dialog.close_lines.isChecked())
+        self.assertEqual(list(ticked.values()), [(True, True), (True, False), (False, False)])
+        result = importer.import_geometries(source, self.targets(), close_lines=True)
+        self.assertEqual((result.counts["polygon"], result.counts["line"]), (1, 0))
 
     def test_nothing_is_written_outside_the_edit_buffer_and_the_source_is_left_alone(self):
         source = source_layer("Point", ["Point(1 1)"])
@@ -487,12 +545,13 @@ class HelperPluginTests(GuiCase):
         self.plugin.controller.start_editing()
         self.draw("detaljplan", PLAN)
 
-    def import_with(self, source, selected_only=False, accepted=True):
+    def import_with(self, source, selected_only=False, accepted=True, close_lines=False):
         with mock.patch("rita_detaljplan.plugin.ImportDialog") as dialog_cls:
             dialog = dialog_cls.return_value
             dialog.exec.return_value = accepted
             dialog.source.return_value = source
             dialog.selected_only.isChecked.return_value = selected_only
+            dialog.close_lines.isChecked.return_value = close_lines
             return self.plugin.import_geometry()
 
     def test_the_menu_has_the_import_entry_and_the_toolbar_button_calls_the_same_function(self):
@@ -507,6 +566,13 @@ class HelperPluginTests(GuiCase):
         self.assertEqual(result.counts["polygon"], 1)
         self.assertEqual(self.layers["hjalpyta"].featureCount(), 1)
         self.assertTrue(any("importerades till Hjälplager" in m for m in self.messages()), self.messages())
+
+    def test_the_choice_to_close_lines_in_the_dialog_is_followed(self):
+        self.start()
+        square = ["LineString(0 0, 10 0, 10 10, 0 10, 0 0)"]
+        self.assertEqual(self.import_with(source_layer("LineString", square)).counts["line"], 1)
+        self.assertEqual(self.import_with(source_layer("LineString", square), close_lines=True).counts["polygon"], 1)
+        self.assertTrue(any("av slutna gränser" in m for m in self.messages()), self.messages())
 
     def test_a_cancelled_dialog_imports_nothing(self):
         self.start()

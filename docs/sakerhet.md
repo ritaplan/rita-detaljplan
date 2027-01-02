@@ -72,6 +72,7 @@ planbeskrivningen (`planbeskrivning/`) som också kan köras som ett fristående
 | Planbestämmelsekatalogen | Boverkets öppna API (`api.boverket.se`) | Cache i användarens QGIS-profil | Bara när användaren väljer *Uppdatera planbestämmelsekatalogen*. Via QGIS nätverksstack |
 | Planleverans (JSON) | Lokal plan | Lantmäteriets API (`api-ver.` eller `api.lantmateriet.se`), eller en adress användaren anger | Bara när användaren väljer *Leverera*. Via QGIS nätverksstack, https |
 | Planleverans (fil) | Lokal plan | En JSON-fil som användaren pekar ut | Skrivs av användaren själv |
+| Planområdesgräns och DXF | Lokal plan | En Shape eller DXF som användaren pekar ut | Skrivs av användaren själv (`core/export_boundary.py`, `core/export_dxf.py`) |
 | Importerad leverans | JSON-fil som användaren väljer | Ny plan, lokalt eller i en databas | Läses som JSON, tolkas av `core/import_ngp.py` |
 | Fråga om planerna finns i NGP | Planernas objektidentiteter och, för dem som inte hittas på id, kommunkoden | Lantmäteriets Sök-API (`api.` eller `api-ver.lantmateriet.se`) och tokentjänsten | Automatiskt när databashanteraren öppnas eller listan läses om, om en nyckel är inställd. Namn och beteckning skickas inte: matchningen görs på den egna datorn. Via QGIS nätverksstack, https (`core/ngp_client.py`, `core/ngp_match.py`) |
 | Kontroll av anslutningen | Nyckeln | Tokentjänsten och API:ets hälsoadress eller datamängder | Bara när användaren klickar *Kontrollera anslutningen* |
@@ -111,7 +112,7 @@ Pluginet skriver:
 - planens GeoPackage och projektfil (`.qgz`) i den mapp användaren väljer,
 - en lokal arbetskopia (GeoPackage) vid utcheckning från PostGIS,
 - katalogcachen `planbestammelsekatalog.json` i QGIS-profilen (skrivs först till en `.tmp`-fil och byter sedan namn),
-- leveransfilen som användaren själv väljer att spara,
+- leveransfilen, planområdesgränsen (Shape eller DXF) och plankartan som DXF, när användaren själv väljer att spara dem,
 - exporterade planer och säkerhetskopior från databashanteraren (en befintlig fil skrivs aldrig över), och tillfälliga
   filer i operativsystemets temporärmapp under kopiering, import och export,
 - en taggad Word-fil, en CSV-översikt och en utbytesfil från taggningsprogrammet, på den plats användaren väljer
