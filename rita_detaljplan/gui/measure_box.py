@@ -67,13 +67,16 @@ def number(text: str) -> Optional[float]:
 
 
 class MeasureBox(Card):
+    # Planen redigeras. På klassen, eftersom Qt kan skicka händelser till filtret också medan Python städar bort rutan och dess
+    # egna värden redan är borta.
+    _active = False
+
     def __init__(self, canvas: QgsMapCanvas, dock: QgsAdvancedDigitizingDockWidget, shape: Callable[[], Optional[str]]):
         super().__init__(canvas)
         self.setObjectName("DetaljplanMeasureBox")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # kartan får alla klick, också under rutan
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._canvas, self._dock, self._shape = canvas, dock, shape
-        self._active = False  # planen redigeras
         self._inside = False  # muspekaren är i kartan
         self._mouse = QPoint()
         self._points = 0
