@@ -103,8 +103,6 @@ class DetaljplanPlugin:
         QgsProject.instance().projectSaved.connect(self.remember_plan)  # projektfilen öppnas med planen nästa gång
         self.iface.addToolBar(self.toolbar, Qt.ToolBarArea.TopToolBarArea)
         self.toolbar.register_shortcuts()  # verktygen kan få egna genvägar i Inställningar → Kortkommandon
-        # det andra verktygsfältet (self.toolbar.bottom_toolbar) läggs till och dockas längst ned av PlanToolBar
-        # själv (se dess __init__) – precis som ett vanligt verktygsfält, inget eget addDockWidget-anrop här.
         self.layout_legend = LayoutLegendTool(self.iface, self.controller, self._catalog)
         self.layout_legend.attach()
         # statusraden får inte hoppa en pixel när laddningsstapeln visas: det startar om ritningen i all oändlighet
@@ -122,7 +120,7 @@ class DetaljplanPlugin:
         # samma åtgärd visas i QGIS lista över verktygsfält: den behåller verktygsfältets namn, Rita Detaljplan
         self.iface.addPluginToMenu(MENU, tools)
         self.actions.append(tools)
-        more_tools = self.toolbar.bottom_toolbar.toggleViewAction()
+        more_tools = self.toolbar.edit_bar.act_visible
         self.iface.addPluginToMenu(MENU, more_tools)
         self.actions.append(more_tools)
         self._add_action("Uppdatera planbestämmelsekatalogen…", self.update_catalog, icon("refresh.svg"))
@@ -157,8 +155,6 @@ class DetaljplanPlugin:
             self.toolbar.close_assistant()
             self.toolbar.undo_actions.close()
             self.toolbar.unregister_shortcuts()
-            # det andra verktygsfältet (bottom_toolbar) städas automatiskt: se PlanToolBar.__init__, som kopplar
-            # det till att verktygsfältet självt förstörs.
             main_window = self.iface.mainWindow()
             if main_window is not None:
                 main_window.removeToolBar(self.toolbar)

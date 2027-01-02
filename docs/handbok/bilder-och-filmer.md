@@ -87,7 +87,7 @@ Tips:
 
 | Sida | Bilder | Filmer |
 |---|---|---|
-| [Kom igång](kom-igang.md) | installera-pluginkalla, ny-plan-dialog, verktygsfalt-oversikt, flytande-verktygsfalt | |
+| [Kom igång](kom-igang.md) | installera-pluginkalla, ny-plan-dialog, verktygsfalt-oversikt, ritverktyg | |
 | [Rita planen](rita-planen.md) | hierarki, egenskapspunkt, importera-geometrier | |
 | [Bestämmelser](bestammelser.md) | tilldela-fonster | |
 | [Planens uppgifter](planens-uppgifter.md) | planens-uppgifter | |
