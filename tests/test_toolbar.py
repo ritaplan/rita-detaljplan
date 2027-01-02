@@ -972,6 +972,13 @@ class EditBarTests(GuiCase):
     def keys(self, action):
         return self.bar.shortcuts.sequence(action).toString()
 
+    def test_the_bar_has_an_ordinary_pointer_while_drawing(self):
+        self.canvas.setCursor(Qt.CursorShape.CrossCursor)
+        bar = self.toolbar.edit_bar
+        for widget in (bar, *bar.buttons):
+            self.assertEqual(widget.cursor().shape(), Qt.CursorShape.ArrowCursor)
+        self.assertEqual(self.canvas.viewport().cursor().shape(), Qt.CursorShape.CrossCursor)
+
     def test_one_row_at_a_time_is_marked_without_a_gap_between_them(self):
         menu = self.menu(self.qgis["mActionMoveFeature"])
         marked = lambda: [row for row in menu.rows if row.property("marked") == "true"]  # noqa: E731
