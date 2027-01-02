@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtCore import QSize, Qt, QTimer
 from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QPushButton,
                                  QRadioButton, QVBoxLayout)
 
@@ -244,6 +244,12 @@ class NgpDialog(DialogWindow):
             self._forced = False
         self._first = False
         self._update()
+        if self.isVisible():
+            QTimer.singleShot(0, self._grow)  # när Qt har räknat om korten
+
+    def _grow(self) -> None:
+        """Texten om leveransen kan ha blivit längre medan dialogen är öppen: den växer så att texten inte klipps."""
+        self.resize(self.width(), max(self.height(), self.layout().totalHeightForWidth(self.width())))
 
     def choice(self) -> str:
         chosen = self._extras.get(self.group.checkedButton())

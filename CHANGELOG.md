@@ -25,6 +25,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Rättat
 
+- Texten om leveransen klipptes i *Leverans och export* när man kom tillbaka från inställningarna.
 - Handboken säger nu vilka DWG-filer som går att importera, och rekommenderar DXF.
 - Handbokens kapitel *Leverera planen* heter nu *Leverans och export*.
 

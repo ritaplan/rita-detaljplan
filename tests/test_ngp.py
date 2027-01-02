@@ -1237,6 +1237,16 @@ class NgpDialogTests(unittest.TestCase):
         self.assertEqual(dialog.choice(), UPLOAD)
         self.assertFalse(dialog.btn_settings.isVisibleTo(dialog))
 
+    def test_the_open_dialog_grows_when_the_settings_give_a_longer_text(self):
+        dialog = self.dialog(ngp.NgpConfig("ver", ngp.VER_BASE, ngp.VER_TOKEN, ""),
+                             open_settings=lambda: dialog.holder.update(config=self.GOOD))
+        dialog.show()
+        pump()
+        dialog.btn_settings.click()
+        pump()
+        info = dialog.upload_info
+        self.assertGreaterEqual(info.height(), info.heightForWidth(info.width()), "texten klipps")
+
     def test_the_users_choice_of_file_is_kept_when_the_settings_are_re_read(self):
         dialog = self.dialog()
         dialog.file.setChecked(True)
