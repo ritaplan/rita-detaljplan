@@ -4,6 +4,17 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+### Ändrat
+
+- **Panelen Avancerad digitalisering syns inte längre när du redigerar**
+  - Funktionerna är på ändå. Vill du se panelen väljer du *Visa → Paneler → Avancerad digitalisering* i QGIS.
+  - Stänger du av Avancerad digitalisering är den av tills du börjar redigera nästa gång.
+
+### Rättat
+
+- **Rutan med längd och vinkel vid muspekaren visas när du ritar**, oavsett vilket språk QGIS har. Den slogs aldrig på tidigare.
+- **Avancerad digitalisering slås inte längre på när du ritar i andra lager** utan att redigera en plan.
+
 ## [0.3.7] – ritverktyg med kortkommandon i kartans nederkant
 
 ### Nytt

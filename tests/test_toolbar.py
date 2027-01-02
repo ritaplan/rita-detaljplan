@@ -15,7 +15,8 @@ from plan_case import HAVE_QGIS, INSIDE, LEFT, LINE_INSIDE, PLAN, RIGHT, PlanCas
 if HAVE_QGIS:
     import rita_detaljplan
     from qgis.core import QgsPointXY, QgsSettings
-    from qgis.gui import QgsAdvancedDigitizingDockWidget, QgsMapCanvas, QgsMapToolCapture
+    from qgis.gui import (QgsAdvancedDigitizingDockWidget, QgsAdvancedDigitizingFloater, QgsMapCanvas, QgsMapToolCapture,
+                          QgsMapToolDigitizeFeature, QgsMapToolPan)
     from qgis.PyQt import sip
     from qgis.PyQt.QtCore import QCoreApplication, QEvent, QSize, Qt
     from qgis.PyQt.QtGui import QKeyEvent, QKeySequence
@@ -28,6 +29,7 @@ if HAVE_QGIS:
     from rita_detaljplan.gui.assign_panel import AssignPanel, entry_text
     from rita_detaljplan.gui.assign_tool import AssignTool
     from rita_detaljplan.gui.plan_toolbar import DRAW_BUTTONS, EDIT_SHORTCUTS, PlanToolBar
+    from rita_detaljplan.gui.cad_panel import CadPanel
     from rita_detaljplan.gui.icons import ICONS, icon
     from rita_detaljplan.gui.tool_shortcuts import GIVEN
     from test_catalog_store import FakeApi
@@ -72,12 +74,7 @@ class GuiCase(PlanCase):
         self.iface.actionAddRing.return_value = QAction("Lägg till hål", self.canvas)
         self.iface.actionVertexToolActiveLayer.return_value = QAction("Brytpunkter", self.canvas)
 
-        # _enable_floater letar upp "Show XY Coordinates" via dock.findChildren(QAction) (inget stabilt
-        # objektnamn i QGIS för den) och stänger av den om den är ikryssad.
-        self.show_xy_action = QAction("Show XY Coordinates", self.canvas)
-        self.show_xy_action.setCheckable(True)
-        self.show_xy_action.setChecked(True)
-        dock.findChildren.return_value = [self.show_xy_action]
+        dock.findChildren.return_value = []
 
     def draw(self, table, wkt):
         feature = self.add(table, wkt)
@@ -363,28 +360,27 @@ class ToolBarTests(GuiCase):
         self.assertTrue(QgsProject.instance().snappingConfig().enabled())
         self.assertTrue(QgsProject.instance().snappingConfig().intersectionSnapping())
 
-    def test_starting_enables_advanced_digitizing_without_showing_its_panel(self):
-        dock = self.iface.cadDockWidget()
-        enable_action = dock.findChild(QAction, "mEnableAction")
+    def test_starting_enables_advanced_digitizing(self):
+        # hur panelen hålls osynlig provas mot en riktig panel, se CadPanelTests
+        enable_action = self.iface.cadDockWidget().findChild(QAction, "mEnableAction")
         self.assertFalse(enable_action.isChecked())
         self.toolbar.start()
-        # triggningen är uppskjuten till nästa varv av händelseloopen (se _enable_cad): QGIS hann annars inte bli
-        # klar med sin egen aktivering av det just valda ritverktyget innan vi kollade/körde vidare.
-        pump()
-        self.assertTrue(enable_action.isChecked())  # riktiga knappen, inte bara dock.enable()
-        dock.show.assert_not_called()  # panelen (sidopanelen) ska inte dyka upp av sig själv
+        pump()  # knappen trycks in först i nästa varv av händelseloopen
+        self.assertTrue(enable_action.isChecked())
+        self.assertTrue(self.toolbar.cad._active)
 
-    def test_activating_a_capture_tool_also_enables_advanced_digitizing(self):
-        # enable() "fäster" bara på riktigt när ett ritverktyg faktiskt är aktivt (se _enable_cad) – provas här
-        # direkt via _on_tool_set, som PL/pennan m.fl. utlöser i praktiken när ett sånt verktyg väljs.
-        dock = self.iface.cadDockWidget()
-        enable_action = dock.findChild(QAction, "mEnableAction")
-        self.assertFalse(enable_action.isChecked())
+    def test_a_drawing_tool_enables_advanced_digitizing_only_while_the_plan_is_edited(self):
+        enable_action = self.iface.cadDockWidget().findChild(QAction, "mEnableAction")
         capture_tool = mock.Mock(spec=QgsMapToolCapture)
         self.toolbar._on_tool_set(capture_tool)
         pump()
+        self.assertFalse(enable_action.isChecked(), "användarens andra lager lämnas i fred")
+        self.toolbar.start()
+        pump()
+        enable_action.setChecked(False)
+        self.toolbar._on_tool_set(capture_tool)
+        pump()
         self.assertTrue(enable_action.isChecked())
-        dock.show.assert_not_called()
 
     def test_refresh_also_reenables_advanced_digitizing_if_it_slipped_off(self):
         # samma sorts omstartsrace som ikonstorleken (se motsvarande test ovan): enstaka triggerpunkter
@@ -1178,19 +1174,6 @@ class CadAndMainWindowActionTests(GuiCase):
         self.assertIs(self.toolbar.act_perpendicular, dock.findChild(QAction, "mPerpendicularAction"))
         self.assertIsNot(self.toolbar.act_parallel, self.toolbar.act_perpendicular)
 
-    def test_the_floater_is_switched_on_by_default_with_xy_coordinates_off(self):
-        # "Floater": CAD-panelens egna flytande, redigerbara rutor vid muspekaren (längd/vinkel, Tab växlar mellan
-        # dem) under ritning – som i AutoCAD. Inget att slå på själv: standard, ingen egen knapp (se
-        # PlanToolBar._enable_floater). QGIS har redan Längd och Vinkel påslagna där som förval, så bara
-        # XY-koordinaterna behöver stängas av.
-        dock = self.iface.cadDockWidget()
-        floater = dock.findChild(QAction, "mFloaterAction")
-        self.assertTrue(floater.isChecked())
-        self.assertFalse(self.show_xy_action.isChecked())
-        # panelen (sidopanelen) döljs INTE längre (se PlanToolBar._enable_cad): ett tidigare uppskjutet
-        # dock.hide() visade sig ibland hindra att aktiveringen fäster på riktigt.
-        dock.hide.assert_not_called()
-
     def test_trace_is_the_qgis_own_main_window_action(self):
         # samma mönster som _cad_action, men för en knapp i huvudfönstrets snappningsverktygsfält i stället för
         # CAD-panelen: EnableTracingAction hittades genom att fråga i QGIS egen Python-konsol (går inte att bygga
@@ -1224,7 +1207,7 @@ class CadAndMainWindowActionTests(GuiCase):
 
 class CadDockActionNamesTests(GuiCase):
     """Skyddar antagandet bakom ``PlanToolBar._cad_action``: att QGIS egen CAD-panel har knappar med objektnamnen
-    ``mParallelAction``/``mPerpendicularAction``/``mFloaterAction``. Bygger en riktig
+    ``mParallelAction``/``mPerpendicularAction``/``mEnableAction``. Bygger en riktig
     ``QgsAdvancedDigitizingDockWidget`` (inte mockad iface, till skillnad från övriga tester i den här filen) för
     att verkligen pröva mot QGIS – om QGIS byter namn i en framtida version ska det här testet fela tydligt i
     stället för att våra knappar bara tyst slutar dyka upp (se ``_cad_action``, som returnerar ``None`` om den
@@ -1238,11 +1221,114 @@ class CadDockActionNamesTests(GuiCase):
         self.addCleanup(sip.delete, self.dock)
 
     def test_the_parallel_and_perpendicular_actions_exist_with_icons(self):
-        for name in ("mParallelAction", "mPerpendicularAction", "mFloaterAction"):
+        for name in ("mParallelAction", "mPerpendicularAction", "mEnableAction"):
             action = self.dock.findChild(QAction, name)
             self.assertIsNotNone(action, f"{name} hittades inte i QgsAdvancedDigitizingDockWidget")
             self.assertTrue(action.isCheckable())
             self.assertFalse(action.icon().isNull())
+
+
+class CadPanelTests(GuiCase):
+    """Avancerad digitalisering medan planen redigeras, mot QGIS riktiga panel, karta och ritverktyg."""
+
+    def setUp(self):
+        super().setUp()
+        self.window = QMainWindow()
+        self.window.setCentralWidget(self.canvas)
+        self.dock = QgsAdvancedDigitizingDockWidget(self.canvas, self.window)
+        self.window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.dock)
+        self.dock.hide()
+        self.window.show()
+        self.iface.cadDockWidget.return_value = self.dock
+        self.enable = self.dock.findChild(QAction, "mEnableAction")
+        self.layer = self.layers["anvandning_yta"]
+        self.canvas.setCurrentLayer(self.layer)
+        self.draw_tool = QgsMapToolDigitizeFeature(self.canvas, self.dock, QgsMapToolCapture.CaptureMode.CapturePolygon)
+        self.draw_tool.setLayer(self.layer)
+        self.pan = QgsMapToolPan(self.canvas)
+        self.canvas.setMapTool(self.pan)
+        self.cad = CadPanel(self.iface)
+        # panelen före kartan, se CadDockActionNamesTests
+        for thing in (self.window, self.canvas, self.dock, self.pan, self.draw_tool, self.cad):
+            self.addCleanup(lambda t=thing: sip.isdeleted(t) or sip.delete(t))
+        self.addCleanup(self.cad.stop)
+
+    def use(self, tool):
+        self.canvas.setMapTool(tool)
+        self.cad.start()  # som PlanToolBar._on_tool_set
+        pump()
+
+    def unseen(self):
+        return self.dock.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+
+    def test_it_is_on_with_every_drawing_tool_but_the_panel_is_never_seen(self):
+        self.cad.start()
+        pump()
+        for _ in range(3):
+            self.use(self.draw_tool)
+            self.assertTrue(self.dock.cadEnabled())
+            self.assertTrue(self.unseen())
+            self.assertTrue(self.dock.isFloating(), "tar ingen plats i fönstret")
+            self.use(self.pan)
+            self.assertFalse(self.dock.cadEnabled())
+
+    def test_the_floater_shows_length_and_angle_but_not_x_and_y(self):
+        self.dock.floater().setActive(False)
+        self.cad.start()
+        self.assertTrue(self.dock.floater().active())
+        item = QgsAdvancedDigitizingFloater.FloaterItem
+        shown = self.dock.floater().itemVisibility
+        self.assertEqual([shown(i) for i in (item.Distance, item.Angle, item.XCoordinate, item.YCoordinate)],
+                         [True, True, False, False])
+
+    def test_the_menu_in_the_panel_agrees_in_any_language(self):
+        swedish = {"Show Floater": "Visa info vid markör", "Show XY Coordinates": "Visa XY-koordinater"}
+        menu = {a.text(): a for a in self.dock.findChildren(QAction)}
+        for english, name in swedish.items():
+            menu[english].setText(name)
+        menu["Show Floater"].setChecked(False)
+        menu["Show XY Coordinates"].setChecked(True)
+        with mock.patch("rita_detaljplan.gui.cad_panel.QCoreApplication.translate", side_effect=lambda _c, t: swedish[t]):
+            self.cad.start()
+        self.assertTrue(menu["Show Floater"].isChecked())
+        self.assertFalse(menu["Show XY Coordinates"].isChecked())
+
+    def test_stopping_puts_the_panel_back_and_leaves_other_layers_alone(self):
+        for last in (self.draw_tool, self.pan):
+            with self.subTest(last=type(last).__name__):
+                self.use(self.draw_tool)
+                self.use(last)
+                self.cad.stop()
+                self.assertFalse(self.unseen())
+                self.assertFalse(self.dock.isFloating(), "annars sparar QGIS den som ett löst fönster")
+                self.assertTrue(self.dock.isHidden())
+                self.canvas.setMapTool(self.pan)
+                self.canvas.setMapTool(self.draw_tool)
+                pump()
+                self.assertFalse(self.dock.cadEnabled())
+                self.assertTrue(self.dock.isHidden(), "dyker inte upp när man ritar i något annat")
+
+    def test_the_panel_can_be_brought_up_from_the_qgis_menu(self):
+        self.use(self.draw_tool)
+        self.dock.toggleViewAction().trigger()
+        pump()
+        self.assertFalse(self.unseen())
+        self.assertFalse(self.dock.isFloating())
+        self.assertTrue(self.dock.isVisible())
+        self.assertTrue(self.dock.cadEnabled())
+        self.use(self.draw_tool)
+        self.assertFalse(self.unseen(), "stannar framme under redigeringen")
+        self.cad.stop()
+        self.assertTrue(self.dock.isVisible())
+
+    def test_switched_off_by_the_user_it_stays_off_until_the_next_edit(self):
+        self.use(self.draw_tool)
+        self.enable.trigger()
+        self.use(self.draw_tool)
+        self.assertFalse(self.dock.cadEnabled())
+        self.cad.stop()
+        self.use(self.draw_tool)
+        self.assertTrue(self.dock.cadEnabled())
 
 
 class AssignToolTests(GuiCase):

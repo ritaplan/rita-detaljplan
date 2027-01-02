@@ -39,6 +39,7 @@ from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
 from .delivery_dialog import DeliveryDialog
 from .edit_bar import EditBar, Tool
+from .cad_panel import CadPanel
 from .check_shield import CheckShield
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
@@ -342,10 +343,7 @@ class PlanToolBar(QToolBar):
         self.act_parallel = self._cad_action("mParallelAction")
         self.act_perpendicular = self._cad_action("mPerpendicularAction")
 
-        # dynamiska rutor (som i AutoCAD): CAD-panelens egen "Floater" visar längd/vinkel som flytande, redigerbara
-        # rutor vid muspekaren under ritning (Tab växlar mellan dem, och man skriver rakt in i dem). Ingen egen
-        # knapp för den – den ska bara vara på som standard – så den slås på direkt (se _enable_floater).
-        self._enable_floater()
+        self.cad = CadPanel(iface, self)  # längd och vinkel vid muspekaren, utan att panelen syns
 
         # spårning: exakt samma QAction som knappen i QGIS eget snappningsverktygsfält (en del av huvudfönstret,
         # inte CAD-panelen) – hittad genom att fråga användaren köra `iface.mainWindow().findChildren(QAction)`
@@ -574,7 +572,9 @@ class PlanToolBar(QToolBar):
         if editing:
             # Görs om vid varje uppdatering, inte bara vid verktygsbyte: efter en omstart av QGIS räckte engångsanrop inte.
             self._enable_snapping()
-            self._enable_cad()
+            self.cad.start()
+        else:
+            self.cad.stop()
         light = self.controller.light_summary() if has_plan else None  # en billig räkning, inte alla ytor
         plan_ready = bool(light and light.has_plan)
         self._refresh_plan_actions(has_plan, editing, plan_ready)
@@ -758,7 +758,7 @@ class PlanToolBar(QToolBar):
             self._report("Kunde inte öppna alla planlager för redigering.", True)
             return
         self._enable_snapping()
-        self._enable_cad()
+        self.cad.start()
 
     def _choose_plan_to_edit(self) -> bool:
         """Är flera planer laddade samtidigt (se ``core.project.plan_groups``) frågar den här vilken som ska bli
@@ -813,35 +813,6 @@ class PlanToolBar(QToolBar):
             changed = True
         if changed:
             project.setSnappingConfig(config)
-
-    def _enable_cad(self):
-        """Slår på Avancerad digitalisering (CAD-panelen) när redigeringen startar – annars är den avstängd som
-        standard och Parallell/Vinkelrätt/Floater fungerar inte förrän man råkar öppna panelen själv.
-
-        Använder den riktiga på/av-knappen (``mEnableAction``, samma som "Enable advanced digitizing tools" i
-        panelen) i stället för att bara kalla den underliggande Python-metoden ``dock.enable()`` – precis som med
-        Floater visade det sig att bara ``.trigger()`` på den riktiga knappen faktiskt får det att fästa (så länge
-        inget ritverktyg är aktivt ännu vet inte ``enable()`` ensam om att verkligen slå på låsningarna). Panelen
-        (sidopanelen) döljs INTE här (se docstring-historik i git): ett tidigare försök att skjuta upp ett
-        ``dock.hide()`` visade sig ibland hindra att aktiveringen fäster.
-
-        Själva triggningen (``_enable_cad_now``) skjuts upp till nästa varv av händelseloopen
-        (``QTimer.singleShot(0, ...)``): anropad direkt synkront, t.ex. från ``_on_tool_set`` när ett nytt
-        ritverktyg just blivit aktivt, kunde ``enable_action.trigger()`` köras utan att ``isChecked()`` faktiskt
-        ändrades (QGIS hann inte bli klar med sin egen aktivering av det nya ritverktyget än) – bekräftat med
-        loggning efter en full omstart av QGIS och datorn, där detta annars kunde göra att Avancerad
-        digitalisering aldrig slogs på alls. Samma sorts race som ``dock.hide()`` hade."""
-        QTimer.singleShot(0, self._enable_cad_now)
-
-    def _enable_cad_now(self):
-        dock = self.iface.cadDockWidget()
-        if dock is None:
-            return
-        enable_action = dock.findChild(QAction, "mEnableAction")
-        if enable_action is not None and not enable_action.isChecked():
-            enable_action.trigger()
-        else:
-            dock.enable()
 
     def _ask_save(self) -> "QMessageBox.StandardButton":
         """Frågan när redigeringen avslutas. Vad som återstår före leverans visas inte här: det står i Planens
@@ -920,27 +891,6 @@ class PlanToolBar(QToolBar):
         snappningsverktygsfältet) i stället för i CAD-panelen."""
         window = self.iface.mainWindow()
         return window.findChild(QAction, name) if window is not None else None
-
-    def _enable_floater(self):
-        """Slår på CAD-panelens "Floater" som standard (``mFloaterAction``) – de flytande, redigerbara rutorna vid
-        muspekaren under ritning, som i AutoCAD – och stänger av XY-koordinaterna i den (``Show XY Coordinates``,
-        inget stabilt objektnamn i QGIS: matchar på texten i stället) så bara längd och vinkel visas. Längd och
-        vinkel är redan påslagna som QGIS eget förval. Använder ``.trigger()`` i stället för ``setChecked()`` rakt
-        av, eftersom det är det som faktiskt kör QGIS egen på/av-logik (visar/döljer rutorna).
-
-        Panelen själv (den dockade sidopanelen, skild från Floater-rutorna på kartan) döljs INTE här längre (se
-        _enable_cad för varför) – att slå på Floater råkar visa panelen, men det är bättre än att riskera att
-        aktiveringen inte fäster."""
-        dock = self.iface.cadDockWidget()
-        if dock is None:
-            return
-        floater = dock.findChild(QAction, "mFloaterAction")
-        if floater is not None and not floater.isChecked():
-            floater.trigger()
-        for action in dock.findChildren(QAction):
-            if action.text() == "Show XY Coordinates" and action.isChecked():
-                action.trigger()
-                break
 
     def toggle_assign(self, checked: bool):
         """Knappen slår på verktyget. Fönstret öppnas när man klickar på en yta och stängs när man klickar på knappen igen."""
@@ -1490,10 +1440,8 @@ class PlanToolBar(QToolBar):
     def _on_tool_set(self, tool, _previous=None):
         """När användaren väljer något annat verktyg släpps våra knappar."""
         self._follow_tool(tool)
-        if isinstance(tool, QgsMapToolCapture):
-            # enable() (se _enable_cad) "fäster" bara på riktigt när ett ritverktyg faktiskt är aktivt – att bara
-            # slå på det när redigeringen startar (innan något ritverktyg valts) räckte inte i praktiken.
-            self._enable_cad()
+        if isinstance(tool, QgsMapToolCapture) and self.has_plan() and self.controller.editing:
+            self.cad.start()  # går att slå på först när ett ritverktyg är valt
         if tool in (self.assign_tool, self.copy_tool, self.fill_tool, self.fill_use_tool, self.select_tool, self.label_tool):
             return
         if tool is None or tool.action() != self.iface.actionAddFeature():

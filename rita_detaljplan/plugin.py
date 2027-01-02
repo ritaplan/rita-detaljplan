@@ -153,6 +153,7 @@ class DetaljplanPlugin:
             self.toolbar.close_planbeskrivning()
             self.toolbar.close_panel()
             self.toolbar.close_assistant()
+            self.toolbar.cad.stop()
             self.toolbar.undo_actions.close()
             self.toolbar.unregister_shortcuts()
             main_window = self.iface.mainWindow()
