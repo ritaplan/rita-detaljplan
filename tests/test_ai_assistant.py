@@ -1,5 +1,6 @@
 """AI-assistenten: verktygen mot en riktig plan, kanalen och panelen, och bryggan till Claude-appen. Ingen AI anropas."""
 import base64
+import gc
 import json
 import os
 import shutil
@@ -661,6 +662,19 @@ class ServerTests(AiCase):
         self.assertIsNone(self.call("las_planen"))
         self.panel.start()
         self.assertFalse(self.call("las_planen")["error"])
+
+    def test_a_slow_app_gets_its_answer_even_if_python_cleans_up_meanwhile(self):
+        app = QLocalSocket()
+        app.connectToServer(self.channel)
+        app.waitForConnected(500)
+        self.settle()
+        gc.collect()
+        app.write(json.dumps({"build": fingerprint(), "client": "Claude", "hello": True}).encode() + b"\n")
+        self.settle()
+        self.assertEqual(self.panel.status.text(), "Claude")
+        app.abort()
+        self.settle()
+        self.assertEqual(self.panel.server._sockets, set())
 
     def test_the_lamp_is_green_while_claude_is_there(self):
         green = theme.colour("good")

@@ -20,6 +20,8 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Rättat
 
+- **AI-assistenten tappar inte längre en fråga** när Python råkar städa minnet just som appen ansluter. Appen fick då aldrig något
+  svar.
 - **Inget pythonfel när du väljer ett ritverktyg efter att ha uppdaterat pluginet** utan att starta om QGIS.
 - **Avancerad digitalisering slås inte längre på när du ritar i andra lager** utan att redigera en plan.
 

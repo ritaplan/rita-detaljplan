@@ -57,6 +57,9 @@ class ToolServer(QObject):
         self._server.newConnection.connect(self._accept)
         self._waiting: deque = deque()
         self._running = False
+        # Öppna anslutningar. Utan dem hålls en anslutning bara vid liv av sin egen signal. Städar Python innan appen har hunnit
+        # skriva kopplas signalen bort, och appen får aldrig något svar.
+        self._sockets: set = set()
         self._present: dict = {}  # öppna hälsningar: appens namn och om tillägget har en annan version
         self._builds = {fingerprint("index.js"), fingerprint("bridge.py")}
 
@@ -92,9 +95,15 @@ class ToolServer(QObject):
         while self._server.hasPendingConnections():
             socket = self._server.nextPendingConnection()
             buffer = bytearray()
+            self._sockets.add(socket)
+            socket.disconnected.connect(lambda s=socket: self._gone(s))
             socket.disconnected.connect(socket.deleteLater)
             socket.readyRead.connect(lambda s=socket, b=buffer: self._read(s, b))
             self._read(socket, buffer)
+
+    def _gone(self, socket: QLocalSocket) -> None:
+        if not sip.isdeleted(self):
+            self._sockets.discard(socket)
 
     def _read(self, socket: QLocalSocket, buffer: bytearray) -> None:
         buffer += bytes(socket.readAll())
