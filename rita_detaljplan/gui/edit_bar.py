@@ -382,6 +382,7 @@ class EditBar(Card):
         self._canvas = canvas
         self._icon_size = QSize(icon_size)
         self.setObjectName("DetaljplanEditBar")
+        self.setCursor(Qt.CursorShape.ArrowCursor)  # annars ärvs ritverktygets hårkors från kartan
         self.shortcuts: Optional[ToolShortcuts] = None
         self.menu: Optional[ToolMenu] = None
         self.buttons: list[BarButton] = []

@@ -233,10 +233,18 @@ Spara med <img src="../../rita_detaljplan/icons/stop.svg" width="18" alt="">&nbs
 ## Rita exakt
 
 När du börjar rita slås snappning på automatiskt, även mot korsningar där två linjer korsar varandra utan gemensam
-punkt. QGIS panel *Avancerad digitalisering* slås också på.
+punkt. QGIS *Avancerad digitalisering* är också på medan du redigerar, utan att panelen syns.
 
-- **Längd och vinkel:** rutorna för längd och vinkel följer muspekaren, som i AutoCAD. Tryck **Tab** för att växla
-  mellan dem och skriv för att ändra värdet.
+- **Mått vid muspekaren:** när du har satt första punkten visas en ruta med längd och vinkel. Skriv bara siffrorna, till
+  exempel `12,5`, så låses längden medan du skriver. **Tab** går till vinkeln och **Enter** sätter punkten.
+    - Vinkeln räknas motsols från öster: 0 är åt höger, 90 uppåt och -90 nedåt.
+      Linjen går åt det håll du skriver, var muspekaren än är.
+    - Cirkeln har **Radie**, och rektangeln frågar efter **Längd** och **Vinkel** och sedan **Bredd**. Flytta, Kopiera och
+      Brytpunkter har **Avstånd** och **Vinkel**.
+    - **Backsteg** raderar det du har skrivit, och **Esc** släpper låsen. **D** och **A** går direkt till längden och vinkeln.
+    - Vill du hellre ha QGIS egen ruta slår du på den i panelen Avancerad digitalisering. Då visas den i stället.
+- **Panelen:** vill du se hela panelen väljer du **Visa → Paneler → Avancerad digitalisering** i QGIS. Den döljs igen nästa
+  gång du börjar redigera.
 - **Parallell / Vinkelrätt:** slå på läget och snappa mot en befintlig linje medan du ritar. QGIS låser då vinkeln mot
   den linjen.
 - **Spårning:** ritar automatiskt längs kanter som redan finns, fram till nästa snappade punkt.

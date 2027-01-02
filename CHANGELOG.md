@@ -4,6 +4,30 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+## [0.3.8] – skriv måtten direkt när du ritar
+
+### Nytt
+
+- **Skriv måtten direkt när du ritar**
+  - En liten ruta vid muspekaren visar längd och vinkel. Skriv siffrorna, gå till nästa fält med Tab och sätt punkten med Enter.
+  - Cirkeln har radie och rektangeln längd, vinkel och bredd. Rutan fungerar också med Flytta, Kopiera och Brytpunkter.
+  - Måtten och låsen är QGIS egna, så panelen Avancerad digitalisering visar samma värden. Slår du på QGIS egen ruta visas den
+    i stället, och inställningen läggs tillbaka när du slutar redigera.
+
+### Ändrat
+
+- **Panelen Avancerad digitalisering syns inte längre när du redigerar**
+  - Funktionerna är på ändå. Vill du se panelen väljer du *Visa → Paneler → Avancerad digitalisering* i QGIS.
+  - Stänger du av Avancerad digitalisering är den av tills du börjar redigera nästa gång.
+
+### Rättat
+
+- **Vanlig muspekare över raden med ritverktyg**, i stället för ritverktygets hårkors.
+- **AI-assistenten tappar inte längre en fråga** när Python råkar städa minnet just som appen ansluter. Appen fick då aldrig något
+  svar.
+- **Inget pythonfel när du väljer ett ritverktyg efter att ha uppdaterat pluginet** utan att starta om QGIS.
+- **Avancerad digitalisering slås inte längre på när du ritar i andra lager** utan att redigera en plan.
+
 ## [0.3.7] – ritverktyg med kortkommandon i kartans nederkant
 
 ### Nytt
