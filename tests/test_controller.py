@@ -679,6 +679,25 @@ class AssignTests(ControllerCase):
         self.assertEqual(len(self.features("egenskap_yta")), 1)
         self.assertEqual(self.warnings, [])
 
+    def test_a_sliver_on_the_street_does_not_stop_the_division_or_the_provision(self):
+        """Regression: prickmark längs gatan som nådde 6 cm in på den delades inte mellan kvarteren och vägrades sin
+        bestämmelse, fast det inte syntes i kartan."""
+        self.draw("detaljplan", PLAN)
+        street = self.draw("anvandning_yta", "MultiPolygon(((0 40, 100 40, 100 50, 0 50, 0 40)))")
+        left = self.draw("anvandning_yta", "MultiPolygon(((0 0, 50 0, 50 40, 0 40, 0 0)))")
+        right = self.draw("anvandning_yta", "MultiPolygon(((50 0, 100 0, 100 40, 50 40, 50 0)))")
+        self.assign("anvandning_yta", street, pick(self.catalog, layer="anvandning_yta", form="Allmän plats", variables=False))
+        for use in (left, right):
+            self.assign("anvandning_yta", use, pick(self.catalog, "DP_KM_J2"))
+        self.warnings.clear()
+        self.draw("egenskap_yta", "MultiPolygon(((10 34.06, 90 34.06, 90 40.06, 10 40.06, 10 34.06)))")
+        parts = self.features("egenskap_yta")
+        self.assertEqual([round(f.geometry().area(), 1) for f in parts], [237.6, 237.6])
+        self.assertFalse(any("beskars" in w for w in self.warnings), self.warnings)
+        for part in parts:
+            self.assign("egenskap_yta", part, pick(self.catalog, layer="egenskap_yta", contains="byggnadsarea"))
+        self.assertEqual(self.rows_per_area(), [1, 1])
+
     def test_a_property_edited_across_the_use_boundary_is_divided_with_its_provisions(self):
         left, right, entry, _ = self.two_blocks(stripe=False)
         prop = self.draw("egenskap_yta", INSIDE)

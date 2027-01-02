@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from qgis.core import QgsUnitTypes
+from qgis.core import QgsSnappingConfig, QgsUnitTypes
 from qgis.gui import QgsAdvancedDigitizingDockWidget, QgsMapCanvas
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPen
@@ -316,16 +316,45 @@ class MeasureBox(QWidget):
     def _send(self, kind, button, held, modifiers=NO_MODIFIER) -> None:
         viewport, where = self._canvas.viewport(), self._ahead(self._mouse)
         event = QMouseEvent(kind, QPointF(where), QPointF(viewport.mapToGlobal(where)), button, held, modifiers)
+        # Är muspekaren nära en gräns fäster QGIS punkten mot den och kan då lägga rektangeln på andra sidan om linjen.
+        utils = self._canvas.snappingUtils() if self._width_is_typed() else None
+        before = utils.config() if utils is not None else None
+        if utils is not None:
+            config = QgsSnappingConfig(before)
+            config.setEnabled(False)
+            utils.setConfig(config)
         self._steered = where if where != self._mouse else None
         self._sending = True
         try:
             QApplication.sendEvent(viewport, event)
         finally:
             self._sending = False
+            if utils is not None:
+                utils.setConfig(before)
+
+    def _width_is_typed(self) -> bool:
+        return self.isVisible() and self.fields == (WIDTH_OF,) and False in self._set_here
+
+    def _beside(self, mouse: QPoint) -> QPoint:
+        """Rakt ut från linjens slut, på den sida om linjen där muspekaren är: bredden gäller vinkelrätt mot linjen."""
+        (first, has_first), (last, has_last) = self._dock.penultimatePointV2(), self._dock.previousPointV2()
+        if not (has_first and has_last):
+            return mouse
+        to_screen = self._canvas.getCoordinateTransform().transform
+        start, end = to_screen(first.x(), first.y()), to_screen(last.x(), last.y())
+        along_x, along_y = end.x() - start.x(), end.y() - start.y()
+        length = math.hypot(along_x, along_y)
+        side = along_x * (mouse.y() - end.y()) - along_y * (mouse.x() - end.x())
+        if not length or not side:
+            return mouse
+        reach = math.copysign(max(AHEAD, self.value(WIDTH_OF) / self._canvas.mapUnitsPerPixel()), side) / length
+        return QPoint(round(end.x() - along_y * reach), round(end.y() + along_x * reach))
 
     def _ahead(self, mouse: QPoint) -> QPoint:
         """En låst vinkel är i QGIS en linje åt båda hållen, och punkten hamnar på den sida där muspekaren är. Är vinkeln skriven i
         rutan ska linjen alltid gå åt det skrivna hållet. Är muspekaren bakom får QGIS därför platsen mitt emot."""
+        if self._width_is_typed():
+            return self._beside(mouse)
         if True not in self._set_here or not self.isVisible():
             return mouse
         point, exists = self._dock.previousPointV2()

@@ -1535,7 +1535,7 @@ class MeasureBoxTests(CadPanelCase):
     def test_a_rectangle_asks_for_the_width_and_its_last_point_is_a_right_click(self):
         self.shape = "rectangle-from-3-points-distance"
         sent = []
-        with mock.patch.object(self.box, "_send", side_effect=lambda kind, button, held: sent.append(button)):
+        with mock.patch.object(self.box, "_send", side_effect=lambda kind, button, *_: sent.append(button)):
             self.draw()
             self.write("30")
             self.key(Qt.Key.Key_Return)
@@ -1545,7 +1545,32 @@ class MeasureBoxTests(CadPanelCase):
             sent.clear()
             self.write("12")
             self.key(Qt.Key.Key_Return)
-            self.assertEqual(sent[0], Qt.MouseButton.RightButton)
+            clicks = [button for button in sent if button != Qt.MouseButton.NoButton]
+            self.assertEqual(clicks[0], Qt.MouseButton.RightButton)
+
+    def test_a_typed_width_goes_straight_out_on_the_side_of_the_mouse_without_snapping(self):
+        """Regression: var muspekaren nära en gräns hamnade rektangeln på andra sidan om linjen."""
+        from qgis.core import QgsSnappingConfig
+        from qgis.gui import QgsMapCanvasSnappingUtils
+        utils = QgsMapCanvasSnappingUtils(self.canvas, self.canvas)
+        config = QgsSnappingConfig()
+        config.setEnabled(True)
+        utils.setConfig(config)
+        self.canvas.setSnappingUtils(utils)
+        self.addCleanup(self.canvas.setSnappingUtils, None)
+        self.shape = "rectangle-from-3-points-distance"
+        self.draw()
+        self.click(300, 150)
+        self.mouse(QEvent.Type.MouseMove, 120, 170)
+        self.write("12")
+        for y, side in ((170, 1), (130, -1)):
+            self.assertAlmostEqual(self.box._ahead(QPoint(120, y)).x(), 300, delta=1)
+            self.assertGreaterEqual((self.box._ahead(QPoint(120, y)).y() - 150) * side, 39)
+        seen = []
+        with mock.patch.object(QApplication, "sendEvent", side_effect=lambda *_: seen.append(utils.config().enabled())):
+            self.box._click()
+        self.assertEqual(seen[:2], [False, False])
+        self.assertTrue(utils.config().enabled(), "användarens snappning är orörd")
 
     def test_neither_the_box_nor_its_cleanup_keeps_the_map_alive(self):
         # annars rivs kartan mitt i verktygsfältets uppstädning, och QGIS kraschar
