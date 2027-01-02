@@ -245,7 +245,7 @@ class NgpArchiveBoxTests(unittest.TestCase):
         from rita_detaljplan.core import ngp_client as ngp
         from rita_detaljplan.gui.ngp_dialog import NgpDialog, NgpRequest
         holder = {"config": config or ngp.NgpConfig("ver", ngp.VER_BASE, ngp.VER_TOKEN, "cfg")}
-        dialog = NgpDialog(NgpRequest("Kv Väktaren", "Eskilstuna", "0484", 0, 0, False), lambda: holder["config"],
+        dialog = NgpDialog(NgpRequest("Kv Väktaren", "Eskilstuna", "0484", False), lambda: holder["config"],
                            offer_archive=offer_archive, offer_boundary=True, offer_dxf=True)
         self.addCleanup(dialog.deleteLater)
         return dialog
@@ -260,11 +260,6 @@ class NgpArchiveBoxTests(unittest.TestCase):
         self.assertIn("Inget levereras till NGP", dialog.archive_info.text())
         self.assertIn("arkivpaket", dialog.archive_info.text())
         self.assertIsNot(dialog.archive_box, dialog.file.parentWidget())
-
-    def test_there_is_no_archive_button_next_to_the_validation_button(self):
-        dialog = self.dialog()
-        self.assertFalse(hasattr(dialog, "btn_archive"))
-        self.assertEqual(dialog.btn_validate.text(), "Kontrollera planen…")
 
     def test_the_three_choices_exclude_each_other(self):
         dialog = self.dialog()
@@ -375,7 +370,8 @@ class NgpArchiveWiringTests(ArchivePlanCase):
         with mock.patch("rita_detaljplan.plugin.ArchiveDialog") as dialog_cls, \
                 mock.patch("rita_detaljplan.plugin.build_archive", return_value=package):
             dialog_cls.return_value.exec.return_value = True
-            result = plugin.open_archive(parent)
+            with mock.patch.object(plugin.toolbar, "run_check", return_value=[]):  # inga fel: ingen fråga
+                result = plugin.open_archive(parent)
         self.assertIs(dialog_cls.call_args.args[1], parent)
         self.assertIs(result, package)
 
@@ -383,6 +379,7 @@ class NgpArchiveWiringTests(ArchivePlanCase):
         plugin = rita_detaljplan.classFactory(self.iface)
         plugin.initGui()
         self.addCleanup(plugin.unload)
+        plugin.toolbar.run_check = lambda: []  # inga fel: ingen fråga
         with mock.patch("rita_detaljplan.plugin.ArchiveDialog") as dialog_cls:
             dialog_cls.return_value.exec.return_value = False
             self.assertIsNone(plugin.open_archive())
@@ -400,6 +397,9 @@ class PluginArchiveTests(ArchivePlanCase):
         self.plugin = rita_detaljplan.classFactory(self.iface)
         self.plugin.initGui()
         self.addCleanup(self.plugin.unload)
+        patcher = mock.patch.object(self.plugin.toolbar, "run_check", return_value=[])  # planen har inga fel: ingen fråga
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_the_menu_has_the_two_entries(self):
         texts = [a.text() for a in self.plugin.actions]
@@ -426,6 +426,15 @@ class PluginArchiveTests(ArchivePlanCase):
         messages = self.messages()
         self.assertTrue(any("är skapat med 1 filer" in m for m in messages), messages)
         self.assertTrue(any("inte PDF/A" in m for m in messages), messages)
+
+    def test_a_plan_with_errors_is_asked_about_before_the_package_is_made(self):
+        with mock.patch("rita_detaljplan.plugin.ArchiveDialog") as dialog_cls:
+            dialog_cls.return_value.exec.return_value = False
+            for answer, opened in ((False, 0), (True, 1)):
+                with mock.patch.object(self.plugin.toolbar, "confirm_despite_errors", return_value=answer) as ask:
+                    self.assertIsNone(self.plugin.open_archive())
+                self.assertEqual(ask.call_args.args[0], "Skapa ändå")
+                self.assertEqual(dialog_cls.call_count, opened)
 
     def test_a_cancelled_dialog_makes_nothing(self):
         with mock.patch("rita_detaljplan.plugin.ArchiveDialog") as dialog_cls, \

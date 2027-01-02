@@ -1,25 +1,25 @@
-"""Dialogen "Leverans och export": kontrollera planen och välj att leverera den till NGP, spara den som JSON-fil,
+"""Dialogen "Leverans och export": välj att leverera den till NGP, spara den som JSON-fil,
 samla den i ett arkivpaket, spara planområdesgränsen för Lantmäteriet eller spara plankartan som DXF.
 
 Dialogen öppnas alltid, även om inställningarna för leverans till NGP inte är gjorda: då är uppladdning avstängd med en
 förklaring av vad som saknas (och en knapp till inställningarna), medan filalternativet fungerar ändå. Filen kan
 skickas till NGP-supporten för granskning eller laddas upp av en producent.
 
-Utseendet: en ruta överst med planens kontroll (med en tydlig markering av resultatet) och sedan ett kort per val, med
-ikon, rubrik och förklaring. Kortet som är valt har en färgad ram, och ett klick var som helst på ett kort väljer det."""
+Utseendet: ett kort per val, med ikon, rubrik och förklaring. Kortet som är valt har en färgad ram, och ett klick var som
+helst på ett kort väljer det. Planens kontroll visas inte här: har planen fel frågar verktygsfältet när valet är gjort (se
+``PlanToolBar.confirm_despite_errors``)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialogButtonBox, QFrame, QGroupBox, QHBoxLayout, QLabel,
-                                 QPushButton, QRadioButton, QVBoxLayout)
+from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QPushButton,
+                                 QRadioButton, QVBoxLayout)
 
 from ..controller import PlanController
 from ..core.ngp_client import NgpConfig
 from . import theme
-from .check_shield import shield_icon
 from .delivery_dialog import confirmation_text
 from .dialog_window import DialogWindow
 from .icons import icon
@@ -29,15 +29,6 @@ from .window_driver import USER_ONLY
 
 UPLOAD, FILE, ARCHIVE, BOUNDARY, DXF = "upload", "file", "archive", "boundary", "dxf"
 OK_TEXT = {UPLOAD: "Leverera", FILE: "Spara fil…", ARCHIVE: "Skapa arkivpaket…", BOUNDARY: "Spara fil…", DXF: "Spara fil…"}
-GOOD, WARNING, ERROR = "good", "warning", "error"  # kontrollens resultat
-# tecken och färg för resultatet
-MARKS = {GOOD: ("✔", "good"), WARNING: ("▲", "warning"), ERROR: ("✘", "error")}
-# kontrollen är inte ett av alternativen och får inte se ut som ett valt kort (blå ram): en grå ruta med en bred kant i
-# resultatets färg (genomskinlig, så att den fungerar i ljust och mörkt tema)
-CHECK_BOX_STYLE = """
-QGroupBox#checkBox { border: 1px solid rgba(%s); }
-"""
-CHECK_COLOURS = {GOOD: "27, 127, 59, 230", WARNING: "214, 140, 0, 230", ERROR: "179, 38, 30, 230"}
 # korten för valen: en tunn ram, och en blå ram med ljusblå yta på det valda kortet
 DIALOG_STYLE = """
 QFrame#choiceCard { border: 1px solid @LINE; border-radius: 7px; }
@@ -54,8 +45,6 @@ class NgpRequest:
     plan_name: str = ""
     kommun: str = ""
     kommunkod: str = ""  # tom om planens kommun saknas
-    errors: int = 0
-    warnings: int = 0
     resuming: bool = False
     version: str = ""  # planens version i leveransen och vad som har ändrats (tom om den inte är levererad förut)
 
@@ -122,8 +111,7 @@ def _muted(text: str = "") -> QLabel:
 
 class NgpDialog(DialogWindow):
     def __init__(self, request: NgpRequest, config_provider: Callable[[], NgpConfig],
-                 open_settings: Optional[Callable[[], None]] = None, parent=None,
-                 open_validation: Optional[Callable[[], None]] = None, *,
+                 open_settings: Optional[Callable[[], None]] = None, parent=None, *,
                  controller: Optional[PlanController] = None,
                  request_provider: Optional[Callable[[], NgpRequest]] = None,
                  offer_archive: bool = False, offer_boundary: bool = False, offer_dxf: bool = False):
@@ -135,18 +123,9 @@ class NgpDialog(DialogWindow):
         self.request = request
         self._config_provider = config_provider
         self._open_settings = open_settings
-        self._open_validation = open_validation
         self._request_provider = request_provider
         self._switcher = build_plan_switcher(controller, self._switch_plan, self) if controller is not None else None
 
-        self.check_mark = QLabel()  # ✔ ▲ ✘: resultatet av kontrollen med en blick
-        self.check_mark.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
-        self.check = QLabel()
-        self.check.setWordWrap(True)
-        self.btn_validate = QPushButton("Kontrollera planen…")
-        self.btn_validate.setToolTip("Visa avvikelserna mot Lantmäteriets regler och hoppa till dem i kartan.")
-        self.btn_validate.clicked.connect(self._validate)
-        self.btn_validate.setVisible(open_validation is not None)
         self.archive = QRadioButton("Skapa arkivpaket")
         self.archive_info = _muted("Samlar planen och dess handlingar (plankartan och planbeskrivningen) i ett arkivpaket "
                                    "med bevarandemetadata för långtidsbevarande, enligt Boverkets specifikation. "
@@ -170,8 +149,6 @@ class NgpDialog(DialogWindow):
         self.file_info = _muted("Skriver leveransen (detaljplan 4.1, application/vnd.lm.detaljplan.v4+json) till en fil. "
                                 "Den kan skickas till NGP-supporten för granskning eller laddas upp av en producent.")
 
-        self.version = plain(QLabel())
-        self.version.setWordWrap(True)
         self.mark_file = QCheckBox("Filen ska levereras till NGP på annat sätt")
         self.mark_file.setToolTip("Planen räknas då som levererad med den här filen. Nästa gång du ändrar och levererar den "
                                   "blir den en ny version.\nLämna tomt om filen bara ska granskas.")
@@ -217,20 +194,6 @@ class NgpDialog(DialogWindow):
         layout.setSpacing(8)
         if self._switcher is not None:
             layout.addWidget(self._switcher)
-        self.check_box = QGroupBox("Kontroll av planen")
-        self.check_box.setObjectName("checkBox")
-        check_layout = QVBoxLayout(self.check_box)
-        check_row = QHBoxLayout()
-        check_row.setSpacing(10)
-        check_row.addWidget(self.check_mark)
-        check_row.addWidget(self.check, 1)
-        check_layout.addLayout(check_row)
-        check_layout.addWidget(self.version)
-        validate_row = QHBoxLayout()
-        validate_row.addWidget(self.btn_validate)
-        validate_row.addStretch(1)
-        check_layout.addLayout(validate_row)
-        layout.addWidget(self.check_box)
         layout.addWidget(upload_card)
         layout.addWidget(file_card)
         layout.addWidget(self.archive_box)
@@ -260,22 +223,6 @@ class NgpDialog(DialogWindow):
     def refresh(self) -> None:
         """Läser om inställningarna (t.ex. efter att inställningarna ändrats) och uppdaterar dialogen."""
         request = self.request
-        parts = []
-        if request.errors or request.warnings:
-            parts.append(f"<b>{request.errors} fel</b> och {request.warnings} varningar. "
-                         "Fel stoppar leveransen hos NGP (se Kontrollera planen).")
-        else:
-            parts.append("inga avvikelser.")
-        self.check.setTextFormat(Qt.TextFormat.RichText)
-        self.check.setText(f"Planen <b>{esc(request.plan_name or 'utan namn')}</b>: " + " ".join(parts))
-        self.btn_validate.setIcon(shield_icon((request.errors, request.warnings)))
-        result = ERROR if request.errors else WARNING if request.warnings else GOOD
-        mark, colour = MARKS[result]
-        self.check_mark.setText(mark)
-        self.check_mark.setStyleSheet(f"color: {theme.colour(colour)}; font-size: 18px; font-weight: bold; min-width: 20px;")
-        self.check_box.setStyleSheet(CHECK_BOX_STYLE % CHECK_COLOURS[result])
-        self.version.setText(request.version)
-        self.version.setVisible(bool(request.version))
         problems = self.upload_problems()
         can_upload = not problems
         self.upload_card.set_available(can_upload)
@@ -284,8 +231,9 @@ class NgpDialog(DialogWindow):
         self.btn_settings.setVisible(bool(problems) and self._open_settings is not None)
         config = self.config()
         self.upload_info.setText(confirmation_text(config, request.plan_name, request.kommun, request.kommunkod,
-                                                   request.errors, request.resuming) if can_upload
-                                 else "Leveransen görs via Lantmäteriets Uppdatering-API och kräver producentbehörighet.")
+                                                   0, request.resuming, request.version) if can_upload
+                                 else "Leveransen görs via Lantmäteriets Uppdatering-API och kräver producentbehörighet."
+                                 + (f"<br>{esc(request.version)}" if request.version else ""))
         self.understand.setVisible(config.is_production)
         if not can_upload:
             if self.group.checkedButton() not in self._extras:
@@ -313,12 +261,6 @@ class NgpDialog(DialogWindow):
         self.understand.setProperty(USER_ONLY, True)
         self.mark_file.setProperty(USER_ONLY, True)
 
-    def _validate(self) -> None:
-        """Kontrollen är en panel intill kartan: dialogen stängs, så att det går att rätta avvikelserna."""
-        self.reject()
-        if self._open_validation is not None:
-            self._open_validation()
-
     def _settings(self) -> None:
         if self._open_settings is not None:
             self._open_settings()
@@ -326,7 +268,7 @@ class NgpDialog(DialogWindow):
 
     def _switch_plan(self) -> None:
         """Byter till en annan laddad plan (se ``build_plan_switcher``): räknar om ögonblicksbilden (kommun,
-        kontrollresultat, om en leverans kan återupptas) för den nya planen i stället för att stänga och öppna
+        om en leverans kan återupptas) för den nya planen i stället för att stänga och öppna
         dialogen igen – till skillnad från t.ex. Planens uppgifter har den inget tillstånd kopplat till en
         specifik plan utöver just ``request``."""
         if self._request_provider is not None:

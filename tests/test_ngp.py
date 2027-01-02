@@ -18,8 +18,9 @@ from plan_case import HAVE_QGIS, pump  # noqa: E402
 
 if HAVE_QGIS:
     from qgis.core import QgsProject, QgsSettings
+    from qgis.PyQt.QtWidgets import QLabel, QPushButton
     from rita_detaljplan.core import ngp_client as ngp
-    from rita_detaljplan.core import settings
+    from rita_detaljplan.core import settings, validation
     from rita_detaljplan.gui import theme
     from rita_detaljplan.gui.delivery_dialog import DeliveryDialog, confirmation_text
     from rita_detaljplan.gui.ngp_dialog import FILE, UPLOAD, NgpDialog, NgpRequest
@@ -923,6 +924,7 @@ class ToolBarDeliveryTests(ExportCase):
             mock.patch.object(self.toolbar, "_make_client", return_value=self.client),
             mock.patch.object(self.toolbar, "_run_delivery", side_effect=self.run_inline),
             mock.patch.object(self.toolbar, "_ask_ngp", side_effect=self.ask),
+            mock.patch.object(self.toolbar, "run_check", return_value=[]),  # planen har inga fel: ingen fråga
             mock.patch("rita_detaljplan.gui.plan_toolbar.DeliveryDialog"),
         ]
         self.dialog_cls = [p.start() for p in self.patches][-1]
@@ -979,6 +981,54 @@ class ToolBarDeliveryTests(ExportCase):
         self.assertEqual(self.requests[0].kommunkod, "")
         self.assertTrue(any("Kommunen är inte angiven" in m for m in self.messages()))
         self.client.deliver.assert_not_called()
+
+    def with_errors(self, button, errors=2, warnings=1):
+        """Planen har fel, och användaren klickar på ``button`` i frågan. Returnerar vad frågan visade (tomt utan fråga)."""
+        issues = [mock.Mock(severity=validation.ERROR)] * errors + [mock.Mock(severity=validation.WARNING)] * warnings
+        shown = []
+
+        def click(box):
+            shown.append((box.text(), box.informativeText(), [b.text() for b in box.buttons()]))
+            next(b for b in box.buttons() if b.text() == button).click()
+        for patcher in (mock.patch.object(self.toolbar, "run_check", return_value=issues),
+                        mock.patch("rita_detaljplan.gui.plan_toolbar.QMessageBox.exec", click)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return shown
+
+    def test_a_plan_with_errors_is_delivered_only_if_the_user_says_so(self):
+        shown = self.with_errors("Leverera ändå")
+        self.assertTrue(self.toolbar.deliver())
+        self.client.deliver.assert_called_once()
+        self.assertIn("har 2 fel och 1 varning.", shown[0][0])
+        self.assertIn("stoppar leveransen", shown[0][1])
+        self.assertEqual(set(shown[0][2]), {"Kontrollera planen", "Leverera ändå", "Avbryt"})
+
+    def test_the_question_can_be_cancelled_or_lead_to_the_check_and_then_nothing_is_delivered(self):
+        for button, opened in (("Avbryt", 0), ("Kontrollera planen", 1)):
+            with self.subTest(button), mock.patch.object(self.toolbar, "validate") as check:
+                self.with_errors(button)
+                self.assertFalse(self.toolbar.deliver())
+                self.assertEqual(check.call_count, opened)
+        self.client.deliver.assert_not_called()
+
+    def test_warnings_alone_do_not_ask(self):
+        shown = self.with_errors("Avbryt", errors=0)
+        self.assertTrue(self.toolbar.deliver())
+        self.assertEqual(shown, [])
+
+    def test_a_file_asks_only_when_it_will_be_delivered(self):
+        shown = self.with_errors("Avbryt")
+        self.answer = FILE
+        with mock.patch.object(self.toolbar, "save_json", return_value=None) as save:
+            self.toolbar._mark_file = False
+            self.toolbar.deliver()
+            save.assert_called_once_with(2, False)
+            self.assertEqual(shown, [])
+            self.toolbar._mark_file = True
+            self.assertFalse(self.toolbar.deliver())
+            save.assert_called_once()
+            self.assertEqual(len(shown), 1)
 
     def test_cancelling_the_dialog_delivers_nothing(self):
         self.answer = None
@@ -1060,11 +1110,6 @@ class ToolBarDeliveryTests(ExportCase):
             self.toolbar.deliver()
         self.assertTrue(any("kunde inte spara att planen är levererad" in m for m in self.messages()))
 
-    def test_errors_in_the_plan_are_passed_to_the_dialog(self):
-        self.layers["anvandning_yta"].deleteFeature(self.right.id())
-        self.toolbar.deliver()
-        self.assertGreater(self.requests[0].errors, 0)
-
     def test_a_failed_delivery_is_reported_and_nothing_is_remembered(self):
         self.client.deliver.side_effect = ngp.NgpError("Behörighet saknas")
         self.toolbar.deliver()
@@ -1097,13 +1142,13 @@ class NgpDialogTests(unittest.TestCase):
         cls.app = get_app()
 
     GOOD = ngp.NgpConfig("ver", ngp.VER_BASE, ngp.VER_TOKEN, "cfg")
-    REQUEST = NgpRequest("Kv Väktaren", "Eskilstuna", "0484", 2, 3, False)
+    REQUEST = NgpRequest("Kv Väktaren", "Eskilstuna", "0484", False)
 
-    def dialog(self, config=None, request=None, open_settings=None, open_validation=None, controller=None,
+    def dialog(self, config=None, request=None, open_settings=None, controller=None,
               request_provider=None):
         holder = {"config": config or self.GOOD}
         dialog = NgpDialog(request or self.REQUEST, lambda: holder["config"], open_settings,
-                           open_validation=open_validation, controller=controller, request_provider=request_provider)
+                           controller=controller, request_provider=request_provider)
         dialog.holder = holder
         self.addCleanup(dialog.deleteLater)
         return dialog
@@ -1111,34 +1156,14 @@ class NgpDialogTests(unittest.TestCase):
     def test_the_dialog_is_called_delivery_and_export_because_it_does_more_than_deliver(self):
         self.assertEqual(self.dialog().windowTitle(), "Leverans och export")
 
-    def test_the_check_has_its_own_coloured_box_apart_from_the_three_choices(self):
-        dialog = self.dialog()
-        self.assertEqual(dialog.check_box.title(), "Kontroll av planen")
-        self.assertIs(dialog.check.parentWidget(), dialog.check_box)
-        self.assertIs(dialog.btn_validate.parentWidget(), dialog.check_box)
-        for choice in (dialog.upload, dialog.file, dialog.archive):
-            self.assertIsNot(choice.parentWidget(), dialog.check_box, "kontrollen är inte ett alternativ")
-        self.assertIn("rgba(", dialog.check_box.styleSheet(), "egen färg, genomskinlig så att den passar båda teman")
-        self.assertEqual(dialog.check_box.objectName(), "checkBox")
-        others = [dialog.upload.parentWidget(), dialog.file.parentWidget()]
-        self.assertTrue(all(box.styleSheet() == "" for box in others), "bara kontrollen har egen färg")
-
-    def test_the_check_box_comes_first_then_the_choices_then_the_buttons(self):
+    def test_the_choices_come_first_and_the_check_is_not_shown_here(self):
         dialog = self.dialog()
         order = [dialog.layout().itemAt(i).widget() for i in range(dialog.layout().count())]
-        self.assertEqual(order[0], dialog.check_box)
-        self.assertEqual(order[1:4], [dialog.upload.parentWidget(), dialog.file.parentWidget(),
-                                      dialog.archive.parentWidget()] if not dialog.archive_box.isHidden() else
-                         [dialog.upload.parentWidget(), dialog.file.parentWidget(), dialog.archive_box])
+        self.assertEqual(order[:5], [dialog.upload_card, dialog.file.parentWidget(), dialog.archive_box, dialog.boundary_card,
+                                     dialog.dxf_card], "ingen växlarrad utan controller")
         self.assertIs(order[-1], dialog.buttons)
-
-    def test_the_check_text_names_the_plan_and_states_the_result(self):
-        self.assertIn("Kv Väktaren", self.dialog().check.text())
-        self.assertIn("2 fel", self.dialog().check.text())
-
-    def test_no_plan_switcher_without_a_controller(self):
-        dialog = self.dialog()
-        self.assertIs(dialog.layout().itemAt(0).widget(), dialog.check_box, "ingen växlarrad utan controller")
+        self.assertFalse([w.text() for w in dialog.findChildren(QLabel) + dialog.findChildren(QPushButton)
+                          if "Kontroll" in w.text() or " fel" in w.text()])
 
     def test_switching_the_active_plan_rebuilds_the_request_and_refreshes(self):
         import tempfile
@@ -1158,23 +1183,14 @@ class NgpDialogTests(unittest.TestCase):
         load_plan(gpkg_b, QgsProject.instance())  # blir aktiv
         controller = PlanController(lambda *_: None, lambda *_: None)
         self.addCleanup(controller.detach)
-        requests = {"plan_a": NgpRequest("A", "Eskilstuna", "0482", 0, 0, False),
-                   "plan_b": NgpRequest("B", "Eskilstuna", "0482", 1, 1, False)}
+        requests = {"plan_a": NgpRequest("A", "Eskilstuna", "0482", False),
+                   "plan_b": NgpRequest("B", "Eskilstuna", "0482", False)}
         dialog = self.dialog(request=requests["plan_b"], controller=controller,
                              request_provider=lambda: requests[find_plan_group(QgsProject.instance()).name()])
         combo = dialog.layout().itemAt(0).widget().findChild(QComboBox)
         combo.setCurrentIndex(combo.findText("plan_a"))
         self.assertEqual(find_plan_group(QgsProject.instance()).name(), "plan_a")
         self.assertEqual(dialog.request.plan_name, "A", "ögonblicksbilden byttes till den nya planens")
-        self.assertIn("inga avvikelser", dialog.check.text())
-
-    def test_the_validation_button_calls_the_check_and_is_hidden_without_one(self):
-        calls = []
-        dialog = self.dialog(open_validation=lambda: calls.append("kontroll"))
-        self.assertFalse(dialog.btn_validate.isHidden())
-        dialog.btn_validate.click()
-        self.assertEqual(calls, ["kontroll"])
-        self.assertTrue(self.dialog().btn_validate.isHidden())
 
     def ok(self, dialog):
         return dialog.buttons.button(dialog.buttons.StandardButton.Ok)
@@ -1184,7 +1200,6 @@ class NgpDialogTests(unittest.TestCase):
         self.assertTrue(dialog.upload.isEnabled())
         self.assertEqual(dialog.choice(), UPLOAD)
         self.assertEqual(self.ok(dialog).text(), "Leverera")
-        self.assertIn("2 fel", dialog.check.text())
         self.assertIn("Verifiering", dialog.upload_info.text())
         self.assertFalse(dialog.problems.isVisibleTo(dialog))
 
@@ -1198,7 +1213,7 @@ class NgpDialogTests(unittest.TestCase):
         self.assertTrue(dialog.problems.isVisibleTo(dialog))
 
     def test_a_missing_municipality_turns_delivery_off_with_an_explanation(self):
-        dialog = self.dialog(request=NgpRequest("Plan", "", "", 0, 0, False))
+        dialog = self.dialog(request=NgpRequest("Plan", "", "", False))
         self.assertFalse(dialog.upload.isEnabled())
         self.assertIn("Kommunen är inte angiven", dialog.problems.text())
         self.assertEqual(dialog.choice(), FILE)
@@ -1244,18 +1259,15 @@ class NgpDialogTests(unittest.TestCase):
         self.assertTrue(self.ok(dialog).isEnabled())
 
     def test_the_version_is_shown_and_a_file_can_count_as_delivered(self):
-        dialog = self.dialog(request=NgpRequest("Plan", "Eskilstuna", "0484", 0, 0, False, "Nu blir den version 2."))
-        self.assertEqual(dialog.version.text(), "Nu blir den version 2.")
-        self.assertFalse(dialog.version.isHidden())
+        dialog = self.dialog(request=NgpRequest("Plan", "Eskilstuna", "0484", False, "Nu blir den version 2."))
+        self.assertIn("Nu blir den version 2.", dialog.upload_info.text())
         self.assertFalse(dialog.mark_file.isEnabled(), "gäller bara filen")
         dialog.file.setChecked(True)
         self.assertTrue(dialog.mark_file.isEnabled())
         self.assertFalse(dialog.mark_file.isChecked())
-        self.assertTrue(self.dialog().version.isHidden())
 
-    def test_a_clean_plan_says_so_and_resuming_is_mentioned(self):
-        dialog = self.dialog(request=NgpRequest("Plan", "Eskilstuna", "0484", 0, 0, True))
-        self.assertIn("inga avvikelser", dialog.check.text())
+    def test_resuming_is_mentioned(self):
+        dialog = self.dialog(request=NgpRequest("Plan", "Eskilstuna", "0484", True))
         self.assertIn("laddas upp igen", dialog.upload_info.text())
 
     def test_the_file_choice_explains_what_the_file_is_for(self):

@@ -33,8 +33,8 @@ Skölden följer NGP-kontrollen. Förslagen i topologikontrollen, till exempel a
 
 ## NGP-kontroll
 
-1. Klicka på <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen** i verktygsfältet. Knappen finns också i den blå rutan i <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">&nbsp;*Leverans och export*, som då
-   stängs.
+1. Klicka på <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen** i verktygsfältet. Har planen fel när du levererar
+   den eller skapar ett arkivpaket får du också frågan om att öppna kontrollen.
 2. Gå igenom listan. Avvikelserna är uppdelade i tre slag:
    - **Fel** – stoppar leveransen och måste rättas.
    - **Varningar** – bör ses över, men stoppar inte.

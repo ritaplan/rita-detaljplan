@@ -8,8 +8,8 @@ Klicka på <img src="../../rita_detaljplan/icons/deliver.svg" width="18" alt="">
 - <img src="../../rita_detaljplan/icons/plan.svg" width="18" alt="">&nbsp;**Spara planområdesgränsen** – bara gränsen, som Shape eller DXF. Se [Planområdesgränsen till Lantmäteriet](#planområdesgränsen-till-lantmäteriet).
 - <img src="../../rita_detaljplan/icons/export_dxf.svg" width="18" alt="">&nbsp;**Spara plankartan som DXF** – för CAD-program. Se [Plankartan som DXF](#plankartan-som-dxf).
 
-Överst i en blå ruta visas hur många fel och varningar planen har, med knappen <img src="../../rita_detaljplan/icons/validate.svg" width="18" alt="">&nbsp;**Kontrollera planen…**. Den stänger
-dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kontrollera.md)).
+**Har planen fel** frågar pluginet innan den levereras till NGP eller läggs i ett arkivpaket. Välj **Kontrollera planen** för att se och rätta
+felen (se [Kontrollera planen](kontrollera.md)), eller fortsätt ändå. Har planen bara varningar kommer ingen fråga.
 
 [![Film: Leverans och export (2 min)](https://ritaplan.xyz/film/detaljplan/leverera.jpg)](https://ritaplan.xyz/film/detaljplan/leverera.mp4)
 
@@ -22,6 +22,7 @@ dialogen och öppnar panelen där du rättar felen (se [Kontrollera planen](kont
 1. Välj <img src="../../rita_detaljplan/icons/file_json.svg" width="18" alt="">&nbsp;**Spara som JSON-fil**.
 2. Ska filen levereras till NGP, till exempel via ett annat program, kryssar du i **Filen ska levereras till NGP på annat sätt**. Då blir nästa
    ändring av planen en [ny version](#leverera-en-ändrad-plan-igen). Lämna det tomt om filen bara ska granskas.
+   Har planen fel frågar pluginet först.
 3. Välj var filen ska sparas.
 
 Filen följer Lantmäteriets format för detaljplan 4.1 (`application/vnd.lm.detaljplan.v4+json`). Den kan till exempel
@@ -68,7 +69,7 @@ avstängt med en förklaring, men <img src="../../rita_detaljplan/icons/file_jso
 2. Kontrollera **miljön** och **kommunkoden** (hämtas från planens kommun).
 3. Levererar du till **Produktion** måste du kryssa i *Jag förstår att en godkänd plan publiceras i
    produktionsmiljön*.
-4. Starta leveransen.
+4. Starta leveransen. Har planen fel frågar pluginet först, eftersom fel stoppar leveransen hos NGP.
 
 Leveransen körs i bakgrunden. Pluginet registrerar en mottagning, laddar upp planen, väntar på Lantmäteriets
 validering och visar sedan status och valideringsrapport.

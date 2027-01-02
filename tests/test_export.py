@@ -1196,11 +1196,10 @@ class ToolBarFileTests(ExportCase):
             self.assertTrue(ET.parse(ICONS / name).getroot().tag.endswith("svg"), name)
         self.assertFalse((ICONS / "export.svg").exists(), "ikonen för den borttagna knappen är borta")
 
-    def test_the_dialog_is_asked_with_the_plan_details_and_the_result_of_the_check(self):
+    def test_the_dialog_is_asked_with_the_plan_details(self):
         _, ask, _ = self.run_save()
         request = ask.call_args.args[0]
         self.assertEqual((request.plan_name, request.kommun, request.kommunkod), ("Kv Väktaren", "Eskilstuna", "0484"))
-        self.assertIsInstance(request.errors, int)
         self.assertFalse(request.resuming)
 
     def test_a_file_counts_as_delivered_only_when_that_is_chosen(self):
@@ -1224,9 +1223,8 @@ class ToolBarFileTests(ExportCase):
 
     def test_a_plan_with_errors_can_still_be_saved_and_the_errors_are_stated(self):
         self.layers["anvandning_yta"].deleteFeature(self.right.id())  # halva planområdet saknar användning
-        result, ask, _ = self.run_save()
+        result, _, _ = self.run_save()
         self.assertTrue(result)
-        self.assertGreater(ask.call_args.args[0].errors, 0)
         self.assertTrue(any("fel som NGP stoppar" in m for m in self.messages()))
 
     def test_cancelling_the_ngp_dialog_writes_nothing_and_asks_for_no_path(self):

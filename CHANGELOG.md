@@ -17,6 +17,12 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
     *Hjälpytor*, som du sedan kan ge en bestämmelse. Förut blev de hjälplinjer, och ytan fick ritas om.
   - Rutan är ikryssad från början för DXF och DWG. Linjer som inte sluter någon yta blir hjälplinjer som förut.
 
+### Ändrat
+
+- **Planens kontroll i Leverans och export**
+  - Rutan med kontrollen är borttagen ur dialogen. Har planen fel frågar pluginet i stället när du levererar den till NGP eller skapar ett
+    arkivpaket. Du kan öppna *Kontrollera planen*, fortsätta ändå eller avbryta. Bara varningar ger ingen fråga.
+
 ### Rättat
 
 - Handboken säger nu vilka DWG-filer som går att importera, och rekommenderar DXF.

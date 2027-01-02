@@ -321,6 +321,9 @@ class DetaljplanPlugin:
         if self.controller is None or self.controller.plan_feature() is None:
             self._warn("Rita planområdet först. Arkivpaketet gäller en plan.")
             return None
+        if not self.toolbar.confirm_despite_errors("Skapa ändå", "Arkivpaketet går att skapa, men planen sparas med felen kvar. "
+                                                   "Rätta dem först om planen fortfarande går att ändra."):
+            return None
         dialog = ArchiveDialog(self.controller, parent or self.iface.mainWindow())
         if not dialog.exec():
             return None
