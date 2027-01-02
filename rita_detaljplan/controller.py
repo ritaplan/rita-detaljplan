@@ -1579,8 +1579,9 @@ class PlanController(QObject):
             clipped = rules.constrain_property_to_form(current, use_layer, dominant, use_rows)
             if clipped.changed and not clipped.problems:
                 result.geometry, result.changed = clipped.geometry, True
-                result.notes.append(f"Egenskapen beskars mot användningsgränsen: största delen ligger på "
-                                    f"{dominant.lower()}.")
+                if clipped.notes:
+                    result.notes.append(f"Egenskapen beskars mot användningsgränsen: största delen ligger på "
+                                        f"{dominant.lower()}.")
         return result
 
     def _handle_property(self, layer: QgsVectorLayer, feature):
@@ -2344,8 +2345,9 @@ class PlanController(QObject):
         result = rules.constrain_property_to_form(feature.geometry(), use_layer, entry.anvandningsform, self._use_rows())
         if result.changed and not result.problems:
             self._modify(lambda: layer.changeGeometry(fid, result.geometry))
-            self._warn(f"{TITLES[table]} beskars mot användningsgränsen: en del låg på en användning med annan "
-                       "användningsform än bestämmelsens.")
+            if result.notes:
+                self._warn(f"{TITLES[table]} beskars mot användningsgränsen: en del låg på en användning med annan "
+                           "användningsform än bestämmelsens.")
 
     def _after_assignment(self, table: str, fid: Optional[int] = None):
         if table == cat.USE_LAYER:
@@ -2392,7 +2394,8 @@ class PlanController(QObject):
                 if result.changed:
                     fid, geometry = feature.id(), result.geometry
                     self._modify(lambda layer=layer, fid=fid, geometry=geometry: layer.changeGeometry(fid, geometry))
-                    self._warn(f"{TITLES[table]} beskars: en del låg på en användning med annan användningsform.")
+                    if result.notes:
+                        self._warn(f"{TITLES[table]} beskars: en del låg på en användning med annan användningsform.")
                 if result.problems:
                     remaining += 1
         return remaining

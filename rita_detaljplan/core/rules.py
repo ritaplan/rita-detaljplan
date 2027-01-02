@@ -316,6 +316,13 @@ def constrain_property_to_form(geometry: QgsGeometry, use_layer: QgsVectorLayer,
     if result.problems and use_count(use_layer) > 0:
         result.problems = [f"Ingen användningsyta med användningsformen {' eller '.join(sorted(wanted)).lower()} "
                            "täcker längre ytan."]
+    elif not result.changed and geometry_kind(geometry) == "yta":
+        # En strimla smalare än toleransen på fel form syns inte, men hindrar ytan från att delas och få sin bestämmelse.
+        # Den klipps tyst (``notes`` är tom).
+        right = use_geometry_for_form(use_layer, wanted, rows)
+        strip = _only(geometry.difference(right), Qgis.GeometryType.Polygon)
+        if not strip.isEmpty() and strip.intersection(use_geometry(use_layer)).area() > MIN_OVERLAP:
+            result.geometry, result.changed = _only(geometry.intersection(right), Qgis.GeometryType.Polygon), True
     return result
 
 

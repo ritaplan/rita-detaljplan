@@ -4,6 +4,14 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+### Rättat
+
+- **En yta som når några centimeter in på en annan användning går att dela och ge bestämmelse**
+  - Ritade du till exempel prickmark längs en gata och hamnade några centimeter in på gatan delades ytan inte mellan
+    kvarteren, och bestämmelsen gick inte att lägga till. Nu klipps den smala remsan bort.
+- **En rektangel med skriven bredd hamnar alltid på den sida av linjen där muspekaren är.** Var muspekaren nära en gräns
+  kunde den hamna på andra sidan.
+
 ## [0.3.8] – skriv måtten direkt när du ritar
 
 ### Nytt
