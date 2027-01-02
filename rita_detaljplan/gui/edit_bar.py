@@ -41,7 +41,7 @@ QFrame#line { background-color: @LINE; border: none; }
 MENU_STYLE = """
 QLabel#name:disabled { color: @FAINT; }
 QFrame#row { border: none; border-radius: 4px; background: transparent; }
-QFrame#row:hover, QFrame#row[listening="true"] { background-color: @SELECTED; }
+QFrame#row[marked="true"] { background-color: @SELECTED; }
 QLabel#key { background-color: @WINDOW; border: 1px solid @LINE; border-radius: 4px; padding: 0 5px; }
 QLabel#listen, QLabel#taken { background-color: @FIELD; border: 1px solid @FOCUS; border-radius: 5px; padding: 1px 6px; }
 QLabel#key, QLabel#fixed, QLabel#note { color: %(muted)s; }
@@ -130,12 +130,16 @@ class KeyArea(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._shown: tuple[list[str], str] = ([], "")
         self._line = QHBoxLayout(self)
         self._line.setContentsMargins(12, 0, 0, 0)
         self._line.setSpacing(4)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
 
-    def show_labels(self, texts: Iterable[str], kind: str) -> None:
+    def show_labels(self, texts: list[str], kind: str) -> None:
+        if (texts, kind) == self._shown:  # nya etiketter blinkar till när musen rör sig över menyn
+            return
+        self._shown = (texts, kind)
         while self._line.count():
             old = self._line.takeAt(0).widget()
             old.hide()
@@ -194,7 +198,7 @@ class ToolMenu(Card):
         self._shortcuts = shortcuts
         self._listening: Optional[Row] = None  # raden som väntar på tangenter
         self._taken: Optional[QKeySequence] = None  # tangenterna som något annat använder, tills man har svarat
-        self._hovered = QTimer(self, singleShot=True, timeout=self._show_keys)
+        self._pointed: Optional[Row] = None  # raden under musen
         column = QVBoxLayout(self)
         column.setContentsMargins(SHADOW + 4, SHADOW + 4, SHADOW + 4, SHADOW + 4)
         column.setSpacing(1)
@@ -264,9 +268,11 @@ class ToolMenu(Card):
     def _show_keys(self) -> None:
         for row in self.rows:
             listening = row is self._listening
-            row.setProperty("listening", "true" if listening else "false")
-            row.style().unpolish(row)
-            row.style().polish(row)
+            marked = listening or (row is self._pointed and self._listening is None)
+            if (row.property("marked") == "true") != marked:
+                row.setProperty("marked", "true" if marked else "false")
+                row.style().unpolish(row)
+                row.style().polish(row)
             sequence = self._shortcuts.sequence(row.tool.action) if self._shortcuts is not None else QKeySequence()
             native = QKeySequence.SequenceFormat.NativeText
             if listening and self._taken is not None:
@@ -277,7 +283,7 @@ class ToolMenu(Card):
                 row.keys.show_labels([row.tool.fixed], "fixed")
             elif not sequence.isEmpty():
                 row.keys.show_labels(sequence.toString(native).split("+"), "key")
-            elif self._editable(row) and row.underMouse() and self._listening is None:
+            elif self._editable(row) and row is self._pointed and self._listening is None:
                 row.keys.show_labels(["+ Kortkommando"], "add")
             else:
                 row.keys.show_labels([], "add")
@@ -353,9 +359,19 @@ class ToolMenu(Card):
         return False  # tabb kommer till keyPressEvent
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt-namn
-        if event.type() in (QEvent.Type.Enter, QEvent.Type.Leave) and self._listening is None:
-            self._hovered.start(0)  # underMouse är rätt först efteråt
+        # raden släcks först när en annan tänds: med :hover blinkar menyn till mellan raderna
+        if event.type() == QEvent.Type.Enter:
+            self._point(obj)
         return False
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 - Qt-namn
+        self._point(None)
+        super().leaveEvent(event)
+
+    def _point(self, row: Optional[Row]) -> None:
+        if row is not self._pointed:
+            self._pointed = row
+            self._show_keys()
 
 
 class EditBar(Card):

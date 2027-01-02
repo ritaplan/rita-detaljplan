@@ -975,10 +975,26 @@ class EditBarTests(GuiCase):
     def keys(self, action):
         return self.bar.shortcuts.sequence(action).toString()
 
-    def test_pointing_at_a_row_updates_the_keys(self):
+    def test_one_row_at_a_time_is_marked_without_a_gap_between_them(self):
         menu = self.menu(self.qgis["mActionMoveFeature"])
-        QCoreApplication.sendEvent(menu.rows[0], QEvent(QEvent.Type.Enter))
-        self.assertTrue(menu._hovered.isActive())
+        marked = lambda: [row for row in menu.rows if row.property("marked") == "true"]  # noqa: E731
+        first, second = menu.rows[:2]
+        QCoreApplication.sendEvent(first, QEvent(QEvent.Type.Enter))
+        self.assertEqual(marked(), [first])
+        QCoreApplication.sendEvent(first, QEvent(QEvent.Type.Leave))
+        self.assertEqual(marked(), [first])
+        QCoreApplication.sendEvent(second, QEvent(QEvent.Type.Enter))
+        self.assertEqual(marked(), [second])
+        QCoreApplication.sendEvent(menu, QEvent(QEvent.Type.Leave))
+        self.assertEqual(marked(), [])
+
+    def test_pointing_does_not_rebuild_the_keys(self):
+        menu = self.menu(self.qgis["mActionStreamDigitize"])
+        area = self.row(menu, self.qgis["mActionStreamDigitize"]).keys
+        before = area._line.itemAt(0).widget()
+        menu._show_keys()
+        self.assertEqual(area.texts(), ["R"])
+        self.assertIs(area._line.itemAt(0).widget(), before)
 
     # -- knapparna ---------------------------------------------------------------------------
     def test_related_tools_share_a_button_and_missing_ones_are_left_out(self):
