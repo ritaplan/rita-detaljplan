@@ -18,7 +18,8 @@ Här installerar du pluginet, skapar din första plan och lär känna verktygsf�
 1. Ladda ned `rita_detaljplan-<version>.zip` från
    [Releases](https://github.com/ritaplan/rita-detaljplan/releases).
 2. Starta QGIS och välj **Tillägg → Hantera och installera tillägg… → Installera från ZIP**.
-3. Peka ut zip-filen och klicka på **Installera tillägg**.
+3. Peka ut zip-filen och klicka på **Installera tillägg**. QGIS frågar om du litar på källan. Det gör QGIS för alla tillägg som
+   installeras från en fil. Klicka på **Ja**.
 4. Kontrollera under **Installerade** att *Rita Detaljplan* är ikryssat.
 
 > **Uppdatera** genom att installera en nyare zip-fil på samma sätt. Nya versioner visas inte i QGIS, så titta på
