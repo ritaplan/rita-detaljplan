@@ -7,7 +7,7 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 ### Nytt
 
 - **Skriv måtten direkt när du ritar**
-  - En ruta vid muspekaren visar längd och vinkel. Skriv siffrorna, gå till nästa fält med Tab och sätt punkten med Enter.
+  - En liten ruta vid muspekaren visar längd och vinkel. Skriv siffrorna, gå till nästa fält med Tab och sätt punkten med Enter.
   - Cirkeln har radie och rektangeln längd, vinkel och bredd. Rutan fungerar också med Flytta, Kopiera och Brytpunkter.
   - Måtten och låsen är QGIS egna, så panelen Avancerad digitalisering visar samma värden. Slår du på QGIS egen ruta visas den
     i stället, och inställningen läggs tillbaka när du slutar redigera.

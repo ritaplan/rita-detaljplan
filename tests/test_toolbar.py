@@ -31,7 +31,6 @@ if HAVE_QGIS:
     from rita_detaljplan.gui.plan_toolbar import DRAW_BUTTONS, EDIT_SHORTCUTS, PlanToolBar
     from rita_detaljplan.gui.cad_panel import CadPanel
     from rita_detaljplan.gui.icons import ICONS, icon
-    from rita_detaljplan.gui.edit_bar import SHADOW
     from rita_detaljplan.gui.tool_groups import ToolButton
     from rita_detaljplan.gui.tool_shortcuts import GIVEN
     from test_catalog_store import FakeApi
@@ -1427,6 +1426,46 @@ class MeasureBoxTests(CadPanelCase):
         self.assertEqual(self.lock(), (None, None), "nästa linje är fri")
         self.assertEqual((self.box.current, self.box.typed), (0, ""))
 
+    def place(self, length, angle):
+        self.write(str(length))
+        self.key(Qt.Key.Key_Tab)
+        self.write(str(angle))
+        self.assertTrue(self.key(Qt.Key.Key_Return))
+
+    def step(self):
+        (start, _), (end, _) = self.dock.penultimatePointV2(), self.dock.previousPointV2()
+        return round(end.x() - start.x(), 5), round(end.y() - start.y(), 5)
+
+    def test_the_angle_is_always_from_the_east_also_when_qgis_counts_from_the_last_line(self):
+        relative = self.dock.findChild(QToolButton, "mRelativeAngleButton")
+        for on in (True, False):
+            with self.subTest(relative=on):
+                self.dock.clearPoints()
+                self.draw()
+                for length, angle, step in ((10, 90, (0, 10)), (20, 0, (20, 0)), (10, -90, (0, -10))):
+                    if relative.isEnabled() and relative.isChecked() != on:  # QGIS slår på den själv från andra linjen
+                        relative.click()
+                    self.place(length, angle)
+                    self.assertEqual(self.step(), step)
+
+    def test_a_typed_angle_decides_the_direction_wherever_the_mouse_is(self):
+        for x, y in ((200, 150), (100, 50), (20, 150), (100, 250), (100, 150)):
+            with self.subTest(mouse=(x, y)):
+                self.dock.clearPoints()
+                self.click(100, 150)
+                self.mouse(QEvent.Type.MouseMove, x, y)
+                self.write("12")
+                self.key(Qt.Key.Key_A, "a")
+                self.write("90")
+                self.mouse(QEvent.Type.MouseMove, x, y + 1)
+                current, _exists = self.dock.currentPointV2()
+                start, _exists = self.dock.previousPointV2()
+                self.assertAlmostEqual(current.y() - start.y(), 12, 5)
+                pump(.05)
+                self.assertEqual(self.box._mouse, QPoint(x, y + 1), "rutan ligger kvar vid muspekaren")
+                self.key(Qt.Key.Key_Return)
+                self.assertEqual(self.step(), (0, 12))
+
     def test_d_and_a_choose_the_field(self):
         self.draw()
         self.key(Qt.Key.Key_A, "a")
@@ -1515,7 +1554,7 @@ class MeasureBoxTests(CadPanelCase):
         self.draw()
         for x, y in ((5, 5), (395, 5), (5, 295), (395, 295)):
             self.mouse(QEvent.Type.MouseMove, x, y)
-            body = self.box.geometry().adjusted(SHADOW, SHADOW, -SHADOW, -SHADOW)
+            body = self.box.geometry()
             self.assertTrue(self.canvas.rect().contains(body), (x, y))
             self.assertFalse(body.contains(QPoint(x, y)))
 

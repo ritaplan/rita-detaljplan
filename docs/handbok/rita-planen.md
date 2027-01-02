@@ -238,6 +238,7 @@ punkt. QGIS *Avancerad digitalisering* är också på medan du redigerar, utan a
 - **Mått vid muspekaren:** när du har satt första punkten visas en ruta med längd och vinkel. Skriv bara siffrorna, till
   exempel `12,5`, så låses längden medan du skriver. **Tab** går till vinkeln och **Enter** sätter punkten.
     - Vinkeln räknas motsols från öster: 0 är åt höger, 90 uppåt och -90 nedåt.
+      Linjen går åt det håll du skriver, var muspekaren än är.
     - Cirkeln har **Radie**, och rektangeln frågar efter **Längd** och **Vinkel** och sedan **Bredd**. Flytta, Kopiera och
       Brytpunkter har **Avstånd** och **Vinkel**.
     - **Backsteg** raderar det du har skrivit, och **Esc** släpper låsen. **D** och **A** går direkt till längden och vinkeln.

@@ -6,24 +6,28 @@ visar samma sak. Rutan tar aldrig tangentbordet från kartan: den lyssnar på ka
 andra till QGIS. Har man slagit på QGIS egen ruta vid muspekaren visas den i stället för den här."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Callable, Optional
 
 from qgis.core import QgsUnitTypes
 from qgis.gui import QgsAdvancedDigitizingDockWidget, QgsMapCanvas
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
-from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPen
-from qgis.PyQt.QtWidgets import QApplication, QToolButton
+from qgis.PyQt.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPen
+from qgis.PyQt.QtWidgets import QApplication, QToolButton, QWidget
 
 from . import theme
 from .dialog_window import fill
-from .edit_bar import SHADOW, Card
 
-OFFSET = 16  # från muspekaren till rutans hörn
-PAD, GAP = 10, 8
-FIELD_WIDTH, FIELD_HEIGHT = 84, 24
-ROW = 28
-LOCK = 12
+OFFSET = 14  # från muspekaren till rutans hörn
+PAD, GAP = 7, 6
+VALUE_WIDTH = 58  # rymmer "1234,56 m"
+ROW = 17
+LOCK = 7
+SMALL = .85  # texten jämfört med QGIS övriga text
+OPACITY = .7  # bakgrunden: kartan syns igenom, men texten är tät
+AHEAD = 40  # så långt fram, i bildpunkter, om muspekaren inte är åt något håll
+MOUSE = (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
 NONE = Qt.MouseButton.NoButton
 NO_MODIFIER = Qt.KeyboardModifier.NoModifier
 KEYPAD = Qt.KeyboardModifier.KeypadModifier
@@ -59,6 +63,11 @@ SHAPES = {
 }
 
 
+def turn(degrees: float) -> float:
+    """Samma vinkel mellan -180 och 180."""
+    return degrees - 360 * math.ceil(degrees / 360 - .5)
+
+
 def number(text: str) -> Optional[float]:
     try:
         return float(text.replace(",", "."))
@@ -66,7 +75,7 @@ def number(text: str) -> Optional[float]:
         return None
 
 
-class MeasureBox(Card):
+class MeasureBox(QWidget):
     # Planen redigeras. På klassen, eftersom Qt kan skicka händelser till filtret också medan Python städar bort rutan och dess
     # egna värden redan är borta.
     _active = False
@@ -76,10 +85,15 @@ class MeasureBox(Card):
         self.setObjectName("DetaljplanMeasureBox")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # kartan får alla klick, också under rutan
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        font = self.font()
+        font.setPointSizeF(font.pointSizeF() * SMALL)
+        self.setFont(font)
         self._dock, self._shape = dock, shape
         self._inside = False  # muspekaren är i kartan
         self._mouse = QPoint()
         self._points = 0
+        self._sending = False  # en händelse som rutan själv skickar till kartan
+        self._steered: Optional[QPoint] = None  # platsen i den, om den inte är muspekarens
         self.fields: tuple[Field, ...] = ()
         self.current = 0
         self.typed = ""  # det man har skrivit i fältet, tomt tills man börjar skriva
@@ -148,10 +162,10 @@ class MeasureBox(Card):
             if field.angle not in self._set_here:
                 continue
             here = field == self.fields[self.current] and number(self.typed) is not None
-            off = abs(self._constraint(field).value() - number(self.typed)) % (360 if field.angle else float("inf")) if here else 0
+            off = self.value(field) - number(self.typed) if here else 0
             if not self.locked(field):
                 self._set_here.discard(field.angle)
-            elif min(off, 360 - off if field.angle else off) < 1e-6:
+            elif abs(turn(off) if field.angle else off) < 1e-6:
                 continue
             if here:
                 self.typed = ""
@@ -162,9 +176,21 @@ class MeasureBox(Card):
     def locked(self, field: Field) -> bool:
         return self._constraint(field).lockMode() == QgsAdvancedDigitizingDockWidget.CadConstraint.LockMode.HardLock
 
+    def value(self, field: Field) -> float:
+        """Vinkeln räknas alltid från öster, också när QGIS räknar den från förra linjen (förvalet från andra linjen)."""
+        value = self._constraint(field).value()
+        return turn(value + self._reference()) if field.angle else value
+
+    def _reference(self) -> float:
+        """Vinkeln som QGIS räknar från."""
+        if not self._dock.constraintAngle().relative():
+            return 0.0
+        (start, has_start), (end, has_end) = self._dock.penultimatePointV2(), self._dock.previousPointV2()
+        return math.degrees(math.atan2(end.y() - start.y(), end.x() - start.x())) if has_start and has_end else 0.0
+
     def text(self, field: Field) -> str:
         decimals = 1 if field.angle else 2
-        value = round(self._constraint(field).value(), decimals) + 0.0  # + 0.0: inte "-0,0"
+        value = round(self.value(field), decimals) + 0.0  # + 0.0: inte "-0,0"
         return f"{value:.{decimals}f}".replace(".", ",")
 
     def _apply(self) -> None:
@@ -174,8 +200,10 @@ class MeasureBox(Card):
             self._release(field)
             return
         put = self._dock.setAngle if field.angle else self._dock.setDistance
-        put(repr(value), QgsAdvancedDigitizingDockWidget.WidgetSetMode.ReturnPressed)
+        put(repr(turn(value - self._reference()) if field.angle else value), QgsAdvancedDigitizingDockWidget.WidgetSetMode.ReturnPressed)
         self._set_here.add(field.angle)
+        if field.angle:
+            self._send(QEvent.Type.MouseMove, NONE, NONE)  # åt det skrivna hållet, se _ahead
 
     def _release(self, field: Field) -> None:
         self._set_here.discard(field.angle)
@@ -197,6 +225,13 @@ class MeasureBox(Card):
                 if self._is_ours(event):
                     event.accept()  # kommer som en vanlig tangent i stället för som kortkommando
                     return True
+        elif self._sending or kind == QEvent.Type.MouseMove and event.position().toPoint() == self._steered:
+            return False  # också QGIS eget eko av platsen som rutan nyss skickade: muspekaren är någon annanstans
+        elif kind in MOUSE and self._ahead(event.position().toPoint()) != event.position().toPoint():
+            self._mouse, self._inside = event.position().toPoint(), True
+            self._send(kind, event.button(), event.buttons(), event.modifiers())
+            self._refresh_later()
+            return True
         elif kind == QEvent.Type.MouseMove:
             self._mouse, self._inside = event.position().toPoint(), True
             self._refresh_later()
@@ -274,12 +309,38 @@ class MeasureBox(Card):
         button = Qt.MouseButton.RightButton if last else Qt.MouseButton.LeftButton
         self._send(QEvent.Type.MouseButtonPress, button, button)
         self._send(QEvent.Type.MouseButtonRelease, button, NONE)
+        if not self.locked(ANGLE):
+            self._set_here.clear()
         self._send(QEvent.Type.MouseMove, NONE, NONE)  # nästa linje går till muspekaren
 
-    def _send(self, kind, button, held) -> None:
-        viewport = self._canvas.viewport()
-        QApplication.sendEvent(viewport, QMouseEvent(kind, QPointF(self._mouse), QPointF(viewport.mapToGlobal(self._mouse)),
-                                                     button, held, NO_MODIFIER))
+    def _send(self, kind, button, held, modifiers=NO_MODIFIER) -> None:
+        viewport, where = self._canvas.viewport(), self._ahead(self._mouse)
+        event = QMouseEvent(kind, QPointF(where), QPointF(viewport.mapToGlobal(where)), button, held, modifiers)
+        self._steered = where if where != self._mouse else None
+        self._sending = True
+        try:
+            QApplication.sendEvent(viewport, event)
+        finally:
+            self._sending = False
+
+    def _ahead(self, mouse: QPoint) -> QPoint:
+        """En låst vinkel är i QGIS en linje åt båda hållen, och punkten hamnar på den sida där muspekaren är. Är vinkeln skriven i
+        rutan ska linjen alltid gå åt det skrivna hållet. Är muspekaren bakom får QGIS därför platsen mitt emot."""
+        if True not in self._set_here or not self.isVisible():
+            return mouse
+        point, exists = self._dock.previousPointV2()
+        if not exists:
+            return mouse
+        angle, pixel = math.radians(self.value(ANGLE)), self._canvas.mapUnitsPerPixel()
+        to_screen = self._canvas.getCoordinateTransform().transform
+        start = to_screen(point.x(), point.y())
+        tip = to_screen(point.x() + math.cos(angle) * pixel * AHEAD, point.y() + math.sin(angle) * pixel * AHEAD)
+        along = (mouse.x() - start.x()) * (tip.x() - start.x()) + (mouse.y() - start.y()) * (tip.y() - start.y())
+        if along > AHEAD:
+            return mouse
+        if along > -AHEAD:  # rakt åt sidan, eller på startpunkten
+            return QPoint(round(tip.x()), round(tip.y()))
+        return QPoint(round(2 * start.x() - mouse.x()), round(2 * start.y() - mouse.y()))
 
     # -- utseende --------------------------------------------------------------------------------
     def _unit(self, field: Field) -> str:
@@ -289,64 +350,59 @@ class MeasureBox(Card):
         return max(QFontMetrics(self.font()).horizontalAdvance(field.name) for field in self.fields)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt-namn
-        unit = max(QFontMetrics(self.font()).horizontalAdvance(self._unit(field)) for field in self.fields)
-        width = PAD + self._name_width() + GAP + FIELD_WIDTH + GAP + unit + GAP + LOCK + PAD
-        return QSize(width + 2 * SHADOW, len(self.fields) * ROW + PAD + 2 * SHADOW)
+        return QSize(PAD + self._name_width() + GAP + VALUE_WIDTH + LOCK + PAD, len(self.fields) * ROW + PAD)
 
     def _place(self) -> None:
         """Till höger om och under muspekaren, eller på andra sidan om det inte får plats."""
         size, room = self.sizeHint(), self._canvas.rect()
-        body = QSize(size.width() - 2 * SHADOW, size.height() - 2 * SHADOW)
         left, top = self._mouse.x() + OFFSET, self._mouse.y() + OFFSET
-        if left + body.width() > room.width():
-            left = self._mouse.x() - OFFSET - body.width()
-        if top + body.height() > room.height():
-            top = self._mouse.y() - OFFSET - body.height()
-        self.setGeometry(QRect(QPoint(left - SHADOW, top - SHADOW), size))
+        if left + size.width() > room.width():
+            left = self._mouse.x() - OFFSET - size.width()
+        if top + size.height() > room.height():
+            top = self._mouse.y() - OFFSET - size.height()
+        self.setGeometry(QRect(QPoint(left, top), size))
 
-    def paintEvent(self, event) -> None:  # noqa: N802 - Qt-namn
-        super().paintEvent(event)
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt-namn
+        """Liten och lågmäld: ingen skugga, och fältet man skriver i har bara ett streck under."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(OPACITY)
+        painter.setPen(QPen(QColor(fill("@LINE")), 1))
+        painter.setBrush(QColor(fill("@CARD")))
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 4, 4)
+        painter.setOpacity(1)
         for index, field in enumerate(self.fields):
             self._paint_row(painter, index, field)
 
     def _paint_row(self, painter: QPainter, index: int, field: Field) -> None:
-        left, middle = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, SHADOW + PAD // 2 + index * ROW + ROW / 2
-        name = QRectF(SHADOW + PAD, middle - ROW / 2, self._name_width(), ROW)
-        box = QRectF(name.right() + GAP + .5, middle - FIELD_HEIGHT / 2 + .5, FIELD_WIDTH - 1, FIELD_HEIGHT - 1)
+        left, top = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, PAD / 2 + index * ROW
+        name = QRectF(PAD, top, self._name_width(), ROW)
+        value = QRectF(name.right() + GAP, top, VALUE_WIDTH, ROW)
         locked, here = self.locked(field), index == self.current
-        muted, text = QColor(theme.colour("muted")), QColor(fill("@TEXT"))
+        typing = here and bool(self.typed)
+        muted, text, accent = QColor(theme.colour("muted")), QColor(fill("@TEXT")), QColor(fill("@FOCUS"))
         painter.setPen(muted)
         painter.drawText(name, left, field.name)
-        unit = QRectF(box.right() + GAP, name.top(), 60, ROW)
-        painter.drawText(unit, left, self._unit(field))
-        if here:
-            painter.setPen(QPen(QColor(fill("@FOCUS")), 1.3))
-            painter.setBrush(QColor(fill("@FIELD")))
-            painter.drawRoundedRect(box, 5, 5)
-        font = QFont(self.font())
-        font.setBold(locked and not (here and self.typed))
-        painter.setFont(font)
-        shown = self.typed if here and self.typed else self.text(field)
-        inner = box.adjusted(7, 0, -4, 0)
-        wide = QFontMetrics(font).horizontalAdvance(shown)
-        if here and not self.typed:  # markerat: det man skriver ersätter värdet
-            painter.fillRect(QRectF(inner.left() - 1, middle - 8.5, wide + 2, 17), QColor(fill("@ACCENT")))
-            text = QColor("#ffffff")
+        shown = self.typed if typing else self.text(field)
+        wide = QFontMetrics(self.font()).horizontalAdvance(shown)
         painter.setPen(text)
-        painter.drawText(inner, left, shown)
-        if here and self.typed:
-            painter.drawLine(QPointF(inner.left() + wide + 1.5, middle - 7.5), QPointF(inner.left() + wide + 1.5, middle + 7.5))
-        painter.setFont(self.font())
+        painter.drawText(value, left, shown)
+        painter.setPen(muted)
+        painter.drawText(value.adjusted(wide + (1 if field.angle else 4), 0, 0, 0), left, self._unit(field))
+        if here:
+            painter.setPen(QPen(accent, 1))
+            painter.drawLine(QPointF(value.left(), top + ROW - 1.5), QPointF(value.left() + max(wide, 18), top + ROW - 1.5))
+        if typing:
+            painter.setPen(QPen(text, 1))
+            painter.drawLine(QPointF(value.left() + wide + .5, top + 3), QPointF(value.left() + wide + .5, top + ROW - 4))
         if locked:
-            self._paint_lock(painter, QPointF(self.width() - SHADOW - PAD - LOCK, middle - 7))
+            self._paint_lock(painter, QPointF(self.width() - PAD - LOCK, top + ROW / 2 - 4.5), accent)
 
-    def _paint_lock(self, painter: QPainter, corner: QPointF) -> None:
-        colour = QColor(fill("@FOCUS"))
-        painter.setPen(QPen(colour, 1.6))
+    @staticmethod
+    def _paint_lock(painter: QPainter, corner: QPointF, colour: QColor) -> None:
+        painter.setPen(QPen(colour, 1.1))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawArc(QRectF(corner.x() + 2.5, corner.y() + 1, 6, 9), 0, 180 * 16)
+        painter.drawArc(QRectF(corner.x() + 1.5, corner.y() + .5, 4, 6), 0, 180 * 16)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(colour)
-        painter.drawRoundedRect(QRectF(corner.x(), corner.y() + 5.5, 11, 8), 1.5, 1.5)
+        painter.drawRoundedRect(QRectF(corner.x(), corner.y() + 3.5, 7, 5), 1, 1)
