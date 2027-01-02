@@ -17,7 +17,7 @@ from qgis.gui import QgsGui, QgsMapToolCapture, QgsRubberBand
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QCursor
-from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QMenu, QToolBar, QWidget)
+from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QMenu, QToolBar, QToolButton, QWidget)
 
 from ..controller import (EDIT_TABLES, HELPER_AREA, HELPER_LAYER, HELPER_POINT, PLAN_LAYER, Candidate,
                           PlanController)
@@ -37,9 +37,9 @@ from .assistant_panel import AssistantPanel
 from .pdf_list_window import PdfListWindow
 from .copy_tool import CopyTool
 from .checkout_actions import CheckoutActions
-from .bottom_toolbar import BottomToolBar
 from .delivery_dialog import DeliveryDialog
 from .check_shield import CheckShield
+from . import draw_panel
 from .dock import add_panel, raise_panel, remove_panel
 from .fill_tool import FillTool
 from .icons import icon
@@ -229,7 +229,7 @@ class PlanToolBar(QToolBar):
         self._tasks: list = []
         self._mark_file = False  # filen från Leverans och export räknas som en leverans
         # markera/avmarkera alla: egna verktyg (inte QGIS egna). Samma knappar läggs till både här och i det
-        # andra verktygsfältet (se bottom_toolbar-uppsättningen längre ned) – en QAction kan sitta i flera
+        # panelen Ritverktyg (se _fill_draw_panel) – en QAction kan sitta i flera
         # verktygsfält samtidigt, de visar bara samma ikryssade/aktiva läge oavsett vilken av dem man klickar på.
         self.act_select = QAction(icon("select.svg"), "Markera", self)
         self.act_select.setCheckable(True)
@@ -353,29 +353,9 @@ class PlanToolBar(QToolBar):
         # _after_select) i stället för "alla lager"-varianten.
         self.act_vertex = self.iface.actionVertexToolActiveLayer()
 
-        # en flytande verktygsrad ovanpå kartduken (inte ett dockat fönster) – se bottom_toolbar.py. Den är barn
-        # till kartduken, inte till verktygsfältet (den ska ju synas även om verktygsfältet döljs), så den städas
-        # inte bort automatiskt av `toolbar.deleteLater()`: koppla städningen till att verktygsfältet förstörs,
-        # så den sker överallt (pluginet, tester) utan att varje anropare behöver komma ihåg det – en kvarglömd
-        # rad med sitt event-filter kvar på kartduken orsakade krascher längre fram i testsviten (se
-        # qgis-plugin-test-pitfalls). Dold som standard: visas bara när en geometri är vald att rita, se refresh.
-        self.bottom_toolbar = BottomToolBar(iface.mapCanvas(), iface.iconSize())
-        # Regeln: uppe ligger det som hör till planen och bestämmelserna, här det som ändrar formen på något ritat.
-        # Markera finns på båda ställena, eftersom det väljer lagret som brytpunkter, dela m.fl. arbetar i.
-        self.bottom_toolbar.add_group(self.act_select, self.act_deselect)
-        self.bottom_toolbar.add_group(self.act_vertex, self.act_split, self.act_merge, self.act_add_ring, self.act_trim)
-        self.bottom_toolbar.add_group(self.act_trace, self.act_parallel, self.act_perpendicular)
-
-        canvas_for_cleanup, bottom_toolbar_for_cleanup = iface.mapCanvas(), self.bottom_toolbar
-
-        def _cleanup_bottom_toolbar():
-            canvas_for_cleanup.removeEventFilter(bottom_toolbar_for_cleanup)
-            # sip.delete (inte deleteLater): den här slotten körs redan som svar på att verktygsfältet förstörs,
-            # och en till fördröjd radering här skulle kräva ännu ett varv av händelseloopen för att verkligen ta
-            # bort den – vilket QGIS testmiljöns manuella processEvents()-anrop inte alltid ger.
-            sip.delete(bottom_toolbar_for_cleanup)
-
-        self.destroyed.connect(_cleanup_bottom_toolbar)
+        self.draw_panel = draw_panel.DrawPanel(iface.iconSize(), iface.mainWindow())
+        self._fill_draw_panel()
+        draw_panel.attach(iface, self.draw_panel)
 
         self.refresh()
 
@@ -396,6 +376,36 @@ class PlanToolBar(QToolBar):
         self.groups.add("Bestämmelser", self.act_assign, self.act_copy, ToolButton([self.act_label, self.act_hide_labels]))
         self.groups.add("Leverera", self.act_validate, self.act_deliver, self.act_planbeskrivning)
         self.groups.add("AI", self.act_ai)
+
+    def _fill_draw_panel(self) -> None:
+        """Ritverktygens grupper. Markera finns både här och uppe, eftersom det väljer lagret som de andra verktygen
+        arbetar i. Alla verktyg utom Markera och Avmarkera alla är QGIS egna."""
+        qgis, panel = self._main_window_action, self.draw_panel
+        panel.add_section("Markera", (self.act_select, self.act_deselect, qgis("mActionDeleteSelected")))
+        panel.add_section("Rita med", (qgis("mActionDigitizeWithSegment"), qgis("mActionDigitizeWithCurve"),
+                                       self._shape_action("rectangle-from-3-points-distance"),
+                                       self._shape_action("circle-by-a-center-point-and-another-point")),
+                          (self._shape_action("rectangle-from-extent"), self._shape_action("circle-from-2-points"),
+                           self._shape_action("ellipse-center-2-points"),
+                           self._shape_action("regular-polygon-from-center-point"),
+                           self._shape_action("circular-string-by-radius"), qgis("mActionStreamDigitize")))
+        panel.add_section("Ändra", (self.act_vertex, qgis("mActionMoveFeature"), self.act_split, self.act_merge),
+                          (qgis("mActionMoveFeatureCopy"), qgis("mActionRotateFeature"), qgis("mActionScaleFeature"),
+                           qgis("mActionReshapeFeatures"), self.act_trim, qgis("mActionOffsetCurve"),
+                           qgis("mActionChamferFillet"), self.act_add_ring, qgis("mActionDeleteRing")))
+        panel.add_section("Rithjälp", (self.act_trace, self.act_parallel, self.act_perpendicular))
+        panel.add_section("Mät", (qgis("mActionMeasure"), qgis("mActionMeasureArea"), qgis("mActionMeasureAngle")))
+
+    def _shape_action(self, identity: str) -> Optional[QAction]:
+        """En av formerna i QGIS verktygsfält Digitalisering Former. Knapparna där saknar namn men bär formens id."""
+        window = self.iface.mainWindow()
+        shapes = window.findChild(QToolBar, "mShapeDigitizeToolBar") if window is not None else None
+        for button in shapes.findChildren(QToolButton) if shapes is not None else ():
+            for action in (*button.actions(), *(button.menu().actions() if button.menu() is not None else ())):
+                if action.data() == identity:
+                    button.addAction(action)  # QGIS lyssnar på sin knapp, inte på formen: annars byter ett klick här inte form
+                    return action
+        return None
 
     # -- ångra -------------------------------------------------------------------------
     def _plan_key(self) -> Optional[str]:
@@ -523,7 +533,7 @@ class PlanToolBar(QToolBar):
         self.act_import.setToolTip(IMPORT_TIP if import_ok else _unless_plan(has_plan, NEEDS_EDITING))
         self._refresh_assign_actions(has_plan, editing, has_use=bool(light and editing and light.has_use))
         self._show_status(self._cached_status_text(where) if has_plan else "")
-        self._update_bottom_toolbar_visibility()
+        self.draw_panel.follow_plan(has_plan)
         if self._plan_key() != self._shown_plan:
             self._shown_plan = self._plan_key()
             self._drop_pdf_window()  # listan hör till planen
@@ -534,7 +544,7 @@ class PlanToolBar(QToolBar):
         verktygsfältet byggdes. Qt gör ingenting om storleken redan stämmer."""
         size = self.iface.iconSize()
         self.setIconSize(size)
-        self.bottom_toolbar.setIconSize(size)
+        self.draw_panel.set_icon_size(size)
 
     def _refresh_checkout_button(self, where: str, has_plan: bool) -> None:
         """Knappen syns alltid men är grå när planen ligger i en lokal fil (eller ingen plan är öppen): då finns inget
@@ -622,12 +632,6 @@ class PlanToolBar(QToolBar):
         if not usable and action.isChecked():
             action.setChecked(False)
             self._unset_assign_tool()
-
-    def _update_bottom_toolbar_visibility(self, *_):
-        """Den flytande verktygsraden ska synas hela tiden under en redigeringssession – annars är den bara i
-        vägen. Anropas i slutet av ``refresh`` (som i sin tur körs varje gång redigeringen startas/avslutas, se
-        ``controller.start_editing``/``stop_editing``)."""
-        self.bottom_toolbar.setVisible(self.controller.editing)
 
     def _show_status(self, text: str):
         if text != self.status_text:
@@ -848,7 +852,7 @@ class PlanToolBar(QToolBar):
 
     def _cad_action(self, name: str):
         """Hämtar en av QGIS egna, redan färdiga knappar i CAD-panelen (t.ex. ``mParallelAction``), så att våra
-        egna knappar (se ``bottom_toolbar.py``) pekar på exakt samma ``QAction`` i stället för att bygga om dess
+        egna knappar (se ``_fill_draw_panel``) pekar på exakt samma ``QAction`` i stället för att bygga om dess
         beteende: samma ikon, samma verktygstips, samma ikryssade läge – oavsett var man klickar den."""
         dock = self.iface.cadDockWidget()
         return dock.findChild(QAction, name) if dock is not None else None
@@ -1014,7 +1018,6 @@ class PlanToolBar(QToolBar):
 
     def theme_changed(self, *_) -> None:
         """QGIS har bytt tema: färgerna följer med utan omstart."""
-        self.bottom_toolbar.follow_theme()
         if self.assistant is not None:
             self.assistant.follow_theme()
         if self.check_panel is not None:

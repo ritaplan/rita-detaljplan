@@ -14,14 +14,15 @@ from plan_case import HAVE_QGIS, INSIDE, LEFT, LINE_INSIDE, PLAN, RIGHT, PlanCas
 
 if HAVE_QGIS:
     import rita_detaljplan
-    from qgis.core import QgsPointXY
+    from qgis.core import QgsPointXY, QgsSettings
     from qgis.gui import QgsAdvancedDigitizingDockWidget, QgsMapCanvas, QgsMapToolCapture
     from qgis.PyQt.QtCore import QSize, Qt
-    from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMessageBox, QToolButton
+    from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMenu, QMessageBox, QToolBar, QToolButton
     from rita_detaljplan.core.recent_plans import RecentPlans
     from rita_detaljplan.controller import PlanController
     from rita_detaljplan.core import assignments
     from rita_detaljplan.core.catalog_store import CatalogError, CatalogService
+    from rita_detaljplan.gui import draw_panel
     from rita_detaljplan.gui.assign_panel import AssignPanel, entry_text
     from rita_detaljplan.gui.assign_tool import AssignTool
     from rita_detaljplan.gui.plan_toolbar import DRAW_BUTTONS, PlanToolBar
@@ -42,7 +43,7 @@ class GuiCase(PlanCase):
         self.iface = mock.MagicMock()
         self.iface.mainWindow.return_value = None
         self.iface.mapCanvas.return_value = self.canvas
-        # setIconSize (PlanToolBar och BottomToolBar) kräver en riktig QSize, av samma skäl som QAction nedan.
+        # setIconSize (PlanToolBar och DrawPanel) kräver en riktig QSize, av samma skäl som QAction nedan.
         self.iface.iconSize.return_value = QSize(28, 28)
         # Parallell/Vinkelrätt (se PlanToolBar._cad_action) hämtas via dock.findChild(QAction, namn): två skilda,
         # riktiga knappnamn ska ge två skilda låtsasobjekt (annars blir de av misstag samma objekt i testerna,
@@ -101,7 +102,6 @@ class ToolBarTests(GuiCase):
         for layer in self.layers.values():
             layer.rollBack()
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
-        # bottom_toolbar städas automatiskt när verktygsfältet gör det: se PlanToolBar.__init__.
         self.addCleanup(self.toolbar.deleteLater)
 
     def tip(self, table):
@@ -126,7 +126,8 @@ class ToolBarTests(GuiCase):
         self.iface.iconSize.return_value = QSize(40, 40)
         self.toolbar.refresh()
         self.assertEqual(self.toolbar.iconSize(), QSize(40, 40))
-        self.assertEqual(self.toolbar.bottom_toolbar.iconSize(), QSize(40, 40))
+        button = self.toolbar.draw_panel.button_for(self.toolbar.act_vertex)
+        self.assertEqual(button.iconSize(), QSize(56, 56))  # de vanligaste verktygen är 1,4 gånger så stora
 
     def test_the_icon_files_exist_and_are_valid_svg(self):
         import xml.etree.ElementTree as ET
@@ -683,24 +684,6 @@ class ToolBarTests(GuiCase):
         self.iface.actionAddFeature().trigger.assert_called_once()
         self.assertTrue(self.toolbar.draw_actions["detaljplan"].isChecked())
 
-    def test_the_bottom_toolbar_shows_for_the_whole_editing_session(self):
-        # isVisibleTo (inte isVisible): kartduken visas aldrig i testerna, så isVisible vore alltid False oavsett.
-        # Ingen koppling till en specifik ritknapp eller markering längre – bara redigeringssessionen (se
-        # PlanToolBar._update_bottom_toolbar_visibility): den syns hela tiden man redigerar, annars inte alls.
-        bar = self.toolbar.bottom_toolbar
-        self.assertFalse(bar.isVisibleTo(self.canvas), "ingen redigeringssession än")
-        self.toolbar.start()
-        pump()
-        self.assertTrue(bar.isVisibleTo(self.canvas))
-        self.toolbar.draw_actions["detaljplan"].trigger()  # syns oavsett om något ritverktyg är ikryssat
-        self.assertTrue(bar.isVisibleTo(self.canvas))
-        self.toolbar.draw_actions["detaljplan"].trigger()  # klicka igen: avmarkerar
-        self.assertTrue(bar.isVisibleTo(self.canvas))
-        with mock.patch.object(self.toolbar, "_ask_save", return_value=QMessageBox.StandardButton.Discard):
-            self.toolbar.stop()
-        pump()  # controller.changed (och därmed refresh) är uppskjutet en varv, se PlanController._changed
-        self.assertFalse(bar.isVisibleTo(self.canvas), "döljs igen när redigeringen avslutas")
-
     def test_only_one_draw_button_is_checked_at_a_time(self):
         self.toolbar.start()
         self.draw("detaljplan", PLAN)
@@ -932,146 +915,113 @@ class ShortcutTests(GuiCase):
         self.assertEqual([a for a in self.manager.listActions() if a.text().startswith("Rita Detaljplan: ")], [])
 
 
-class BottomToolBarTests(GuiCase):
-    """Den flytande verktygsraden längst ned i kartvyn: t.ex. Markera, Brytpunkter, Parallell.
+class DrawPanelTests(GuiCase):
+    """Panelen Ritverktyg: QGIS egna verktyg i grupper som går att fälla ihop, med ett huvudfönster att hämta dem ur."""
 
-    Ett riktigt ``QToolBar`` (se ``bottom_toolbar.py``), men barn till kartduken i stället för QGIS eget
-    huvudfönster/dockningssystem: en flytande, listlös och halvgenomskinlig panel, dold tills en geometri väljs
-    att rita (se :class:`ToolBarTests` för den logiken). ``QToolButton.setDefaultAction`` sköter aktivering/
-    avstängning/ikryssat läge automatiskt när en knapp läggs till med ``add_action``."""
+    FOUND = ("mActionDeleteSelected", "mActionDigitizeWithSegment", "mActionMoveFeature", "mActionRotateFeature",
+             "mActionMergeFeatures", "mActionTrimExtendFeature", "EnableTracingAction", "mActionMeasure")
 
     def setUp(self):
         super().setUp()
         for layer in self.layers.values():
             layer.rollBack()
+        QgsSettings().remove(draw_panel.KEY.rstrip("/"))
+        self.addCleanup(lambda: QgsSettings().remove(draw_panel.KEY.rstrip("/")))
+        self.window = QMainWindow()
+        self.addCleanup(self.window.deleteLater)
+        self.qgis = {}
+        for name in self.FOUND:
+            self.qgis[name] = QAction(name, self.window)
+            self.qgis[name].setObjectName(name)
+        shapes = QToolBar(self.window)
+        shapes.setObjectName("mShapeDigitizeToolBar")
+        self.shape_button = QToolButton(shapes)
+        self.shape_button.setMenu(QMenu(self.shape_button))
+        self.circle = self.shape_button.menu().addAction("Cirkel")
+        self.circle.setData("circle-by-a-center-point-and-another-point")
+        self.iface.mainWindow.return_value = self.window
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
-        # bottom_toolbar städas automatiskt när verktygsfältet gör det: se PlanToolBar.__init__.
         self.addCleanup(self.toolbar.deleteLater)
-        self.bar = self.toolbar.bottom_toolbar
+        self.panel = self.toolbar.draw_panel
 
-    def buttons(self):
-        # utesluter Qt:s egna interna knappar (t.ex. "qt_toolbar_ext_button", pilen som visas om raden blir för
-        # smal för allt innehåll) – de saknar en egen QAction och är inte något vi lagt till.
-        return [b for b in self.bar.findChildren(QToolButton) if b.defaultAction() is not None]
+    def section(self, title):
+        return next(s for s in self.panel.sections if s.title == title)
 
-    def button_for(self, action):
-        return next(b for b in self.buttons() if b.defaultAction() is action)
+    def test_the_tools_are_grouped_by_what_they_do_and_missing_ones_are_left_out(self):
+        t, q = self.toolbar, self.qgis
+        self.assertEqual([(s.title, s.actions_shown) for s in self.panel.sections], [
+            ("Markera", [t.act_select, t.act_deselect, q["mActionDeleteSelected"]]),
+            ("Rita med", [q["mActionDigitizeWithSegment"], self.circle]),
+            ("Ändra", [t.act_vertex, q["mActionMoveFeature"], t.act_split, q["mActionMergeFeatures"],
+                       q["mActionRotateFeature"], q["mActionTrimExtendFeature"], t.act_add_ring]),
+            ("Rithjälp", [q["EnableTracingAction"], t.act_parallel, t.act_perpendicular]),
+            ("Mät", [q["mActionMeasure"]])])
 
-    def test_perpendicular_and_parallel_are_added_as_buttons(self):
-        actions = {b.defaultAction() for b in self.buttons()}
-        self.assertIn(self.toolbar.act_perpendicular, actions)
-        self.assertIn(self.toolbar.act_parallel, actions)
+    def test_choosing_a_shape_here_tells_the_qgis_button_that_sets_the_shape(self):
+        chosen = []
+        self.shape_button.triggered.connect(chosen.append)
+        self.panel.button_for(self.circle).click()
+        self.assertEqual(chosen, [self.circle])
 
-    def groups(self):
-        groups = [[]]
-        for action in self.bar.actions():
-            if action.isSeparator():
-                groups.append([])
-            else:
-                groups[-1].append(action)
-        return groups
-
-    def test_the_buttons_are_grouped_by_what_they_do(self):
-        # slå ihop, trimma och spårning saknas här: GuiCase har inget huvudfönster att hämta dem ur.
-        t = self.toolbar
-        self.assertEqual(self.groups(), [[t.act_select, t.act_deselect], [t.act_vertex, t.act_split, t.act_add_ring],
-                                         [t.act_parallel, t.act_perpendicular]])
-
-    def test_a_group_without_tools_gives_no_separator(self):
-        before = self.bar.actions()
-        self.bar.add_group(None, None)
-        self.assertEqual(self.bar.actions(), before)
+    def test_a_group_without_tools_is_not_shown(self):
+        before = len(self.panel.sections)
+        self.panel.add_section("Tom", (None, None))
+        self.assertEqual(len(self.panel.sections), before)
 
     def test_text_and_fill_are_only_in_the_upper_toolbar(self):
         t = self.toolbar
         for action in (t.act_label, t.act_hide_labels, t.act_fill_use, t.act_fill_property):
             self.assertIn(action, t.groups.tools)
-            self.assertNotIn(action, self.bar.actions())
+            self.assertNotIn(action, self.panel.tools)
 
-    def test_select_and_deselect_are_in_both_toolbars(self):
+    def test_select_and_deselect_are_in_both_places(self):
         for action in (self.toolbar.act_select, self.toolbar.act_deselect):
-            self.assertIn(action, self.bar.actions())
+            self.assertIn(action, self.panel.tools)
             self.assertIn(action, self.toolbar.groups.tools)
 
-    def test_vertex_tool_is_added_as_a_button(self):
-        # QGIS eget verktyg för brytpunkter, riktat mot det aktiva lagret – inte ombyggt.
-        actions = {b.defaultAction() for b in self.buttons()}
-        self.assertIn(self.toolbar.act_vertex, actions)
-        self.assertIs(self.toolbar.act_vertex, self.iface.actionVertexToolActiveLayer())
-
-    def test_a_missing_main_window_action_is_left_out_without_crashing(self):
-        # GuiCase mockar mainWindow() som None: act_trace/act_trim/act_merge blir då None (se
-        # _main_window_action), och raden ska bara utelämna knapparna i stället för att krascha eller lägga till
-        # tomma knappar.
-        self.assertIsNone(self.toolbar.act_trace)
-        self.assertIsNone(self.toolbar.act_trim)
-        self.assertIsNone(self.toolbar.act_merge)
-        actions = {b.defaultAction() for b in self.buttons()}
-        self.assertNotIn(None, actions)
-
-    def test_buttons_show_only_the_icon_not_the_text(self):
-        # riktiga ikoner (t.ex. QGIS egna cadtools/parallel.svg) provas mot en riktig CAD-panel i
-        # CadDockActionNamesTests – här (mockad iface) testas bara att raden begär ikon-only-läge, inte text.
-        for button in self.buttons():
-            self.assertEqual(button.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonIconOnly)
-
-    def test_a_button_reflects_its_actions_enabled_state(self):
-        # generisk Qt-mekanik (setDefaultAction): provas med ett eget, riktigt QAction – inte via Parallell/
-        # Vinkelrätt, som numera är QGIS egna, delade knappar och inte styrs av vår redigeringssession.
-        action = QAction("Test", self.toolbar)
-        self.bar.add_action(action)
-        button = self.button_for(action)
-        self.assertTrue(button.isEnabled())
-        action.setEnabled(False)
+    def test_a_button_is_the_action_itself_and_shows_only_the_icon(self):
+        button = self.panel.button_for(self.toolbar.act_split)
+        self.assertEqual(button.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.toolbar.act_split.setEnabled(False)
         self.assertFalse(button.isEnabled())
 
-    def test_the_bar_has_a_translucent_floating_style(self):
-        self.assertNotEqual(self.bar.styleSheet(), "")
-        self.assertTrue(self.bar.testAttribute(Qt.WidgetAttribute.WA_StyledBackground))
-        self.assertEqual(self.bar.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonIconOnly)
+    def test_the_buttons_wrap_to_the_width_of_the_panel(self):
+        grid = self.section("Ändra").large
+        grid.resize(2 * grid._cell + 5, 200)
+        grid._arrange()
+        self.assertEqual(grid._grid.itemAtPosition(0, 1).widget(), grid.buttons[1])
+        self.assertEqual(grid._grid.itemAtPosition(1, 0).widget(), grid.buttons[2])
 
-    def test_split_features_is_added_as_a_button(self):
-        # QGIS eget verktyg, inte ombyggt – precis som Flytta/Kopiera.
-        actions = {b.defaultAction() for b in self.buttons()}
-        self.assertIn(self.toolbar.act_split, actions)
-        self.assertIs(self.toolbar.act_split, self.iface.actionSplitFeatures())
+    def test_a_folded_group_is_remembered(self):
+        section = self.section("Mät")
+        self.assertTrue(section.large.isVisibleTo(section))
+        section.header.click()
+        self.assertFalse(section.large.isVisibleTo(section))
+        again = draw_panel.Section("Mät", [self.qgis["mActionMeasure"]], [], QSize(24, 24))
+        self.assertFalse(again.header.isChecked())
 
-    def test_add_ring_is_added_as_a_button(self):
-        # QGIS eget verktyg för att lägga till hål i en yta, inte ombyggt.
-        actions = {b.defaultAction() for b in self.buttons()}
-        self.assertIn(self.toolbar.act_add_ring, actions)
-        self.assertIs(self.toolbar.act_add_ring, self.iface.actionAddRing())
+    def test_the_panel_is_docked_to_the_left_and_follows_the_plan(self):
+        self.assertEqual(self.window.dockWidgetArea(self.panel), Qt.DockWidgetArea.LeftDockWidgetArea)
+        self.assertFalse(self.panel.isHidden(), "en plan är öppen")
+        self.panel.follow_plan(False)
+        self.assertTrue(self.panel.isHidden())
+        self.panel.follow_plan(True)
+        self.assertFalse(self.panel.isHidden())
 
-    def test_hidden_until_an_editing_session_starts(self):
-        self.assertFalse(self.bar.isVisible())
-
-    # -- flytande, centrerad längst ned, storleksanpassad efter innehållet --------------------------------------
-    def test_the_bar_floats_centered_at_the_bottom_sized_to_its_content(self):
-        self.bar.reposition()
-        self.assertIs(self.bar.parent(), self.canvas)
-        self.assertEqual(self.bar.y(), self.canvas.height() - self.bar.height() - 14)
-        # samma klämning som reposition() själv gör (max(..., 0)): raden kan bli bredare än den (i det här testet
-        # ganska smala) kartduken – ikonlösa mockade knappar (t.ex. Brytpunkter) faller tillbaka till att visa
-        # texten i stället, vilket gör dem betydligt bredare än i QGIS på riktigt.
-        self.assertEqual(self.bar.x(), max((self.canvas.width() - self.bar.width()) // 2, 0))  # centrerad
-
-    def test_the_bar_recenters_itself_when_the_canvas_is_resized(self):
-        from qgis.core import QgsApplication
-        from qgis.PyQt.QtGui import QResizeEvent
-        old_size = self.canvas.size()
-        self.canvas.resize(1600, 500)  # bredare än raden, så att den verkligen centreras och inte kläms mot vänsterkanten
-        QgsApplication.processEvents()
-        # skickar (om nödvändigt) resize-händelsen direkt: en kartduk som aldrig visats (som i testerna) levererar
-        # den inte alltid synkront själv.
-        self.bar.eventFilter(self.canvas, QResizeEvent(self.canvas.size(), old_size))
-        self.assertEqual(self.bar.y(), self.canvas.height() - self.bar.height() - 14)
-        self.assertEqual(self.bar.x(), (self.canvas.width() - self.bar.width()) // 2)
+    def test_a_panel_the_user_closed_stays_closed_until_opened_again(self):
+        self.window.show()  # Qt stänger bara en panel som syns
+        self.panel.close()
+        self.toolbar.refresh()
+        self.assertTrue(self.panel.isHidden())
+        self.panel.toggleViewAction().trigger()
+        self.toolbar.refresh()
+        self.assertFalse(self.panel.isHidden())
 
 
 class CadAndMainWindowActionTests(GuiCase):
     """P/E och Spåra/Trimma/Slå ihop: QAction-objekten som pekar in i QGIS egna CAD-panel och huvudfönster,
-    testade direkt (``.trigger()``/``_main_window_action``). Parallell/Vinkelrätt har egna knappar i det andra
-    verktygsfältet (längst ned) – se :class:`BottomToolBarTests` – men testas här via samma ``QAction`` för att
+    testade direkt (``.trigger()``/``_main_window_action``). Parallell/Vinkelrätt har egna knappar i
+    panelen Ritverktyg – se :class:`DrawPanelTests` – men testas här via samma ``QAction`` för att
     slippa upprepa uppspelningen av CAD-panelens mock."""
 
     def setUp(self):
@@ -1079,7 +1029,6 @@ class CadAndMainWindowActionTests(GuiCase):
         for layer in self.layers.values():
             layer.rollBack()
         self.toolbar = PlanToolBar(self.iface, self.controller, lambda: self.catalog)
-        # bottom_toolbar städas automatiskt när verktygsfältet gör det: se PlanToolBar.__init__.
         self.addCleanup(self.toolbar.deleteLater)
 
     def test_parallel_and_perpendicular_are_qgis_own_cad_dock_actions(self):
@@ -1732,22 +1681,18 @@ class PluginTests(GuiCase):
     def test_menu_and_toolbar_are_created_and_there_is_no_palette_dock(self):
         texts = [a.text() for a in self.plugin.actions]
         for expected in ("Ny detaljplan…", "Öppna detaljplan (GeoPackage)…", "Byt aktiv plan…", "Stäng aktiv plan",
-                         "Rita Detaljplan", "Rita Detaljplan – fler verktyg", "Uppdatera planbestämmelsekatalogen…"):
+                         "Rita Detaljplan", "Ritverktyg", "Uppdatera planbestämmelsekatalogen…"):
             self.assertIn(expected, texts)
         self.assertFalse(any("palett" in t.lower() for t in texts))
-        self.iface.addToolBar.assert_called_once()  # bara det översta: bottom_toolbar är barn till kartduken,
-        # inget QGIS-dockat verktygsfält (se PlanToolBar.__init__ och bottom_toolbar.py).
+        self.iface.addToolBar.assert_called_once()
         self.assertIs(self.iface.addToolBar.call_args.args[0], self.plugin.toolbar)
-        self.iface.addDockWidget.assert_not_called()  # inga av verktygsfälten dockas som paneler
         self.assertFalse(hasattr(self.plugin, "dock"))
         self.assertFalse(hasattr(self.plugin, "command_dock"))
         self.assertIs(self.plugin.toolbar.controller, self.plugin.controller)
 
-    def test_the_bottom_toolbar_toggle_is_its_own_toggle_view_action(self):
-        # inte en egen ombyggnad: exakt den ``QAction`` QGIS redan ger varje verktygsfält för att visa/dölja det
-        # (samma sak som `tools = self.toolbar.toggleViewAction()` för verktygsfältet högst upp, någon rad ovan).
-        toggle = next(a for a in self.plugin.actions if a.text() == "Rita Detaljplan – fler verktyg")
-        self.assertIs(toggle, self.plugin.toolbar.bottom_toolbar.toggleViewAction())
+    def test_the_menu_shows_and_hides_the_drawing_panel(self):
+        toggle = next(a for a in self.plugin.actions if a.text() == "Ritverktyg")
+        self.assertIs(toggle, self.plugin.toolbar.draw_panel.toggleViewAction())
 
     def test_the_menu_opens_the_ngp_settings_dialog(self):
         self.assertIn("Inställning anslutning NGP…", [a.text() for a in self.plugin.actions])
