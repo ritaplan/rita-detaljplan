@@ -2,13 +2,15 @@
 
 Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versionsnumren [Semantic Versioning](https://semver.org/lang/sv/).
 
-## [Ej utgivet]
+## [0.3.5] – planområdesgräns och DXF i Leverans och export
 
 ### Nytt
 
 - **Planområdesgränsen till Lantmäteriet**
   - Dialogen *Leverans och export* har fått valet **Spara planområdesgränsen**. Det sparar bara gränsen, som Shape eller DXF, med namnet
     DETALJPLANEGRÄNS som Lantmäteriet vill ha när planen har fått laga kraft.
+  - En Shape innehåller planområdet som en yta, med planens namn och beteckning. En DXF innehåller gränsen som slutna linjer.
+  - Meddelandet efteråt säger vilket koordinatsystem planen har och, för Shape, vilka filer som ska skickas med.
   - Filerna är inte provade hos Lantmäteriet.
 - **Plankartan som DXF i samma dialog**
   - Exporten till DXF finns nu också i *Leverans och export*. Den är kvar i menyn.
