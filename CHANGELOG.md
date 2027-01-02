@@ -4,6 +4,14 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ## [Ej utgivet]
 
+### Nytt
+
+- **Skriv måtten direkt när du ritar**
+  - En ruta vid muspekaren visar längd och vinkel. Skriv siffrorna, gå till nästa fält med Tab och sätt punkten med Enter.
+  - Cirkeln har radie och rektangeln längd, vinkel och bredd. Rutan fungerar också med Flytta, Kopiera och Brytpunkter.
+  - Måtten och låsen är QGIS egna, så panelen Avancerad digitalisering visar samma värden. Slår du på QGIS egen ruta visas den
+    i stället, och inställningen läggs tillbaka när du slutar redigera.
+
 ### Ändrat
 
 - **Panelen Avancerad digitalisering syns inte längre när du redigerar**
@@ -12,7 +20,6 @@ Formatet följer [Keep a Changelog](https://keepachangelog.com/sv/1.1.0/), versi
 
 ### Rättat
 
-- **Rutan med längd och vinkel vid muspekaren visas när du ritar**, oavsett vilket språk QGIS har. Den slogs aldrig på tidigare.
 - **Avancerad digitalisering slås inte längre på när du ritar i andra lager** utan att redigera en plan.
 
 ## [0.3.7] – ritverktyg med kortkommandon i kartans nederkant

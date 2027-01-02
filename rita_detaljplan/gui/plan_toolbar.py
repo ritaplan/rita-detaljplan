@@ -46,6 +46,7 @@ from .fill_tool import FillTool
 from .icons import icon
 from .ngp_dialog import ARCHIVE, BOUNDARY, DXF, FILE, NgpDialog, NgpRequest
 from .label_tool import LabelTool
+from .measure_box import MOVE
 from .notices import push
 from .plan_check_panel import PlanCheckPanel
 from .richtext import plain
@@ -343,7 +344,7 @@ class PlanToolBar(QToolBar):
         self.act_parallel = self._cad_action("mParallelAction")
         self.act_perpendicular = self._cad_action("mPerpendicularAction")
 
-        self.cad = CadPanel(iface, self)  # längd och vinkel vid muspekaren, utan att panelen syns
+        self.cad = CadPanel(iface, self, self._current_shape)  # mått vid muspekaren, utan att panelen syns
 
         # spårning: exakt samma QAction som knappen i QGIS eget snappningsverktygsfält (en del av huvudfönstret,
         # inte CAD-panelen) – hittad genom att fråga användaren köra `iface.mainWindow().findChildren(QAction)`
@@ -437,14 +438,31 @@ class PlanToolBar(QToolBar):
 
     def _shape_action(self, identity: str) -> Optional[QAction]:
         """En av formerna i QGIS verktygsfält Digitalisering Former. Knapparna där saknar namn men bär formens id."""
-        window = self.iface.mainWindow()
-        shapes = window.findChild(QToolBar, "mShapeDigitizeToolBar") if window is not None else None
-        for button in shapes.findChildren(QToolButton) if shapes is not None else ():
-            for action in (*button.actions(), *(button.menu().actions() if button.menu() is not None else ())):
+        for button in self._shape_buttons():
+            for action in self._shapes_in(button):
                 if action.data() == identity:
                     button.addAction(action)  # QGIS lyssnar på sin knapp, inte på formen: annars byter ett klick här inte form
                     return action
         return None
+
+    def _current_shape(self) -> Optional[str]:
+        """Formen man ritar med (cirkel, rektangel m.m.), som QGIS id. ``None`` för vanliga linjer och tom om formen är okänd."""
+        tool = self.iface.mapCanvas().mapTool()
+        if not isinstance(tool, QgsMapToolCapture):
+            return MOVE  # Flytta, Kopiera och Brytpunkter
+        if tool.currentCaptureTechnique() != Qgis.CaptureTechnique.Shape:
+            return None
+        return next((action.data() for button in self._shape_buttons() for action in self._shapes_in(button)
+                     if action.isChecked() and action.data()), "")
+
+    def _shape_buttons(self) -> list:
+        window = self.iface.mainWindow()
+        shapes = window.findChild(QToolBar, "mShapeDigitizeToolBar") if window is not None else None
+        return shapes.findChildren(QToolButton) if shapes is not None else []
+
+    @staticmethod
+    def _shapes_in(button: QToolButton) -> list:
+        return [*button.actions(), *(button.menu().actions() if button.menu() is not None else ())]
 
     # -- ångra -------------------------------------------------------------------------
     def _plan_key(self) -> Optional[str]:

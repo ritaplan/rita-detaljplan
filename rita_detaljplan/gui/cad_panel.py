@@ -1,5 +1,5 @@
-"""QGIS Avancerad digitalisering medan planen redigeras: påslagen, med rutan för längd och vinkel vid muspekaren, men utan
-att panelen syns.
+"""QGIS Avancerad digitalisering medan planen redigeras: påslagen, med vår egen ruta för mått vid muspekaren (se
+measure_box.py), men utan att panelen syns.
 
 QGIS kopplar funktionen till sin panel: varje gång ett ritverktyg väljs visas panelen igen om den är dold, och i vissa
 versioner stängs funktionen av när panelen döljs. Panelen döljs därför inte, utan ritas inte ut: den görs till ett eget fönster
@@ -11,24 +11,37 @@ Den som vill se panelen tar fram den i QGIS meny Visa → Paneler.
 from __future__ import annotations
 
 from qgis.core import QgsProject
-from qgis.gui import QgsAdvancedDigitizingFloater
 from qgis.PyQt.QtCore import QCoreApplication, QObject, Qt, QTimer
+from qgis.PyQt import sip
 from qgis.PyQt.QtWidgets import QAction
 
+from .measure_box import MeasureBox
+
 QGIS_CONTEXT = "QgsAdvancedDigitizingDockWidget"  # där QGIS översätter panelens texter
-SHOW_FLOATER, SHOW_XY = "Show Floater", "Show XY Coordinates"  # knapparna saknar objektnamn i QGIS
+SHOW_FLOATER = "Show Floater"  # QGIS egen ruta vid muspekaren. Knappen saknar objektnamn i QGIS
 
 
 class CadPanel(QObject):
-    def __init__(self, iface, parent=None):
+    def __init__(self, iface, parent=None, shape=lambda: None):
         super().__init__(parent)
         self._dock = iface.cadDockWidget()
+        self._floater_was_on = False
         self._active = False  # planen redigeras
         self._concealed = False
         self._was_floating = False
         self._declined = False  # användaren har stängt av Avancerad digitalisering under redigeringen
         if self._dock is None:
             return
+        self.box = box = MeasureBox(iface.mapCanvas(), self._dock, shape)
+        canvas = iface.mapCanvas()
+
+        def remove_box():
+            if not sip.isdeleted(box):
+                if not sip.isdeleted(canvas):
+                    box.remove()
+                sip.delete(box)  # inte deleteLater, se PlanToolBar och raden med ritverktyg
+
+        self.destroyed.connect(remove_box)
         self._dock.toggleViewAction().triggered.connect(self._panel_asked_for)
         action = self._enable_action()
         if action is not None:
@@ -41,8 +54,10 @@ class CadPanel(QObject):
             return
         if not self._active:
             self._active, self._declined = True, False
-            self._show_floater()
+            self._floater_was_on = self._dock.floater().active()
+            self._set_floater(False)
             self._conceal()
+            self.box.set_active(True)
         # Nästa varv i händelseloopen: direkt när ett ritverktyg väljs har QGIS inte hunnit bli klar med det.
         QTimer.singleShot(0, self._enable)
 
@@ -52,6 +67,9 @@ class CadPanel(QObject):
         if not self._active:
             return
         self._active = False
+        self.box.set_active(False)
+        if self._floater_was_on:
+            self._set_floater(True)
         if self._concealed:
             self._put_back()
             self._end_session()
@@ -108,15 +126,11 @@ class CadPanel(QObject):
             self._dock.show()
             QTimer.singleShot(0, self._enable)
 
-    def _show_floater(self) -> None:
-        """Rutan vid muspekaren på, och X och Y i den av: bara längd och vinkel behövs när man ritar en plan."""
-        floater = self._dock.floater()
-        item = QgsAdvancedDigitizingFloater.FloaterItem
-        self._check(SHOW_FLOATER, True)
-        floater.setActive(True)
-        self._check(SHOW_XY, False)
-        floater.setItemVisibility(item.XCoordinate, False)
-        floater.setItemVisibility(item.YCoordinate, False)
+    def _set_floater(self, on: bool) -> None:
+        """QGIS egen ruta vid muspekaren. Den är av medan vår visas och läggs sedan tillbaka som användaren hade den. Slår man på
+        den under redigeringen visas den i stället för vår."""
+        self._check(SHOW_FLOATER, on)
+        self._dock.floater().setActive(on)
 
     def _check(self, text: str, on: bool) -> None:
         """Kryssar i eller ur ett val i panelens meny, så att den visar det som gäller. Själva läget sätts också direkt på rutan,

@@ -15,12 +15,12 @@ from plan_case import HAVE_QGIS, INSIDE, LEFT, LINE_INSIDE, PLAN, RIGHT, PlanCas
 if HAVE_QGIS:
     import rita_detaljplan
     from qgis.core import QgsPointXY, QgsSettings
-    from qgis.gui import (QgsAdvancedDigitizingDockWidget, QgsAdvancedDigitizingFloater, QgsMapCanvas, QgsMapToolCapture,
-                          QgsMapToolDigitizeFeature, QgsMapToolPan)
+    from qgis.gui import (QgsAdvancedDigitizingDockWidget, QgsMapCanvas, QgsMapToolCapture, QgsMapToolDigitizeFeature,
+                          QgsMapToolPan)
     from qgis.PyQt import sip
-    from qgis.PyQt.QtCore import QCoreApplication, QEvent, QSize, Qt
-    from qgis.PyQt.QtGui import QKeyEvent, QKeySequence
-    from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMenu, QMessageBox, QToolBar, QToolButton
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QSize, Qt
+    from qgis.PyQt.QtGui import QKeyEvent, QKeySequence, QMouseEvent
+    from qgis.PyQt.QtWidgets import QAction, QApplication, QMainWindow, QMenu, QMessageBox, QToolBar, QToolButton
     from rita_detaljplan.core.recent_plans import RecentPlans
     from rita_detaljplan.controller import PlanController
     from rita_detaljplan.core import assignments
@@ -31,6 +31,7 @@ if HAVE_QGIS:
     from rita_detaljplan.gui.plan_toolbar import DRAW_BUTTONS, EDIT_SHORTCUTS, PlanToolBar
     from rita_detaljplan.gui.cad_panel import CadPanel
     from rita_detaljplan.gui.icons import ICONS, icon
+    from rita_detaljplan.gui.edit_bar import SHADOW
     from rita_detaljplan.gui.tool_shortcuts import GIVEN
     from test_catalog_store import FakeApi
 
@@ -1228,8 +1229,8 @@ class CadDockActionNamesTests(GuiCase):
             self.assertFalse(action.icon().isNull())
 
 
-class CadPanelTests(GuiCase):
-    """Avancerad digitalisering medan planen redigeras, mot QGIS riktiga panel, karta och ritverktyg."""
+class CadPanelCase(GuiCase):
+    """QGIS riktiga panel, karta och ritverktyg."""
 
     def setUp(self):
         super().setUp()
@@ -1258,6 +1259,10 @@ class CadPanelTests(GuiCase):
         self.cad.start()  # som PlanToolBar._on_tool_set
         pump()
 
+
+class CadPanelTests(CadPanelCase):
+    """Avancerad digitalisering medan planen redigeras."""
+
     def unseen(self):
         return self.dock.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
 
@@ -1272,26 +1277,25 @@ class CadPanelTests(GuiCase):
             self.use(self.pan)
             self.assertFalse(self.dock.cadEnabled())
 
-    def test_the_floater_shows_length_and_angle_but_not_x_and_y(self):
-        self.dock.floater().setActive(False)
-        self.cad.start()
-        self.assertTrue(self.dock.floater().active())
-        item = QgsAdvancedDigitizingFloater.FloaterItem
-        shown = self.dock.floater().itemVisibility
-        self.assertEqual([shown(i) for i in (item.Distance, item.Angle, item.XCoordinate, item.YCoordinate)],
-                         [True, True, False, False])
+    def test_the_qgis_box_is_off_while_ours_is_used_and_then_as_the_user_had_it(self):
+        for was_on in (True, False):
+            with self.subTest(was_on=was_on):
+                self.dock.floater().setActive(was_on)
+                self.cad.start()
+                self.assertFalse(self.dock.floater().active())
+                self.cad.stop()
+                self.assertEqual(self.dock.floater().active(), was_on)
 
     def test_the_menu_in_the_panel_agrees_in_any_language(self):
-        swedish = {"Show Floater": "Visa info vid markör", "Show XY Coordinates": "Visa XY-koordinater"}
-        menu = {a.text(): a for a in self.dock.findChildren(QAction)}
-        for english, name in swedish.items():
-            menu[english].setText(name)
-        menu["Show Floater"].setChecked(False)
-        menu["Show XY Coordinates"].setChecked(True)
-        with mock.patch("rita_detaljplan.gui.cad_panel.QCoreApplication.translate", side_effect=lambda _c, t: swedish[t]):
+        action = next(a for a in self.dock.findChildren(QAction) if a.text() == "Show Floater")
+        action.setText("Visa info vid markör")
+        self.dock.floater().setActive(True)
+        action.setChecked(True)
+        with mock.patch("rita_detaljplan.gui.cad_panel.QCoreApplication.translate", return_value="Visa info vid markör"):
             self.cad.start()
-        self.assertTrue(menu["Show Floater"].isChecked())
-        self.assertFalse(menu["Show XY Coordinates"].isChecked())
+            self.assertFalse(action.isChecked())
+            self.cad.stop()
+            self.assertTrue(action.isChecked())
 
     def test_stopping_puts_the_panel_back_and_leaves_other_layers_alone(self):
         for last in (self.draw_tool, self.pan):
@@ -1329,6 +1333,166 @@ class CadPanelTests(GuiCase):
         self.cad.stop()
         self.use(self.draw_tool)
         self.assertTrue(self.dock.cadEnabled())
+
+
+class MeasureBoxTests(CadPanelCase):
+    """Rutan för längd och vinkel vid muspekaren, med riktiga tangenter och klick i kartan."""
+
+    def setUp(self):
+        super().setUp()
+        self.canvas.resize(400, 300)
+        self.shape = None
+        self.cad.box._shape = lambda: self.shape
+        self.box = self.cad.box
+        self.use(self.draw_tool)
+
+    def mouse(self, kind, x, y, button=Qt.MouseButton.NoButton):
+        viewport, where = self.canvas.viewport(), QPointF(x, y)
+        held = button if kind == QEvent.Type.MouseButtonPress else Qt.MouseButton.NoButton
+        QApplication.sendEvent(viewport, QMouseEvent(kind, where, viewport.mapToGlobal(where), button, held,
+                                                     Qt.KeyboardModifier.NoModifier))
+        pump()
+
+    def click(self, x, y):
+        self.mouse(QEvent.Type.MouseMove, x, y)
+        for kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease):
+            self.mouse(kind, x, y, Qt.MouseButton.LeftButton)
+
+    def draw(self):
+        """Första punkten är satt och muspekaren är på väg mot nästa."""
+        self.click(100, 150)
+        self.mouse(QEvent.Type.MouseMove, 200, 120)
+
+    def key(self, key, text="", modifiers=Qt.KeyboardModifier.NoModifier, repeat=False):
+        event = QKeyEvent(QEvent.Type.KeyPress, key, modifiers, text, repeat)
+        taken = self.box.eventFilter(self.canvas, event)
+        pump()
+        return taken
+
+    def write(self, text):
+        for char in text:
+            self.assertTrue(self.key(Qt.Key.Key_unknown, char), char)
+
+    def names(self):
+        return [field.name for field in self.box.fields] if self.box.isVisible() else []
+
+    def lock(self):
+        distance, angle = self.dock.constraintDistance(), self.dock.constraintAngle()
+        return distance.value() if distance.isLocked() else None, angle.value() if angle.isLocked() else None
+
+    def test_it_appears_after_the_first_point_and_only_while_the_plan_is_edited(self):
+        self.mouse(QEvent.Type.MouseMove, 100, 150)
+        self.assertEqual(self.names(), [])
+        self.draw()
+        self.assertEqual(self.names(), ["Längd", "Vinkel"])
+        self.cad.stop()
+        pump()
+        self.assertEqual(self.names(), [])
+        self.assertFalse(self.key(Qt.Key.Key_5, "5"), "tangenterna är QGIS")
+
+    def test_numbers_lock_the_length_and_tab_goes_on_to_the_angle(self):
+        self.draw()
+        self.write("12,5")
+        self.assertEqual(self.lock(), (12.5, None))
+        self.key(Qt.Key.Key_Tab)
+        self.write("-30")
+        self.assertEqual(self.lock(), (12.5, -30))
+        self.assertEqual([self.box.text(f) for f in self.box.fields], ["12,50", "-30,0"])
+
+    def test_enter_places_the_point_at_the_measures(self):
+        self.draw()
+        start , _exists = self.dock.previousPointV2()
+        self.write("7")
+        self.key(Qt.Key.Key_Tab)
+        self.write("90")
+        self.assertTrue(self.key(Qt.Key.Key_Return))
+        placed , _exists = self.dock.previousPointV2()
+        self.assertAlmostEqual(placed.x(), start.x(), 6)
+        self.assertAlmostEqual(placed.y(), start.y() + 7, 6)
+        self.assertEqual(self.lock(), (None, None), "nästa linje är fri")
+        self.assertEqual((self.box.current, self.box.typed), (0, ""))
+
+    def test_d_and_a_choose_the_field(self):
+        self.draw()
+        self.key(Qt.Key.Key_A, "a")
+        self.assertEqual(self.box.current, 1)
+        self.key(Qt.Key.Key_D, "d")
+        self.assertEqual(self.box.current, 0)
+
+    def test_backspace_and_escape_undo_what_was_typed_and_are_otherwise_left_to_qgis(self):
+        self.draw()
+        self.assertFalse(self.key(Qt.Key.Key_Backspace))
+        self.assertFalse(self.key(Qt.Key.Key_Escape))
+        self.assertFalse(self.key(Qt.Key.Key_Return))
+        self.write("25")
+        self.key(Qt.Key.Key_Backspace)
+        self.assertEqual(self.lock(), (2, None))
+        self.key(Qt.Key.Key_Backspace)
+        self.assertEqual(self.lock(), (None, None))
+        self.assertTrue(self.key(Qt.Key.Key_Backspace, repeat=True), "nedhållen tangent tar inte bort punkter")
+        self.write("25")
+        self.assertTrue(self.key(Qt.Key.Key_Escape))
+        self.assertEqual(self.lock(), (None, None))
+
+    def test_other_keys_are_left_to_qgis(self):
+        self.draw()
+        control = Qt.KeyboardModifier.ControlModifier
+        for key, text, held in ((Qt.Key.Key_P, "p", Qt.KeyboardModifier.NoModifier), (Qt.Key.Key_Z, "", control),
+                                (Qt.Key.Key_D, "", control), (Qt.Key.Key_Delete, "", Qt.KeyboardModifier.NoModifier)):
+            self.assertFalse(self.key(key, text, held))
+
+    def test_the_qgis_box_and_panel_come_first_when_the_user_has_them(self):
+        self.draw()
+        self.dock.floater().setActive(True)
+        self.mouse(QEvent.Type.MouseMove, 210, 120)
+        self.assertEqual(self.names(), [])
+        self.assertFalse(self.key(Qt.Key.Key_D, "d"))
+        self.dock.floater().setActive(False)
+        self.dock.toggleViewAction().trigger()
+        self.mouse(QEvent.Type.MouseMove, 200, 120)
+        self.assertEqual(self.names(), ["Längd", "Vinkel"])
+        for key, text in ((Qt.Key.Key_D, "d"), (Qt.Key.Key_A, "a"), (Qt.Key.Key_X, "x")):
+            self.assertFalse(self.key(key, text), "går till fälten i panelen")
+
+    def test_a_measure_changed_in_the_panel_replaces_what_was_typed(self):
+        self.draw()
+        self.write("25")
+        self.dock.setDistance("18", QgsAdvancedDigitizingDockWidget.WidgetSetMode.ReturnPressed)
+        pump()
+        self.assertEqual(self.box.typed, "")
+        self.assertEqual(self.box.text(self.box.fields[0]), "18,00")
+
+    def test_the_fields_follow_the_shape(self):
+        for shape, names in (("circle-by-a-center-point-and-another-point", ["Radie"]), ("move", ["Avstånd", "Vinkel"]),
+                             ("rectangle-from-extent", []), ("", []), (None, ["Längd", "Vinkel"])):
+            with self.subTest(shape=shape):
+                self.shape = shape
+                self.dock.clearPoints()
+                self.draw()
+                self.assertEqual(self.names(), names)
+
+    def test_a_rectangle_asks_for_the_width_and_its_last_point_is_a_right_click(self):
+        self.shape = "rectangle-from-3-points-distance"
+        sent = []
+        with mock.patch.object(self.box, "_send", side_effect=lambda kind, button, held: sent.append(button)):
+            self.draw()
+            self.write("30")
+            self.key(Qt.Key.Key_Return)
+            self.assertEqual(sent[0], Qt.MouseButton.LeftButton)
+            self.click(200, 120)
+            self.assertEqual(self.names(), ["Bredd"])
+            sent.clear()
+            self.write("12")
+            self.key(Qt.Key.Key_Return)
+            self.assertEqual(sent[0], Qt.MouseButton.RightButton)
+
+    def test_it_stays_inside_the_map(self):
+        self.draw()
+        for x, y in ((5, 5), (395, 5), (5, 295), (395, 295)):
+            self.mouse(QEvent.Type.MouseMove, x, y)
+            body = self.box.geometry().adjusted(SHADOW, SHADOW, -SHADOW, -SHADOW)
+            self.assertTrue(self.canvas.rect().contains(body), (x, y))
+            self.assertFalse(body.contains(QPoint(x, y)))
 
 
 class AssignToolTests(GuiCase):
